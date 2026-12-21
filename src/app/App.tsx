@@ -87,6 +87,7 @@ import {
 import { Inspector } from './Inspector';
 import { clampScale, displayLabel, findAttachTarget, meterName, itemName, PlanCanvas, zoomAt, type ExportPng, type LayerState, type Tool, type View, type WallExtend } from './PlanCanvas';
 import { ProjectMenu } from './ProjectMenu';
+import { Camera3DSettings } from './camera3d/View3D';
 import { ExportPanel } from './ExportPanel';
 import { composeImage, DEFAULT_EXPORT, exportPixelRatio, fileBase, imageExt, isoDate, saveImage, type ExportOptions } from './exportImage';
 import { deleteProject, listProjects, loadGearLists, loadProject, loadStartProject, saveGearLists, saveProject, loadSetups, saveSetups } from './storage';
@@ -207,6 +208,9 @@ interface Prefs {
   beams?: boolean;
   /** Light or dark, or follow the device. */
   theme?: 'auto' | 'light' | 'dark';
+  /** The 3D camera view (on unless turned off), and its haze, 0–1. */
+  camera3d?: boolean;
+  haze?: number;
   /** Image export settings. */
   exportOpts?: ExportOptions;
 }
@@ -906,6 +910,11 @@ export function App() {
     setDialog('schedule');
   };
 
+  const camera3d = useMemo(
+    () => ({ on: prefs.camera3d !== false, haze: prefs.haze ?? 0.35, setHaze: (h: number) => setPrefs((p) => ({ ...p, haze: h })) }),
+    [prefs.camera3d, prefs.haze],
+  );
+
   /** "Open project file…" from the File menu picks a file through this hidden input. */
   const openFileInput = useRef<HTMLInputElement>(null);
   const imageLabel = exportOpts.format === 'jpeg' ? 'JPEG' : 'PNG';
@@ -1013,11 +1022,14 @@ export function App() {
   const sheetTitle = configuring && selectedItem ? displayLabel(selectedItem, project.actors) || MODE_LABEL[mode] : MODE_LABEL[mode];
 
   return (
+    <Camera3DSettings.Provider value={camera3d}>
     <div className="app">
       <header className="topbar">
         <div className="topbar-left">
           <span className="brand-mark" aria-hidden="true" />
           <ProjectMenu
+            view3d={prefs.camera3d !== false}
+            onView3d={(on) => setPrefs((p) => ({ ...p, camera3d: on }))}
             project={project}
             scene={scene}
             onSelectScene={(id) => {
@@ -1750,5 +1762,6 @@ export function App() {
         </Dialog>
       )}
     </div>
+    </Camera3DSettings.Provider>
   );
 }

@@ -1,0 +1,209 @@
+// The plan as a 3D scene for the camera view: solid shapes standing on the floor, people, the
+// lights with their real direction, cone, colour and strength, and the camera itself. Plain
+// data in plan centimetres (x right, y down the plan, heights up from the floor), so it can be
+// tested without a 3D engine; the renderer turns it into meshes and lights.
+import { libraryItem } from '../library/items';
+import { lightColor, type RGB } from './color';
+import { lightBeamDeg, lightStyle, type LightStyle } from './emitter';
+import { luxFrom, withBounces } from './exposure';
+import { itemLook } from './gear';
+import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
+import { lightSource, occluders } from './shadows';
+import type { Actor, Item, Vec2 } from './types';
+
+export const EYE_HEIGHT_CM = 150;
+export const WALL_HEIGHT_CM = 280;
+const FACE_CM = 160;
+
+export type SolidKind = 'wall' | 'set' | 'prop' | 'flag' | 'board' | 'mirror' | 'screen';
+
+/** An upright prism: a convex footprint from `h0` to `h1` cm. */
+export interface Solid {
+  id: string;
+  kind: SolidKind;
+  points: Vec2[];
+  h0: number;
+  h1: number;
+  color: string;
+}
+
+export interface Person3D {
+  id: string;
+  pos: Vec2;
+  rotationDeg: number;
+  /** Clothing. */
+  color: string;
+}
+
+export interface Light3D {
+  id: string;
+  /** Where the light leaves from, plan cm, and its height. */
+  pos: Vec2;
+  heightCm: number;
+  /** Unit direction it points: plan x, plan y, up. Unused for all-round lights. */
+  dir: [number, number, number];
+  /** Full cone, degrees; 360 for all-round lights (lanterns, balloons, bare bulbs). */
+  coneDeg: number;
+  rgb: RGB;
+  /** Luminous intensity on the beam's axis, candela. */
+  candela: number;
+  /** Size of what gives the light, cm (soft shadows from big sources). */
+  sizeCm: number;
+  /** The fixture itself, drawn in the scene (bounce boards are already there as boards):
+   *  a head facing its way, a tube, a slab (panels, mats) or a ball (lanterns, balloons, bulbs). */
+  body?: { w: number; d: number; rotationDeg: number; form: 'head' | 'tube' | 'slab' | 'ball' };
+}
+
+export interface Camera3D {
+  pos: Vec2;
+  heightCm: number;
+  rotationDeg: number;
+  /** Horizontal angle of view, degrees (16:9 frame). */
+  hfovDeg: number;
+}
+
+export interface Scene3D {
+  solids: Solid[];
+  people: Person3D[];
+  lights: Light3D[];
+  /** Other cameras and stands, as simple blocks. */
+  props: { id: string; pos: Vec2; w: number; d: number; h: number; rotationDeg: number; color: string }[];
+  camera: Camera3D;
+  /** Light falling on the main subject, lux: the picture is exposed for it. */
+  keyLux: number;
+}
+
+const toRad = (d: number) => (d * Math.PI) / 180;
+const dirOf = (deg: number): Vec2 => ({ x: Math.sin(toRad(deg)), y: -Math.cos(toRad(deg)) });
+
+/** Who the camera is on: its framing target if it has one, else the person nearest the middle of the frame. */
+function subjectOf(cam: Item, items: readonly Item[], hfovDeg: number): Vec2 {
+  const c = cam.camera;
+  const byActor = c?.focusActorId ? items.find((i) => i.actorId === c.focusActorId) : undefined;
+  const target = byActor ?? items.find((i) => i.id === (c?.focusItemId ?? c?.twoShot?.[0]));
+  if (target) return target.pos;
+  const f = dirOf(cam.rotationDeg);
+  let best: { p: Vec2; off: number } | null = null;
+  for (const i of items) {
+    if (i.kind !== 'person' || i.hidden) continue;
+    const d = { x: i.pos.x - cam.pos.x, y: i.pos.y - cam.pos.y };
+    const along = d.x * f.x + d.y * f.y;
+    if (along < 50) continue;
+    const off = Math.abs(Math.atan2(d.x * -f.y + d.y * f.x, along)) * (180 / Math.PI);
+    if (off > hfovDeg / 2) continue;
+    if (!best || off < best.off) best = { p: i.pos, off };
+  }
+  return best?.p ?? { x: cam.pos.x + f.x * 300, y: cam.pos.y + f.y * 300 };
+}
+
+const FORM: Partial<Record<LightStyle, 'head' | 'tube' | 'slab' | 'ball'>> = {
+  tube: 'tube',
+  'air-tube': 'tube',
+  panel: 'slab',
+  ring: 'slab',
+  pocket: 'slab',
+  mat: 'slab',
+  'air-panel': 'slab',
+  lantern: 'ball',
+  balloon: 'ball',
+  bulb: 'ball',
+  practical: 'ball',
+};
+
+const SOLID_COLOR: Record<SolidKind, string> = {
+  wall: '#c9c5bd',
+  set: '#9c9790',
+  prop: '#8a7660',
+  flag: '#151618',
+  board: '#f2f2ef',
+  mirror: '#d9e3ec',
+  screen: '#2a2d31',
+};
+
+export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: readonly Actor[]): Scene3D {
+  const items = sceneItems.filter((i) => !i.hidden);
+  const lit = withBounces(items);
+  const hfovDeg = horizontalFovDeg(cam.camera?.focalMm ?? DEFAULT_LENS_MM);
+  const camera: Camera3D = { pos: cam.pos, heightCm: EYE_HEIGHT_CM, rotationDeg: cam.rotationDeg, hfovDeg };
+
+  // Solids: everything that blocks light in the plan, given a sensible height.
+  const solids: Solid[] = [];
+  for (const o of occluders(items)) {
+    const item = items.find((i) => i.id === o.id.split('#')[0]);
+    if (!item || item.kind === 'person') continue;
+    const look = itemLook(item);
+    const lib = libraryItem(item.catalogId);
+    let kind: SolidKind;
+    let h0 = 0;
+    let h1 = Math.min(o.heightCm, WALL_HEIGHT_CM);
+    if (item.wall) kind = 'wall';
+    else if (item.kind === 'set') kind = 'set';
+    else if (item.kind === 'grip') {
+      if (look.shape === 'flag') {
+        // A flag sits on its stand around head height.
+        kind = 'flag';
+        h0 = 110;
+        h1 = Math.min(WALL_HEIGHT_CM, h0 + Math.max(45, look.w * 0.75));
+      } else {
+        kind = look.shape === 'mirror' ? 'mirror' : look.shape === 'polyboard' ? 'board' : 'flag';
+        h1 = Math.min(244, Math.max(60, look.w));
+      }
+    } else if (look.shape === 'video-village' || look.shape === 'monitor') kind = 'screen';
+    else kind = 'prop';
+    if (lib?.style === 'rug') continue;
+    solids.push({ id: o.id, kind, points: o.points, h0, h1, color: SOLID_COLOR[kind] });
+  }
+
+  const people: Person3D[] = items
+    .filter((i) => i.kind === 'person')
+    .map((i) => ({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color: actors.find((a) => a.id === i.actorId)?.color ?? '#6f757c' }));
+
+  // Lights, with their strength from the same light model the meter uses (cone, dimmer,
+  // modifiers, gels), measured without anything in the way.
+  const noBlock = new Set(occluders(lit).map((o) => o.id));
+  const lights: Light3D[] = [];
+  for (const l of lit) {
+    if (l.kind !== 'light') continue;
+    const src = lightSource(l, lit);
+    if (!src) continue;
+    const coneDeg = Math.min(360, src.beamDeg ?? lightBeamDeg(l));
+    const flat = dirOf(src.rotationDeg);
+    // Aimed at face height a little way out, so beams tilt down towards people like real lights.
+    const reach = Math.min(src.subjectCm ?? src.throwCm * 0.5, 600);
+    const drop = (FACE_CM - src.heightCm) / Math.max(100, reach);
+    const n = Math.hypot(1, drop);
+    const dir: [number, number, number] = [flat.x / n, flat.y / n, drop / n];
+    // Candela: illuminance on the axis times distance squared.
+    const at = { x: src.pos.x + flat.x * 300, y: src.pos.y + flat.y * 300 };
+    const lux = luxFrom(l, at, lit, noBlock)?.lux ?? 0;
+    const dM = Math.hypot(300, src.heightCm - FACE_CM) / 100;
+    const candela = lux * dM * dM;
+    if (candela <= 0) continue;
+    const look = itemLook(l);
+    lights.push({
+      id: l.id,
+      pos: src.pos,
+      heightCm: src.heightCm,
+      dir,
+      coneDeg,
+      rgb: lightColor(l).rgb,
+      candela,
+      sizeCm: src.sizeCm,
+      body: l.light?.bounce ? undefined : { w: look.w, d: Math.max(look.d, 4), rotationDeg: l.rotationDeg, form: FORM[lightStyle(l)] ?? 'head' },
+    });
+  }
+
+  const props: Scene3D['props'] = [];
+  for (const i of items) {
+    if (i.id === cam.id) continue;
+    if (i.kind === 'camera') props.push({ id: i.id, pos: i.pos, w: 30, d: 40, h: 150, rotationDeg: i.rotationDeg, color: '#202326' });
+    else if (i.kind === 'grip' && itemLook(i).shape === 'stand') props.push({ id: i.id, pos: i.pos, w: 6, d: 6, h: 180, rotationDeg: 0, color: '#3a3d42' });
+  }
+
+  // Exposure: the light on the subject's face from everything, shadows included.
+  const subject = subjectOf(cam, items, hfovDeg);
+  let keyLux = 0;
+  for (const l of lit) if (l.kind === 'light') keyLux += luxFrom(l, subject, lit)?.lux ?? 0;
+
+  return { solids, people, lights, props, camera, keyLux: Math.max(20, keyLux) };
+}

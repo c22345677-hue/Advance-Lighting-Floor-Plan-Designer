@@ -21,6 +21,9 @@ interface Props {
   /** Project file: save this project to a file, or open one. */
   onSaveFile: () => void;
   onOpenFile: (file: File) => void;
+  /** The 3D camera view (on unless turned off here). */
+  view3d: boolean;
+  onView3d: (on: boolean) => void;
 }
 
 /**
@@ -186,6 +189,15 @@ export function ProjectMenu(props: Props) {
                 Delete project
               </button>
             </div>
+          </section>
+
+          <section className="section">
+            <h3 className="section-title">Settings</h3>
+            <label className="field toggle">
+              <span className="field-label">3D camera view</span>
+              <input id="setting-3d" type="checkbox" checked={props.view3d} onChange={(e) => props.onView3d(e.target.checked)} />
+            </label>
+            <p className="hint-text">A camera's view shows the set in 3D with its lights, shadows and haze. The 3D engine only loads when a camera's view is open; turn it off for the plain sketch.</p>
           </section>
 
           <section className="section">
