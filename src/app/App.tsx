@@ -52,6 +52,8 @@ import {
   IconChevron,
   IconEquipment,
   IconExport,
+  IconTemplates,
+  IconMore,
   IconFile,
   IconImage,
   IconOpen,
@@ -880,6 +882,29 @@ export function App() {
     if (saved.length) setToast(`Saved ${saved.length > 1 ? `${saved.length} images` : saved[0]} to ${folder ?? 'Downloads'}`);
   };
 
+  /** Back to the template layout (or an empty plan), after asking. */
+  const resetScene = async () => {
+    const ok = await confirm({
+      title: `Reset ${scene.name}?`,
+      message: scene.baseline
+        ? 'The scene goes back to its template layout. Undo can bring your changes back.'
+        : 'The scene goes back to an empty plan. Undo can bring your changes back.',
+      confirm: 'Reset',
+    });
+    if (ok) {
+      leaveWalls();
+      sd({ type: 'reset' });
+      setSelected(null);
+      if (scene.baseline) setView(null);
+    }
+  };
+  const nextTheme = () => setPrefs((p) => ({ ...p, theme: p.theme === 'dark' ? 'light' : p.theme === 'light' ? 'auto' : 'dark' }));
+  const openSchedule = () => {
+    leaveWalls();
+    setPlanImage(exportRef.current?.png() ?? null);
+    setDialog('schedule');
+  };
+
   /** "Open project file…" from the File menu picks a file through this hidden input. */
   const openFileInput = useRef<HTMLInputElement>(null);
   const imageLabel = exportOpts.format === 'jpeg' ? 'JPEG' : 'PNG';
@@ -1084,21 +1109,7 @@ export function App() {
             id="reset-scene"
             className="top-action"
             disabled={items.length === 0 && !scene.baseline}
-            onClick={async () => {
-              const ok = await confirm({
-                title: `Reset ${scene.name}?`,
-                message: scene.baseline
-                  ? 'The scene goes back to its template layout. Undo can bring your changes back.'
-                  : 'The scene goes back to an empty plan. Undo can bring your changes back.',
-                confirm: 'Reset',
-              });
-              if (ok) {
-                leaveWalls();
-                sd({ type: 'reset' });
-                setSelected(null);
-                if (scene.baseline) setView(null);
-              }
-            }}
+            onClick={() => void resetScene()}
             title={scene.baseline ? 'Back to the template layout' : 'Back to an empty plan'}
           >
             <IconReset /> <span className="lbl">Reset</span>
@@ -1150,23 +1161,39 @@ export function App() {
                 icon: <IconSchedule />,
                 label: 'Lighting schedule',
                 hint: 'Plan, lights, cameras, readings and power, printable',
-                onClick: () => {
-                  leaveWalls();
-                  setPlanImage(exportRef.current?.png() ?? null);
-                  setDialog('schedule');
-                },
+                onClick: openSchedule,
               },
             ]}
           />
           <button
             id="theme-toggle"
             className="top-action icon-only"
-            onClick={() => setPrefs((p) => ({ ...p, theme: p.theme === 'dark' ? 'light' : p.theme === 'light' ? 'auto' : 'dark' }))}
+            onClick={nextTheme}
             aria-label={`Theme: ${prefs.theme ?? 'auto'}`}
             title={`Theme: ${prefs.theme === 'dark' ? 'dark' : prefs.theme === 'light' ? 'light' : 'follows the device'} (click to change)`}
           >
             {prefs.theme === 'dark' ? <IconMoon /> : prefs.theme === 'light' ? <IconSun /> : <IconAutoTheme />}
           </button>
+          {/* Phones: everything but the image button folds into one menu, so the bar keeps to one row. */}
+          <MenuButton
+            id="phone-more"
+            icon={<IconMore />}
+            label="More"
+            title="More: project file, image settings, reports, help"
+            entries={[
+              { id: 'more-save', icon: <IconSave />, label: 'Save project file', hint: 'Download it, to open again later', onClick: () => saveFile() },
+              { id: 'more-open', icon: <IconOpen />, label: 'Open project file…', hint: 'A project saved from this app', onClick: () => openFileInput.current?.click() },
+              { id: 'more-all-images', icon: <IconImage />, label: 'Download all scenes', hint: `One ${imageLabel} per scene`, onClick: () => void exportImage(true) },
+              { id: 'more-image-settings', icon: <IconSliders />, label: 'Image settings', hint: 'Names, format, area, quality, title', onClick: () => setDialog('export') },
+              { id: 'more-gear', icon: <IconGearList />, label: 'Gear list', hint: 'The gear on this job', onClick: () => setDialog('gear') },
+              { id: 'more-equipment', icon: <IconEquipment />, label: 'Equipment', hint: 'Everything to pack, with weights', onClick: () => setDialog('equipment') },
+              { id: 'more-schedule', icon: <IconSchedule />, label: 'Lighting schedule', hint: 'Printable', onClick: openSchedule },
+              { id: 'more-templates', icon: <IconTemplates />, label: 'Templates', hint: 'Start the scene from a layout', onClick: () => setDialog('templates') },
+              { id: 'more-reset', icon: <IconReset />, label: 'Reset scene', hint: scene.baseline ? 'Back to the template layout' : 'Back to an empty plan', disabled: items.length === 0 && !scene.baseline, onClick: () => void resetScene() },
+              { id: 'more-theme', icon: prefs.theme === 'dark' ? <IconMoon /> : prefs.theme === 'light' ? <IconSun /> : <IconAutoTheme />, label: 'Light or dark', hint: `Now: ${prefs.theme === 'dark' ? 'dark' : prefs.theme === 'light' ? 'light' : 'follows the phone'}`, onClick: nextTheme },
+              { id: 'more-help', icon: <IconHelp />, label: 'Help', hint: 'How to use the app', onClick: () => setDialog('help') },
+            ]}
+          />
         </div>
       </header>
 

@@ -2760,3 +2760,88 @@ kbd {
     max-width: 130px;
   }
 }
+
+/* The phones' "More" menu only exists on phones. */
+.menu-wrap:has(#phone-more) {
+  display: none;
+}
+
+/* =========================================================================================
+   Phones: two short rows on top. Row 1: project, Move/Rotate, undo/redo, the image button and
+   a "More" menu with the rest; row 2: the categories. More of the screen is left for the plan.
+   ========================================================================================= */
+@media (max-width: 520px) {
+  .topbar {
+    row-gap: 6px;
+    column-gap: 4px;
+    padding: 6px 8px;
+  }
+  .brand-mark,
+  #open-help,
+  #reset-scene,
+  #theme-toggle,
+  .menu-wrap:has(#open-file-menu),
+  .menu-wrap:has(#open-reports) {
+    display: none;
+  }
+  .menu-wrap:has(#phone-more) {
+    display: block;
+  }
+  #phone-more .menu-caret,
+  #phone-more .lbl {
+    display: none;
+  }
+  .topbar-left {
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .project-menu {
+    flex: 1;
+  }
+  .project-btn {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 15px;
+    justify-content: space-between;
+  }
+  /* Just the scene here; the project's name is in the menu this opens. */
+  .project-btn .project-name,
+  .project-btn .crumb-sep {
+    display: none;
+  }
+  .project-btn .scene-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tool-group {
+    order: 2;
+    flex: none;
+  }
+  .tool-btn {
+    flex: none;
+    min-width: 38px;
+    padding: 0 7px;
+  }
+  .btn-pair {
+    order: 3;
+  }
+  .topbar-right {
+    order: 4;
+    margin-left: 0;
+    gap: 0;
+  }
+  .topbar::before {
+    order: 5;
+  }
+  .modes {
+    order: 6;
+    flex-basis: 100%;
+  }
+  .modes button {
+    min-height: 36px;
+  }
+}

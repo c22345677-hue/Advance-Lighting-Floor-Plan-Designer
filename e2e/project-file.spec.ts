@@ -20,12 +20,15 @@ test('a project saved to a file opens again as a new project', async ({ page }, 
 
 test('the File menu saves a project, opens it on a fresh visit, and downloads the plan as a PNG', async ({ page }, info) => {
   test.skip(!['desktop', 'phone'].includes(info.project.name), 'checked on desktop and phone');
+  // Phones keep these in the "More" menu.
+  const phone = info.project.name === 'phone';
+  const [menu, save, open] = phone ? ['#phone-more', '#more-save', '#more-open'] : ['#open-file-menu', '#file-save', '#file-open'];
   await page.goto('./');
   const [image] = await Promise.all([page.waitForEvent('download'), page.locator('#export-image').click()]);
   expect(image.suggestedFilename()).toMatch(/ - 01\.png$/);
 
-  await page.locator('#open-file-menu').click();
-  const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#file-save').click()]);
+  await page.locator(menu).click();
+  const [file] = await Promise.all([page.waitForEvent('download'), page.locator(save).click()]);
   const path = await file.path();
 
   // A new visitor: nothing kept in the browser.
@@ -34,8 +37,8 @@ test('the File menu saves a project, opens it on a fresh visit, and downloads th
   await page.locator('#project-btn').click();
   await page.getByLabel('Project name').fill('Something else');
   await page.locator('#project-btn').click();
-  await page.locator('#open-file-menu').click();
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#file-open').click()]);
+  await page.locator(menu).click();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator(open).click()]);
   await chooser.setFiles(path);
   await expect(page.locator('#project-btn .project-name')).toHaveText('Sample interview');
 });

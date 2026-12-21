@@ -1,4 +1,8 @@
 import Konva from 'konva';
+
+// Phones have 3× (or more) screens: drawing the plan at 2× looks the same there and is less
+// than half the pixels to fill every frame.
+Konva.pixelRatio = Math.min(2, typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
 import { lightColor, rgbCss } from '../model/color';
 import { marksOf, moveMark } from '../model/blocking';
 import { sunRgb, windowLights, type WindowLight } from '../model/sun';
@@ -1765,16 +1769,22 @@ function ShapeRing({
   const d = Math.min(widthPx / scale, Math.max(size * 0.2 * k, (1.5 * k) / scale));
   const rgb = /^#?([0-9a-f]{6})$/i.exec(color);
   const n = rgb ? parseInt(rgb[1]!, 16) : 0xf0a23b;
+  // The ring sits inside the item's group, so moving or turning the item carries it along:
+  // only a change to the item's shape needs the (costly) cached bitmap redone, not every frame
+  // of a drag.
+  const { pos: _p, rotationDeg: _r, ...shapeOnly } = item;
+  const shapeKey = JSON.stringify(shapeOnly);
   useEffect(() => {
     const g = ref.current;
     if (!g) return;
     g.clearCache();
     // Cache sharp at the current zoom (capped so huge walls don't make huge bitmaps).
     const box = g.getClientRect({ skipTransform: true });
-    const ratio = Math.min(scale * (window.devicePixelRatio || 1), 4096 / Math.max(1, box.width, box.height));
+    const ratio = Math.min(scale * Konva.pixelRatio, 4096 / Math.max(1, box.width, box.height));
     g.cache({ pixelRatio: Math.max(0.5, ratio) });
     g.getLayer()?.batchDraw();
-  }, [item, scale, color, actors, widthPx]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shapeKey, scale, color, actors, widthPx]);
   return (
     <Group ref={ref} name="ui-only" listening={false} filters={[Konva.Filters.RGBA]} red={n >> 16} green={(n >> 8) & 255} blue={n & 255} alpha={1}>
       {OUTLINE_DIRS.map(([dx, dy], i) => (
@@ -2619,10 +2629,12 @@ export function ItemShape({
   const hd = d / 2;
   if (item.kind === 'light') {
     return (
-      <>
+      // Not part of tap detection: the item's hit pad (its box, a bit bigger) catches taps, so
+      // the many small parts of the drawing needn't be redrawn into the hit map every frame.
+      <Group listening={false}>
         <FixtureShape item={item} w={w} d={d} c={c} muted={muted} glow={!bodyOnly} />
         <ModifierShapes item={item} front={modifierFront(shape, d)} lightW={w} c={c} muted={muted} glow={!bodyOnly} />
-      </>
+      </Group>
     );
   }
   switch (shape) {
