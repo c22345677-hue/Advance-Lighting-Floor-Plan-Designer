@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { canPickFolder, chooseExportFolder, clearExportFolder, exportFolder, fileBase, fileName, type ExportOptions } from './exportImage';
+import { canPickFolder, chooseExportFolder, clearExportFolder, exportFolder, fileBase, fileName, imageExt, type ExportOptions } from './exportImage';
 
 interface Props {
   projectName: string;
@@ -10,7 +10,7 @@ interface Props {
   onOptions: (o: ExportOptions) => void;
 }
 
-/** JPEG export settings: the names that make up the file name, where it goes, what it shows. */
+/** Image export settings: the names that make up the file name, where it goes, what it shows. */
 export function ExportPanel({ projectName, sceneName, options, onProjectName, onSceneName, onOptions }: Props) {
   const [folder, setFolder] = useState<string | null>(null);
   useEffect(() => {
@@ -29,7 +29,7 @@ export function ExportPanel({ projectName, sceneName, options, onProjectName, on
         <input id="export-scene" className="text-input" value={sceneName} onChange={(e) => onSceneName(e.target.value)} />
       </label>
       <p className="muted export-name">
-        File name: <strong>{fileName(fileBase(projectName, sceneName), 1)}</strong>
+        File name: <strong>{fileName(fileBase(projectName, sceneName), 1, imageExt(options))}</strong>
         <br />
         The number goes up with each export, so nothing is overwritten.
       </p>
@@ -59,6 +59,17 @@ export function ExportPanel({ projectName, sceneName, options, onProjectName, on
         )}
       </div>
 
+      <div className="field">
+        <span className="field-label">Format</span>
+        <div className="segmented" role="radiogroup" aria-label="Image format">
+          <button id="export-format-png" role="radio" aria-checked={options.format !== 'jpeg'} onClick={() => set({ format: 'png' })}>
+            PNG
+          </button>
+          <button id="export-format-jpeg" role="radio" aria-checked={options.format === 'jpeg'} onClick={() => set({ format: 'jpeg' })}>
+            JPEG
+          </button>
+        </div>
+      </div>
       <div className="field">
         <span className="field-label">Shows</span>
         <div className="segmented" role="radiogroup" aria-label="Export area">

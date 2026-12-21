@@ -52,6 +52,10 @@ import {
   IconChevron,
   IconEquipment,
   IconExport,
+  IconFile,
+  IconImage,
+  IconOpen,
+  IconSave,
   IconFit,
   IconGearList,
   IconHelp,
@@ -82,7 +86,7 @@ import { Inspector } from './Inspector';
 import { clampScale, displayLabel, findAttachTarget, meterName, itemName, PlanCanvas, zoomAt, type ExportPng, type LayerState, type Tool, type View, type WallExtend } from './PlanCanvas';
 import { ProjectMenu } from './ProjectMenu';
 import { ExportPanel } from './ExportPanel';
-import { composeJpeg, DEFAULT_EXPORT, exportPixelRatio, fileBase, isoDate, saveJpeg, type ExportOptions } from './exportImage';
+import { composeImage, DEFAULT_EXPORT, exportPixelRatio, fileBase, imageExt, isoDate, saveImage, type ExportOptions } from './exportImage';
 import { deleteProject, listProjects, loadGearLists, loadProject, loadStartProject, saveGearLists, saveProject, loadSetups, saveSetups } from './storage';
 import { TemplatePanel } from './TemplatePanel';
 import { useCanvasColors } from './theme';
@@ -201,7 +205,7 @@ interface Prefs {
   beams?: boolean;
   /** Light or dark, or follow the device. */
   theme?: 'auto' | 'light' | 'dark';
-  /** JPEG export settings. */
+  /** Image export settings. */
   exportOpts?: ExportOptions;
 }
 const PREFS_KEY = 'lfpd.prefs.v1';
@@ -822,7 +826,7 @@ export function App() {
   };
 
   const exportOpts = prefs.exportOpts ?? DEFAULT_EXPORT;
-  /** While a JPEG export runs (the plan may zoom out to fit, or step through scenes). */
+  /** While an image export runs (the plan may zoom out to fit, or step through scenes). */
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
@@ -831,8 +835,8 @@ export function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  /** Save this scene (or every scene) as a JPEG, one click: named from the project and scene. */
-  const exportJpeg = async (all = false) => {
+  /** Save this scene (or every scene) as an image, one click: named from the project and scene. */
+  const exportImage = async (all = false) => {
     if (exporting || !size.width) return;
     leaveWalls();
     setExporting(true);
@@ -854,14 +858,15 @@ export function App() {
         const pr = exportPixelRatio(exportOpts);
         const plan = exportRef.current?.canvas(pr);
         if (!plan) continue;
-        const blob = await composeJpeg(plan, {
+        const blob = await composeImage(plan, {
+          mime: exportOpts.format === 'jpeg' ? 'image/jpeg' : 'image/png',
           title: exportOpts.title ? [project.name || 'Untitled project', s.name, isoDate()] : null,
           pxPerCm: v.scale * pr,
           bg: colors.canvas,
           ink: colors.label,
           k: pr,
         });
-        const r = await saveJpeg(blob, fileBase(project.name, s.name));
+        const r = await saveImage(blob, fileBase(project.name, s.name), imageExt(exportOpts));
         saved.push(r.name);
         folder = r.folder;
       }
@@ -875,15 +880,9 @@ export function App() {
     if (saved.length) setToast(`Saved ${saved.length > 1 ? `${saved.length} images` : saved[0]} to ${folder ?? 'Downloads'}`);
   };
 
-  const exportPng = () => {
-    leaveWalls();
-    const url = exportRef.current?.png();
-    if (!url) return;
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${project.name || 'floor-plan'} - ${scene.name}.png`;
-    a.click();
-  };
+  /** "Open project file…" from the File menu picks a file through this hidden input. */
+  const openFileInput = useRef<HTMLInputElement>(null);
+  const imageLabel = exportOpts.format === 'jpeg' ? 'JPEG' : 'PNG';
 
   const addTemplate = (t: TemplateDefinition, values: TemplateValues) => {
     // The template replaces the scene, so it starts from the middle, with the whole cast free
@@ -1104,20 +1103,45 @@ export function App() {
           >
             <IconReset /> <span className="lbl">Reset</span>
           </button>
+          <MenuButton
+            id="open-file-menu"
+            icon={<IconFile />}
+            label="File"
+            title="Save or open a project file, download the plan as an image"
+            entries={[
+              { id: 'file-save', icon: <IconSave />, label: 'Save project file', hint: 'Download it, to open again later', onClick: () => saveFile() },
+              { id: 'file-open', icon: <IconOpen />, label: 'Open project file…', hint: 'A project saved from this app', onClick: () => openFileInput.current?.click() },
+              { id: 'file-image', icon: <IconImage />, label: `Download image (${imageLabel})`, hint: 'This scene, named and numbered', disabled: items.length === 0, onClick: () => void exportImage() },
+              { id: 'export-all-images', icon: <IconImage />, label: 'Download all scenes', hint: `One ${imageLabel} per scene`, onClick: () => void exportImage(true) },
+              { id: 'export-settings', icon: <IconSliders />, label: 'Image settings', hint: 'Names, format, folder, area, quality, title', onClick: () => setDialog('export') },
+            ]}
+          />
+          <input
+            ref={openFileInput}
+            id="file-open-input"
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void openFile(f);
+            }}
+          />
           <button
-            id="export-jpeg"
+            id="export-image"
             className="top-action"
             disabled={items.length === 0 || exporting}
-            onClick={() => void exportJpeg()}
-            title="Save this scene as a JPEG (settings in Reports › Export settings)"
+            onClick={() => void exportImage()}
+            title={`Download this scene as a ${imageLabel} image (settings in File › Image settings)`}
           >
-            <IconExport /> <span className="lbl">JPEG</span>
+            <IconExport /> <span className="lbl">{imageLabel}</span>
           </button>
           <MenuButton
             id="open-reports"
             icon={<IconSchedule />}
             label="Reports"
-            title="Gear list, equipment list, lighting schedule and PNG export"
+            title="Gear list, equipment list and lighting schedule"
             entries={[
               { id: 'open-gear', icon: <IconGearList />, label: 'Gear list', hint: 'The gear on this job', on: !!gear.limit, onClick: () => setDialog('gear') },
               { id: 'open-equipment', icon: <IconEquipment />, label: 'Equipment', hint: 'Everything to pack, with weights', onClick: () => setDialog('equipment') },
@@ -1132,10 +1156,6 @@ export function App() {
                   setDialog('schedule');
                 },
               },
-              { id: 'export-jpeg-menu', icon: <IconExport />, label: 'Export JPEG', hint: 'This scene, named and numbered', disabled: items.length === 0, onClick: () => void exportJpeg() },
-              { id: 'export-all-jpeg', icon: <IconExport />, label: 'Export all scenes', hint: 'One JPEG per scene', onClick: () => void exportJpeg(true) },
-              { id: 'export-settings', icon: <IconSliders />, label: 'Export settings', hint: 'Names, folder, area, quality, title', onClick: () => setDialog('export') },
-              { id: 'export-png', icon: <IconExport />, label: 'Download PNG', hint: 'This scene as an image', disabled: items.length === 0, onClick: exportPng },
             ]}
           />
           <button
@@ -1568,7 +1588,7 @@ export function App() {
 
       {dialog === 'export' && (
         <Dialog
-          title="Export settings"
+          title="Image settings"
           onClose={() => setDialog(null)}
           small
           footer={
@@ -1578,10 +1598,10 @@ export function App() {
               disabled={items.length === 0}
               onClick={() => {
                 setDialog(null);
-                void exportJpeg();
+                void exportImage();
               }}
             >
-              Export JPEG
+              Download {imageLabel}
             </button>
           }
         >

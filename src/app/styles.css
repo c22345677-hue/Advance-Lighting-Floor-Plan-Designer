@@ -2732,7 +2732,7 @@ kbd {
     display: none;
   }
 }
-@media (max-width: 1320px) {
+@media (max-width: 1460px) {
   .topbar .tool-btn .lbl {
     display: none;
   }
@@ -2741,7 +2741,8 @@ kbd {
   }
 }
 @media (max-width: 1180px) {
-  #open-reports .lbl {
+  #open-reports .lbl,
+  #open-file-menu .lbl {
     display: none;
   }
   .topbar .modes button {
@@ -2749,5 +2750,13 @@ kbd {
   }
   .project-btn {
     max-width: 150px;
+  }
+}
+@media (max-width: 1100px) {
+  #export-image .lbl {
+    display: none;
+  }
+  .topbar .project-btn {
+    max-width: 130px;
   }
 }

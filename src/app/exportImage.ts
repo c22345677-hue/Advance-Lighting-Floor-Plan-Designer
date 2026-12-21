@@ -1,7 +1,9 @@
-// JPEG export: file names, the title strip, and saving into a chosen folder (where the browser
+// Image export (PNG or JPEG): file names, the title strip, and saving into a chosen folder (where the browser
 // lets a page pick one) or the Downloads folder.
 
 export interface ExportOptions {
+  /** PNG (sharp, bigger files) or JPEG (smaller). */
+  format?: 'png' | 'jpeg';
   /** The whole plan fitted in, or just what's on screen. */
   area: 'plan' | 'view';
   /** Standard (2×) or high (4×) resolution. */
@@ -10,7 +12,10 @@ export interface ExportOptions {
   title: boolean;
 }
 
-export const DEFAULT_EXPORT: ExportOptions = { area: 'plan', quality: 'standard', title: true };
+export const DEFAULT_EXPORT: ExportOptions = { format: 'png', area: 'plan', quality: 'standard', title: true };
+
+/** File extension for the chosen format (PNG unless JPEG was picked). */
+export const imageExt = (o: ExportOptions) => (o.format === 'jpeg' ? 'jpg' : 'png');
 
 export const exportPixelRatio = (o: ExportOptions) => (o.quality === 'high' ? 4 : 2);
 
@@ -33,7 +38,7 @@ export function fileBase(project: string, scene: string, date = isoDate()): stri
   return [safeName(project) || 'Floor plan', safeName(scene), date].filter(Boolean).join(' - ');
 }
 
-export const fileName = (base: string, n: number) => `${base} - ${String(n).padStart(2, '0')}.jpg`;
+export const fileName = (base: string, n: number, ext = 'png') => `${base} - ${String(n).padStart(2, '0')}.${ext}`;
 
 /** The next free number for `base`, given the names already there (folder) or saved so far. */
 export function nextNumber(base: string, taken: Iterable<string>): number {
@@ -41,7 +46,7 @@ export function nextNumber(base: string, taken: Iterable<string>): number {
   const pre = `${base} - `;
   for (const name of taken) {
     if (!name.startsWith(pre)) continue;
-    const m = /^(\d+)\.jpe?g$/i.exec(name.slice(pre.length));
+    const m = /^(\d+)\.(?:jpe?g|png)$/i.exec(name.slice(pre.length));
     if (m) max = Math.max(max, Number(m[1]));
   }
   return max + 1;
@@ -54,12 +59,12 @@ function scaleBar(pxPerCm: number): { cm: number; px: number } {
 }
 
 /**
- * The plan as a JPEG: on the plan's own background, with the title strip along the bottom
+ * The plan as an image (PNG, or JPEG when `mime` says so): on the plan's own background, with the title strip along the bottom
  * when asked for. `pxPerCm` is the image's scale, for the scale bar.
  */
-export async function composeJpeg(
+export async function composeImage(
   plan: HTMLCanvasElement,
-  o: { title: string[] | null; pxPerCm: number; bg: string; ink: string; k: number },
+  o: { title: string[] | null; pxPerCm: number; bg: string; ink: string; k: number; mime?: 'image/png' | 'image/jpeg' },
 ): Promise<Blob> {
   const strip = o.title ? Math.round(44 * o.k) : 0;
   const c = document.createElement('canvas');
@@ -101,7 +106,7 @@ export async function composeJpeg(
       g.fillRect(x1 - 2 * o.k, mid - 6 * o.k, 2 * o.k, 12 * o.k);
     }
   }
-  return new Promise((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error('Could not make the image'))), 'image/jpeg', 0.92));
+  return new Promise((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error('Could not make the image'))), o.mime ?? 'image/png', 0.92));
 }
 
 // ---- Where files go ------------------------------------------------------------------------
@@ -175,10 +180,10 @@ const rememberName = (name: string) => {
 };
 
 /**
- * Save the image as `base - NN.jpg`, NN the next free number: into the chosen folder when there
+ * Save the image as `base - NN.<ext>`, NN the next free number: into the chosen folder when there
  * is one (and it's still allowed), else to Downloads. Returns where it went.
  */
-export async function saveJpeg(blob: Blob, base: string): Promise<{ name: string; folder: string | null }> {
+export async function saveImage(blob: Blob, base: string, ext = 'png'): Promise<{ name: string; folder: string | null }> {
   const dir = await exportFolder();
   if (dir) {
     let perm: PermissionState = (await dir.queryPermission?.({ mode: 'readwrite' })) ?? 'granted';
@@ -186,7 +191,7 @@ export async function saveJpeg(blob: Blob, base: string): Promise<{ name: string
     if (perm === 'granted') {
       const names: string[] = [];
       if (dir.values) for await (const h of dir.values()) names.push(h.name);
-      const name = fileName(base, nextNumber(base, names));
+      const name = fileName(base, nextNumber(base, names), ext);
       const f = await dir.getFileHandle(name, { create: true });
       const w = await f.createWritable();
       await w.write(blob);
@@ -194,7 +199,7 @@ export async function saveJpeg(blob: Blob, base: string): Promise<{ name: string
       return { name, folder: dir.name };
     }
   }
-  const name = fileName(base, nextNumber(base, savedNames()));
+  const name = fileName(base, nextNumber(base, savedNames()), ext);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
