@@ -155,8 +155,9 @@ void main(void) {
     float T = exp(-density * t);
     ${per}
   }
-  // Exposed and tone-mapped here: the pass is stored in 8 bits.
-  gl_FragColor = vec4(1.0 - exp(-acc * dt * density * exposure), 1.0);
+  // Exposed, tone-mapped and gamma-encoded here: the pass is stored in 8 bits, and encoded
+  // like this its dark gradients don't band.
+  gl_FragColor = vec4(pow(1.0 - exp(-acc * dt * density * exposure), vec3(1.0 / 2.2)), 1.0);
 }`;
 };
 
@@ -180,7 +181,9 @@ void main(void) {
       v += texture2D(textureSampler, vUV + vec2(float(i), float(j)) * texel * 1.5).rgb * (i == 0 && j == 0 ? 0.2 : 0.1);
   float dist = min(unpackDepth(texture2D(camDepth, vUV)) * camFar, 40.0);
   float T = exp(-density * 0.6 * dist);
-  vec3 haze = pow(v, vec3(1.0 / 2.2));
+  // A touch of noise breaks up any remaining steps.
+  float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+  vec3 haze = clamp(v + n / 255.0, 0.0, 1.0);
   vec3 c = scene * T + hazeColor * (1.0 - T);
   gl_FragColor = vec4(1.0 - (1.0 - c) * (1.0 - haze), 1.0);
 }`;
@@ -437,21 +440,20 @@ export class CameraViewer {
 
   private lightFor(l: Light3D, shadows: boolean): LightEntry {
     const spot = l.coneDeg < 300;
-    const key = `${spot ? 's' : 'p'}|${shadows}|${spot && this.q.softShadows && l.sizeCm > 40}`;
+    const soft = softness(l);
+    // Hard, medium or soft decides the kind of shadow, so a change between them rebuilds it.
+    const grade = soft < 0.15 ? 'hard' : soft < 0.5 ? 'medium' : 'soft';
+    const key = `${spot ? 's' : 'p'}|${shadows}|${grade}`;
     const have = this.lights.get(l.id);
     if (have && have.key === key) {
-      if (spot) {
-        const s = have.light as SpotLight;
-        s.angle = rad(Math.min(170, l.coneDeg * 1.35));
-        s.innerAngle = rad(Math.min(150, l.coneDeg * 0.55));
-      }
+      if (spot) shapeCone(have.light as SpotLight, l);
       return have;
     }
     if (have) this.dropLight(l.id, have);
     let light: SpotLight | PointLight;
     if (spot) {
-      const s = new SpotLight(l.id, Vector3.Zero(), new Vector3(0, 0, 1), rad(Math.min(170, l.coneDeg * 1.35)), 2, this.scene);
-      s.innerAngle = rad(Math.min(150, l.coneDeg * 0.55));
+      const s = new SpotLight(l.id, Vector3.Zero(), new Vector3(0, 0, 1), 1, 2, this.scene);
+      shapeCone(s, l);
       light = s;
     } else light = new PointLight(l.id, Vector3.Zero(), this.scene);
     light.range = 60;
@@ -462,11 +464,22 @@ export class CameraViewer {
       shadow = new ShadowGenerator(this.q.shadowMap, light);
       shadow.bias = 0.0008;
       shadow.normalBias = 0.02;
-      if (spot && this.q.softShadows && l.sizeCm > 40) {
+      if (grade === 'hard') {
+        // Hard light: crisp shadow edges.
+        shadow.usePercentageCloserFiltering = true;
+        shadow.filteringQuality = ShadowGenerator.QUALITY_HIGH;
+      } else if (spot && this.q.softShadows) {
+        // Big sources: the shadow is sharp where it touches and softens with distance (PCSS),
+        // more so the bigger the source.
         shadow.useContactHardeningShadow = true;
-        shadow.contactHardeningLightSizeUVRatio = Math.min(0.35, 0.04 + l.sizeCm / 600);
-      } else shadow.usePercentageCloserFiltering = true;
-      shadow.filteringQuality = this.q.softShadows ? ShadowGenerator.QUALITY_MEDIUM : ShadowGenerator.QUALITY_LOW;
+        shadow.contactHardeningLightSizeUVRatio = 0.03 + soft * 0.3;
+        shadow.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
+      } else {
+        // Phones: a blurred shadow map, wider for softer light.
+        shadow.useBlurExponentialShadowMap = true;
+        shadow.blurKernel = Math.round(8 + soft * 28);
+        shadow.depthScale = 50;
+      }
     }
     const e = { light, shadow, key };
     this.lights.set(l.id, e);
@@ -548,7 +561,9 @@ export class CameraViewer {
       ldir.push(...(b ? [b.dir.x, b.dir.y, b.dir.z] : [0, -1, 0]));
       lcol.push(...(l ? [((l.rgb[0] / 255) * l.candela) as number, (l.rgb[1] / 255) * l.candela, (l.rgb[2] / 255) * l.candela] : [0, 0, 0]));
       const spot = !!l && l.coneDeg < 300;
-      lcone.push(spot ? Math.cos(rad(Math.min(170, l!.coneDeg * 1.25)) / 2) : -2, spot ? Math.cos(rad(Math.min(150, l!.coneDeg * 0.5)) / 2) : -1);
+      // The beam's edge in the haze: crisp for hard light, a long fade for soft.
+      const inner = l ? 0.85 - 0.6 * softness(l) : 0.5;
+      lcone.push(spot ? Math.cos(rad(Math.min(170, l!.coneDeg * 1.25)) / 2) : -2, spot ? Math.cos(rad(Math.min(150, l!.coneDeg * inner)) / 2) : -1);
       lfar.push(b?.far ?? 40);
       lsh.push(spot ? 1 : 0);
       (b?.vp ?? Matrix.Identity()).copyToArray(lvp, k * 16);
@@ -574,6 +589,17 @@ export class CameraViewer {
     this.scene.dispose();
     this.engine.dispose();
   }
+}
+
+/** How soft a light is, 0 (a bare bulb, a fresnel) to 1 (a big softbox, a bounce off a 4×4). */
+function softness(l: Light3D): number {
+  return Math.max(0, Math.min(1, (l.sizeCm - 15) / 150));
+}
+
+/** A spot's cone: the beam angle, its edge crisp for hard light and a long fade for soft. */
+function shapeCone(s: SpotLight, l: Light3D) {
+  s.angle = rad(Math.min(170, l.coneDeg * 1.35));
+  s.innerAngle = rad(Math.min(150, l.coneDeg * (0.85 - 0.6 * softness(l))));
 }
 
 /** An upright prism over a convex footprint (plan cm), from h0 to h1 cm, with flat faces. */

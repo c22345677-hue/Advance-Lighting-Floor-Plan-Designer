@@ -28,3 +28,13 @@ describe('3D scene from the plan', () => {
     expect(s.people).toHaveLength(1);
   });
 });
+
+describe('exposure', () => {
+  it('meters the light on the face the camera sees: a backlight barely changes it', () => {
+    const front: Item = { ...key, id: 'F', pos: { x: -150, y: 250 }, rotationDeg: 30 };
+    const back: Item = { ...key, id: 'R', pos: { x: 100, y: -300 }, rotationDeg: 200 };
+    const base = buildScene3D(cam, [cam, person, front], []).keyLux;
+    const withBack = buildScene3D(cam, [cam, person, front, back], []).keyLux;
+    expect(withBack / base).toBeLessThan(1.3);
+  });
+});

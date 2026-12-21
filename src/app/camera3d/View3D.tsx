@@ -6,7 +6,14 @@ import type { Actor, Item } from '../../model/types';
 import type { CameraViewer } from './viewer';
 
 /** App-wide 3D view settings (the main menu turns the 3D view off; the haze slider is shared). */
-export const Camera3DSettings = createContext<{ on: boolean; haze: number; setHaze: (h: number) => void }>({ on: true, haze: 0.35, setHaze: () => {} });
+export const Camera3DSettings = createContext<{
+  on: boolean;
+  haze: number;
+  setHaze: (h: number) => void;
+  /** The camera whose view is open in its own window, if any. */
+  popped: string | null;
+  setPopped: (id: string | null) => void;
+}>({ on: true, haze: 0.35, setHaze: () => {}, popped: null, setPopped: () => {} });
 export const useCamera3D = () => useContext(Camera3DSettings);
 
 /** Phones and small tablets get lighter shadows and haze. */

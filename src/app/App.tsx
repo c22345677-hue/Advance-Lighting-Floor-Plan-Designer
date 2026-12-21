@@ -88,6 +88,7 @@ import { Inspector } from './Inspector';
 import { clampScale, displayLabel, findAttachTarget, meterName, itemName, PlanCanvas, zoomAt, type ExportPng, type LayerState, type Tool, type View, type WallExtend } from './PlanCanvas';
 import { ProjectMenu } from './ProjectMenu';
 import { Camera3DSettings } from './camera3d/View3D';
+import { CameraWindow } from './CameraView';
 import { ExportPanel } from './ExportPanel';
 import { composeImage, DEFAULT_EXPORT, exportPixelRatio, fileBase, imageExt, isoDate, saveImage, type ExportOptions } from './exportImage';
 import { deleteProject, listProjects, loadGearLists, loadProject, loadStartProject, saveGearLists, saveProject, loadSetups, saveSetups } from './storage';
@@ -910,9 +911,11 @@ export function App() {
     setDialog('schedule');
   };
 
+  /** A camera's 3D view open in its own window over the plan. */
+  const [poppedCam, setPoppedCam] = useState<string | null>(null);
   const camera3d = useMemo(
-    () => ({ on: prefs.camera3d !== false, haze: prefs.haze ?? 0.35, setHaze: (h: number) => setPrefs((p) => ({ ...p, haze: h })) }),
-    [prefs.camera3d, prefs.haze],
+    () => ({ on: prefs.camera3d !== false, haze: prefs.haze ?? 0.35, setHaze: (h: number) => setPrefs((p) => ({ ...p, haze: h })), popped: poppedCam, setPopped: setPoppedCam }),
+    [prefs.camera3d, prefs.haze, poppedCam],
   );
 
   /** "Open project file…" from the File menu picks a file through this hidden input. */
@@ -1655,6 +1658,7 @@ export function App() {
           />
         </Dialog>
       )}
+      <CameraWindow items={items} actors={project.actors} />
       {exporting && <div className="export-busy">Saving image…</div>}
       {toast && (
         <div className="export-toast" role="status">

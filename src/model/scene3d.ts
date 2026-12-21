@@ -74,6 +74,10 @@ export interface Scene3D {
 }
 
 const toRad = (d: number) => (d * Math.PI) / 180;
+const unit = (v: Vec2): Vec2 => {
+  const n = Math.hypot(v.x, v.y) || 1;
+  return { x: v.x / n, y: v.y / n };
+};
 const dirOf = (deg: number): Vec2 => ({ x: Math.sin(toRad(deg)), y: -Math.cos(toRad(deg)) });
 
 /** Who the camera is on: its framing target if it has one, else the person nearest the middle of the frame. */
@@ -200,10 +204,18 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     else if (i.kind === 'grip' && itemLook(i).shape === 'stand') props.push({ id: i.id, pos: i.pos, w: 6, d: 6, h: 180, rotationDeg: 0, color: '#3a3d42' });
   }
 
-  // Exposure: the light on the subject's face from everything, shadows included.
+  // Exposure: the light on the subject's face as the camera sees it, shadows included. Lights
+  // from behind (rims, backlights) light the side turned away, so they barely count, as when a
+  // DP meters the key: spotting a backlight doesn't darken the picture.
   const subject = subjectOf(cam, items, hfovDeg);
+  const toCam = unit({ x: cam.pos.x - subject.x, y: cam.pos.y - subject.y });
   let keyLux = 0;
-  for (const l of lit) if (l.kind === 'light') keyLux += luxFrom(l, subject, lit)?.lux ?? 0;
+  for (const l of lit) {
+    if (l.kind !== 'light') continue;
+    const toLight = unit({ x: l.pos.x - subject.x, y: l.pos.y - subject.y });
+    const facing = Math.max(0.08, 0.5 + 0.5 * (toLight.x * toCam.x + toLight.y * toCam.y));
+    keyLux += (luxFrom(l, subject, lit)?.lux ?? 0) * facing;
+  }
 
   return { solids, people, lights, props, camera, keyLux: Math.max(20, keyLux) };
 }
