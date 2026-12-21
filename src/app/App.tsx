@@ -647,6 +647,8 @@ export function App() {
 
   const addItem = (item: Item) => {
     leaveWalls();
+    // Phones: the sheet covers most of the plan, so it gets out of the way to show what was added.
+    if (window.matchMedia?.('(max-width: 520px)').matches) setSheetOpen(false);
     const isSet = item.kind === 'set';
     sd({ type: 'add', setItems: isSet ? [item] : [], items: isSet ? [] : [item] });
     // Adding from a category's panel stays there; in All it stays in All.
@@ -914,7 +916,13 @@ export function App() {
   /** A camera's 3D view open in its own window over the plan. */
   const [poppedCam, setPoppedCam] = useState<string | null>(null);
   const camera3d = useMemo(
-    () => ({ on: prefs.camera3d !== false, haze: prefs.haze ?? 0.35, setHaze: (h: number) => setPrefs((p) => ({ ...p, haze: h })), popped: poppedCam, setPopped: setPoppedCam }),
+    () => ({ on: prefs.camera3d !== false, haze: prefs.haze ?? 0.35, setHaze: (h: number) => setPrefs((p) => ({ ...p, haze: h })), popped: poppedCam,
+      setPopped: (id: string | null) => {
+        // Phones: the window takes the top of the plan, so the sheet makes way.
+        if (id && window.matchMedia?.('(max-width: 520px)').matches) setSheetOpen(false);
+        setPoppedCam(id);
+      },
+    }),
     [prefs.camera3d, prefs.haze, poppedCam],
   );
 
@@ -1026,7 +1034,7 @@ export function App() {
 
   return (
     <Camera3DSettings.Provider value={camera3d}>
-    <div className="app">
+    <div className={`app ${poppedCam ? 'cam-window-open' : ''}`}>
       <header className="topbar">
         <div className="topbar-left">
           <span className="brand-mark" aria-hidden="true" />
@@ -1215,6 +1223,7 @@ export function App() {
 
 
       <main className="workspace">
+        <CameraWindow items={items} actors={project.actors} />
         <div
           className={`stage tool-${wallTool ? 'walls' : tool}`}
           ref={stageBox}
@@ -1658,7 +1667,6 @@ export function App() {
           />
         </Dialog>
       )}
-      <CameraWindow items={items} actors={project.actors} />
       {exporting && <div className="export-busy">Saving image…</div>}
       {toast && (
         <div className="export-toast" role="status">

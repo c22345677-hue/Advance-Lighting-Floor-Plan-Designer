@@ -16,8 +16,13 @@ export const Camera3DSettings = createContext<{
 }>({ on: true, haze: 0.35, setHaze: () => {}, popped: null, setPopped: () => {} });
 export const useCamera3D = () => useContext(Camera3DSettings);
 
-/** Phones and small tablets get lighter shadows and haze. */
-const lowPower = () => typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false) && Math.min(window.screen.width, window.screen.height) < 900;
+/** Phones and small tablets get lighter shadows and haze (`?quality=low` or `high` in the address forces one). */
+const lowPower = () => {
+  if (typeof window === 'undefined') return false;
+  const forced = new URLSearchParams(window.location.search).get('quality');
+  if (forced === 'low' || forced === 'high') return forced === 'low';
+  return (window.matchMedia?.('(pointer: coarse)').matches ?? false) && Math.min(window.screen.width, window.screen.height) < 900;
+};
 
 export function View3D({ cam, items, actors, onFail, viewerRef }: { cam: Item; items: Item[]; actors: Actor[]; onFail: () => void; viewerRef?: (v: CameraViewer | null) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);

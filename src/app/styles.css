@@ -2958,17 +2958,130 @@ kbd {
   margin-left: auto;
   margin-right: auto;
 }
-/* Phones: across the top of the plan, under the bar, so the plan stays usable below it. */
+/* Phones: docked across the top of the plan, compact (haze and saving are in its full screen
+   view); the selection bar moves down below it. */
 @media (max-width: 520px) {
   .camera-window:not(.full) {
+    position: absolute;
+    top: 8px;
     left: 8px;
     right: 8px;
     bottom: auto;
-    top: 118px;
     width: auto;
-    padding: 6px;
+    padding: 4px 6px 6px;
   }
-  .camera-window:not(.full) .view3d-tools .btn {
+  .camera-window:not(.full) .view3d-tools {
+    display: none;
+  }
+  .camera-window:not(.full) .camera-window-head {
+    margin-bottom: 4px;
+  }
+  .cam-window-open .selection-bar {
+    top: calc(8px + 50px + (100vw - 30px) * 0.5625 + 10px) !important;
+  }
+}
+
+/* =========================================================================================
+   Touch screens: controls a finger hits first time (44 px), checkboxes big enough to see.
+   ========================================================================================= */
+@media (pointer: coarse) {
+  button,
+  select,
+  .text-input {
+    min-height: 44px;
+  }
+  .icon-btn {
+    width: 44px;
+  }
+  .modes button {
+    min-height: 40px;
+  }
+  input[type='checkbox'] {
+    width: 22px;
+    height: 22px;
+  }
+  input[type='range'] {
+    min-height: 32px;
+  }
+  .layers-pop td {
+    padding: 8px 4px;
+  }
+  .layers-pop label {
+    gap: 8px;
+  }
+  .btn.small,
+  .group-chip,
+  .selection-bar .btn,
+  .selection-bar .btn.small {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .stat-btn {
     min-height: 36px;
+  }
+}
+
+/* =========================================================================================
+   Phones: the sheet, popups and status line fit the screen.
+   ========================================================================================= */
+@media (max-width: 520px) {
+  /* The closed sheet shows just its header: nothing hangs out below it over the status line. */
+  .workspace {
+    overflow: hidden;
+  }
+  /* Open, it leaves more of the plan in view (what you're changing stays visible above it). */
+  .panel {
+    height: 62%;
+  }
+  /* A grabber says the sheet can be pulled up and down. */
+  .panel-head {
+    position: relative;
+  }
+  .panel-head::before {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    border-radius: 2px;
+    background: var(--line);
+  }
+  /* Popups that open from the bottom bar span the screen instead of running off its edge. */
+  .layers-pop {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 120px;
+    width: auto;
+    max-height: calc(100dvh - 240px);
+    overflow: auto;
+  }
+  /* The row of icons stays one row (44 px tall, a little narrower). */
+  .topbar .icon-btn {
+    width: 38px;
+  }
+  /* The selection bar sits in one place on a phone, across the top of the plan under the tool
+     chips, and wraps onto a second row rather than running off the screen. */
+  .selection-bar {
+    flex-wrap: wrap;
+    top: 60px !important;
+    left: 8px !important;
+    right: 8px;
+    max-width: none;
+  }
+  /* Status line: the power total; the long hints and coordinates don't fit a phone. */
+  .statusbar .stat.accent,
+  .statusbar .stat.hint {
+    display: none;
+  }
+}
+@media (pointer: coarse) and (max-width: 1100px) {
+  .topbar .icon-btn,
+  .topbar .top-action {
+    min-width: 38px;
+    width: auto;
+    padding: 0 6px;
   }
 }

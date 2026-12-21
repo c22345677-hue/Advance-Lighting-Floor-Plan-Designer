@@ -210,12 +210,17 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   const subject = subjectOf(cam, items, hfovDeg);
   const toCam = unit({ x: cam.pos.x - subject.x, y: cam.pos.y - subject.y });
   let keyLux = 0;
+  let all = 0;
   for (const l of lit) {
     if (l.kind !== 'light') continue;
     const toLight = unit({ x: l.pos.x - subject.x, y: l.pos.y - subject.y });
     const facing = Math.max(0.08, 0.5 + 0.5 * (toLight.x * toCam.x + toLight.y * toCam.y));
-    keyLux += (luxFrom(l, subject, lit)?.lux ?? 0) * facing;
+    const lux = luxFrom(l, subject, lit)?.lux ?? 0;
+    keyLux += lux * facing;
+    all += lux;
   }
+  // With nothing lighting the front, don't open up so far that the haze and background burn out.
+  keyLux = Math.max(keyLux, all * 0.35);
 
   return { solids, people, lights, props, camera, keyLux: Math.max(20, keyLux) };
 }
