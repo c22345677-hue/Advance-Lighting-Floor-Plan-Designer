@@ -22,6 +22,15 @@ describe('project files', () => {
     expect(parseProjectFile(newer, 'x')).toMatchObject({ ok: false, error: expect.stringMatching(/newer/) });
   });
 
+  it('leaves out damaged items instead of breaking the plan', () => {
+    const p = newProject('Shared');
+    const good = { id: 'a', kind: 'light', catalogId: 'generic.light.fresnel', pos: { x: 0, y: 0 }, rotationDeg: 0 };
+    p.scenes[0]!.items = [good, { id: 'b', kind: 'light' }, { id: 'c', kind: 'prop', pos: 'here' }, null] as never;
+    const r = parseProjectFile(toProjectFile(p, []), 'x');
+    expect(r).toMatchObject({ ok: true, dropped: 3 });
+    if (r.ok) expect(r.project.scenes[0]!.items).toEqual([good]);
+  });
+
   it('makes a safe file name', () => {
     expect(projectFileName({ ...newProject('Day 1: Kitchen/Night') })).toBe('Day 1  Kitchen Night.floorplan.json');
   });

@@ -825,6 +825,7 @@ export function App() {
     const list = r.gearList;
     if (list && !gearLists.some((l) => l.id === list.id)) setGearLists((ls) => [...ls, list]);
     openProject(r.project);
+    if (r.dropped) setToast(`${r.dropped} damaged item${r.dropped > 1 ? 's' : ''} in this file couldn't be placed and ${r.dropped > 1 ? 'were' : 'was'} left out.`);
   };
 
   const exportOpts = prefs.exportOpts ?? DEFAULT_EXPORT;

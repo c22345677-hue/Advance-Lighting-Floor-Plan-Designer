@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+# Read-only: the checks never need to change the repository.
+permissions:
+  contents: read
+
 jobs:
   test:
     # Pinned: Playwright can't install its browser on newer Ubuntu images yet.

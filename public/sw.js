@@ -1,7 +1,8 @@
 // Offline support: the app keeps working without signal once it has been opened once.
 // Pages are fetched fresh when online (so updates arrive) and served from the cache when not;
-// built files (hashed names), icons and fonts are served from the cache and refreshed behind.
-const CACHE = 'lfpd-v1';
+// built files (hashed names, fonts included) and icons are served from the cache and refreshed behind.
+// Only this site's own files are handled; the app loads nothing from anywhere else.
+const CACHE = 'lfpd-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -17,13 +18,11 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-const fonts = (url) => url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
-
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin && !fonts(url)) return;
+  if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
     e.respondWith(
