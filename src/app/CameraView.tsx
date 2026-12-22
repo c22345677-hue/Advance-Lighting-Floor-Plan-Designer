@@ -323,8 +323,8 @@ function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: 
       className="btn"
       aria-label={does}
       onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
         manual.hold(k, true);
+        e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerUp={() => manual.hold(k, false)}
       onPointerCancel={() => manual.hold(k, false)}

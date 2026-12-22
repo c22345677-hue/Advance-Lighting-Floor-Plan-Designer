@@ -58,11 +58,15 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
   opts.current = o;
   /** Keys held, from the keyboard or the buttons on touch screens. */
   const held = useRef(new Set<string>());
+  /** Pressed since the last frame: counts even if already let go, as on a slow device. */
+  const tapped = useRef(new Set<string>());
 
   useEffect(() => {
     const el = picture.current;
     if (!on || !el) return;
     const keys = held.current;
+    const taps = tapped.current;
+    taps.clear();
     let fast = false;
     let pan = 0;
     let tilt = 0;
@@ -79,11 +83,12 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       frame = requestAnimationFrame(tick);
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (!keys.size && !pan && !tilt) {
+      if (!keys.size && !taps.size && !pan && !tilt) {
         moving = null;
         return;
       }
-      moving = flyStep(moving ?? opts.current.pose(), keys, dt, fast, pan, tilt);
+      moving = flyStep(moving ?? opts.current.pose(), new Set([...keys, ...taps]), dt, fast, pan, tilt);
+      taps.clear();
       pan = tilt = 0;
       opts.current.move(moving);
     };
@@ -99,8 +104,10 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
       fast = e.shiftKey;
       if (e.key === 'Escape') stop();
-      else if (KEYS.has(e.key.toLowerCase())) keys.add(e.key.toLowerCase());
-      else return;
+      else if (KEYS.has(e.key.toLowerCase())) {
+        keys.add(e.key.toLowerCase());
+        if (!e.repeat) taps.add(e.key.toLowerCase());
+      } else return;
       e.preventDefault();
       e.stopImmediatePropagation();
     };
@@ -172,5 +179,11 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
     };
   }, [on, picture]);
 
-  return { on, setOn, hold: (k: FlyKey, isDown: boolean) => void (isDown ? held.current.add(k) : held.current.delete(k)) };
+  const hold = (k: FlyKey, isDown: boolean) => {
+    if (isDown) {
+      held.current.add(k);
+      tapped.current.add(k);
+    } else held.current.delete(k);
+  };
+  return { on, setOn, hold };
 }
