@@ -1,5 +1,6 @@
 // People for the camera views, sculpted from formulas (see sculpt.ts): a head with a modelled
 // face (brow, eyes behind lids, nose, lips, ears), hair in a few cuts, hands with fingers, and
+// a little stylised, as in an animated film: big clear eyes, clean shapes and plain colours, and
 // clothes that hang and fold. About 1.78 m tall, facing +z, feet on the floor at y = 0. All
 // measures here are centimetres; what comes out is metres.
 import { ball, ell, limb, noise, rbox, sculpt, smax, smin, type Bounds, type Geometry, type P3 } from './sculpt';
@@ -52,15 +53,22 @@ const tint = (c: [number, number, number], to: RGB, t: number) => {
 // ---- Head -----------------------------------------------------------------------------------
 // Origin between the eyes; x to their left/right (symmetric), y up, z out of the face.
 
-const EYE: P3 = [3.15, 0, 7.0];
-const EYE_R = 1.22;
+const EYE: P3 = [3.2, 0, 6.5];
+const EYE_R = 1.72;
+/** The opening between the lids: half its width, and its height above and below the middle. */
+const OPEN = { w: 1.5, up: 0.52, down: 0.7 };
+/** 1 at the edge of the opening, less inside (x to the eye's middle, y up). */
+const eyeEdge = (ex: number, y: number) => {
+  const v = y - ex * 0.07;
+  return Math.hypot(ex / OPEN.w, v / (v > 0 ? OPEN.up : OPEN.down));
+};
 
 function headSdf(female: boolean) {
   const jaw = female ? 0.86 : 0.95;
   const neckR = female ? 4.0 : 4.95;
   const lip = female ? 1.18 : 1;
   const nose = female ? 0.88 : 1;
-  const brow = female ? 0.45 : 0.85;
+  const brow = female ? 0.4 : 0.65;
   return (sx: number, y: number, z: number): number => {
     const x = Math.abs(sx);
     // Skull and face.
@@ -76,37 +84,25 @@ function headSdf(female: boolean) {
     // Neck, with the muscles that run from behind the ears to the collarbones.
     if (y < -2) {
       d = smin(d, limb(x, y, z, [0, -6, -2.6], [0, -21, -3.6], neckR, neckR * 1.08), 2.2);
-      d = smin(d, limb(x, y, z, [5.4, -5, -2.4], [1.5, -17.5, 0.5], 0.85, 0.3), 2);
-      if (!female) d = smin(d, ell(x, y + 13.2, z - 1.3, 0.8, 1.6, 0.9), 2);
+      d = smin(d, limb(x, y, z, [5.2, -5, -2.4], [1.5, -17.5, 0.2], 0.7, 0.3), 2.6);
     }
     if (z > 2) {
       // Eye sockets, then the lids over the eyeballs, parted in an almond.
       d = smax(d, -ball(x - EYE[0], y + 0.1, z - 9.95, 1.85), 1.5);
       const lids = ball(x - EYE[0], y - EYE[1], z - EYE[2], EYE_R + 0.2);
-      d = smin(d, lids, 0.5);
-      const ex = x - EYE[0] - 0.02;
-      const slant = y - 0.02 - ex * 0.07;
-      // The upper lid rests on the iris, the lower one just touches it: wide open would stare.
-      const open = (slant > 0 ? 0.4 : 0.44) * (1 - (ex / 1.5) ** 2);
-      const slit = Math.max(Math.abs(slant) - open, Math.abs(ex) - 1.5, 6.6 - z);
-      d = smax(d, -slit, 0.16);
-      // Crease above the upper lid.
-      d += 0.13 * Math.exp(-(((slant - 0.95 + ex * ex * 0.12) / 0.2) ** 2)) * step(1.9, 1.2, Math.abs(ex));
-      // Nose: bridge, tip, wings, nostrils.
+      d = smin(d, lids, 0.7);
+      const ex = x - EYE[0];
+      d = smax(d, -Math.max((eyeEdge(ex, y) - 1) * OPEN.up, 6.2 - z), 0.2);
+      // Nose: bridge, tip, wings.
       d = smin(d, limb(x, y, z, [0, 0.9, 8.15], [0, -3.6, 9.95 * (0.93 + nose * 0.07)], 0.62 * nose, 0.8 * nose), 1.3);
       d = smin(d, ell(x, y + 3.85, z - 9.85, 0.98 * nose, 0.85 * nose, 0.95), 0.8);
-      d = smin(d, ell(x - 1.15 * nose, y + 4.3, z - 8.75, 0.66 * nose, 0.66, 1.0), 0.95);
-      d = smax(d, -ell(x - 0.58 * nose, y + 4.95, z - 9.4, 0.3, 0.36, 0.5), 0.25);
-      // Mouth: the muzzle, both lips, the line between them and the dip above the upper lip.
+      d = smin(d, ell(x - 1.15 * nose, y + 4.3, z - 8.75, 0.6 * nose, 0.6, 1.0), 1.2);
+      // Mouth: the muzzle, both lips and the line between them.
       d = smin(d, ell(x, y + 6.9, z - 6.3, 3.1, 2.5, 2.45), 1.6);
       d = smin(d, limb(x, y, z, [0.45, -6.42, 8.65], [2.25, -6.95, 7.75], 0.4 * lip, 0.18), 0.5);
       d = smin(d, limb(x, y, z, [0, -7.55, 8.5], [1.95, -7.1, 7.75], 0.52 * lip, 0.2), 0.5);
-      d += 0.2 * Math.exp(-(((y + 6.93 + x * x * 0.012) / 0.14) ** 2)) * step(2.7, 2.1, x) * step(6, 7, z);
-      d += 0.14 * Math.exp(-((x / 0.32) ** 2)) * step(-6.2, -5.7, y) * step(-4.9, -5.4, y);
-      d += 0.16 * Math.exp(-(((y + 8.6) / 0.45) ** 2)) * step(2.4, 0.8, x);
-      // The fold from nose to mouth corner, just hinted.
-      const fold = limb(x, y, z, [1.95, -4.4, 8.3], [3.1, -6.9, 6.9], 0, 0);
-      d += 0.09 * Math.exp(-((fold / 0.4) ** 2));
+      d += 0.16 * Math.exp(-(((y + 6.93 - x * x * 0.03) / 0.2) ** 2)) * step(2.7, 2.1, x) * step(6, 7, z);
+      d += 0.1 * Math.exp(-(((y + 8.6) / 0.5) ** 2)) * step(2.4, 0.8, x);
     }
     // Ears: a tilted shell with a rim and a hollow.
     if (x > 5.5 && z < 4) {
@@ -134,7 +130,7 @@ function hairSdf(style: HairStyle) {
   const strand = (x: number, y: number, z: number, amp: number) => {
     // Locks fall from the crown: fine across, long along the fall.
     const a = Math.atan2(x, z + 1.5) * 7.5;
-    return amp * (noise(a * 1.5, y * 0.2 + 3, 1) * 0.6 + noise(a * 3.4, y * 0.35, 7) * 0.4);
+    return amp * noise(a * 0.9, y * 0.12 + 3, 1) * 0.8;
   };
   return (sx: number, y: number, z: number): number => {
     const x = Math.abs(sx);
@@ -146,9 +142,9 @@ function hairSdf(style: HairStyle) {
     };
     switch (style) {
       case 'buzz':
-        return smax(skull(0.28) + 0.05 * noise(sx * 4, y * 4, z * 4), -scalp(x, y, z, 0.3), 0.25);
+        return smax(skull(0.28), -scalp(x, y, z, 0.3), 0.25);
       case 'curly': {
-        const c = noise(sx * 0.75, y * 0.75, z * 0.75) * 0.55 + noise(sx * 1.7, y * 1.7, z * 1.7) * 0.3;
+        const c = noise(sx * 0.6, y * 0.6, z * 0.6) * 0.8;
         const d = smin(skull(1.35), ell(x, y - 7.2, z + 0.2, 7.2, 5.9, 8.2), 1.5) - c * 0.6;
         return smax(d, -scalp(x, y, z), 0.9);
       }
@@ -156,7 +152,7 @@ function hairSdf(style: HairStyle) {
         // Longer on top, swept from a parting on one side; close at the sides.
         const top = step(3.5, 8, y);
         const part = Math.exp(-(((sx - 3.4 - (z - 2) * 0.05) / 0.42) ** 2)) * step(6, 9, y) * step(-6, 0, z);
-        const sweep = noise((sx * 0.55 + z * 1.25) * 1.2, y * 0.35, sx * 0.25) * 0.34 + noise((sx * 0.6 + z * 1.4) * 2.8, y * 0.6, 4) * 0.16;
+        const sweep = noise((sx * 0.55 + z * 1.25) * 1.2, y * 0.2, sx * 0.15) * 0.3;
         let d = skull(mix(0.5, 1.05, top));
         d = smin(d, ell(sx + 1.0, y - 9.0, z - 2.4, 5.4, 3.2, 5.6), 2.2);
         d += part * 0.55 - sweep * mix(0.35, 1, top);
@@ -169,7 +165,7 @@ function hairSdf(style: HairStyle) {
         // The curtain: down the sides and back, open in front.
         const drop = Math.max(0, -y);
         const back = ell(x, 0, z + 2.4, 8.1 + drop * (style === 'bob' ? 0.09 : 0.05), 100, 8.6 - drop * 0.06);
-        const ragged = end + 1.5 * noise(Math.atan2(x, z + 1.5) * 9, 2, 2) + 0.05 * Math.max(0, z) ** 2;
+        const ragged = end + 0.5 * noise(Math.atan2(x, z + 1.5) * 4, 2, 2) + 0.05 * Math.max(0, z) ** 2;
         const curtain = smax(smax(back, y - 3, 3), ragged - y, style === 'long' ? 3.5 : 2);
         d = smin(d, curtain, 1.5);
         d -= strand(sx, y, z, 0.42);
@@ -182,16 +178,16 @@ function hairSdf(style: HairStyle) {
         return smax(smax(smax(d, -face, 0.8), under, 1.6), neck, 0.8);
       }
       case 'bun': {
-        const comb = noise(Math.atan2(y - 3, x) * 9, z * 0.16, 2) * 0.13;
+        const comb = noise(Math.atan2(y - 3, x) * 5, z * 0.1, 2) * 0.12;
         let d = skull(0.55) - comb;
         d = smax(d, -scalp(x, y, z, -0.2), 0.45);
         const knot = ell(sx, y - 7.6, z + 10.4, 3.3, 3.1, 2.9);
-        return smin(d, knot - 0.22 * Math.sin(Math.atan2(y - 7.6, sx) * 3 + z * 1.6) - 0.1 * noise(sx * 2, y * 2, z * 2), 0.6);
+        return smin(d, knot - 0.22 * Math.sin(Math.atan2(y - 7.6, sx) * 3 + z * 1.6), 0.6);
       }
       default: {
         // Short: fuller on top, faded into the neck, a little texture forward.
         const top = step(2, 9, y);
-        const tex = (noise(sx * 1.5, y * 0.7, z * 0.45) * 0.4 + noise(sx * 3.4, y * 1.3, z * 0.8) * 0.26) * grow;
+        const tex = noise(sx * 0.9, y * 0.4, z * 0.3) * 0.45 * grow;
         let d = skull(mix(0.35, 1.15, top));
         d = smin(d, ell(sx, y - 8.7, z - 2.2, 5.6, 3.1, 5.4), 2.2);
         return smax(d - tex * mix(0.2, 1, top), -scalp(x, y, z), 0.6);
@@ -200,61 +196,53 @@ function hairSdf(style: HairStyle) {
   };
 }
 
-const LIP: Record<'m' | 'f', RGB> = { m: [0.42, 0.13, 0.11], f: [0.5, 0.09, 0.1] };
-
 function* headParts(o: Look): Generator<Part> {
   const cell = 0.27 * o.grain;
   const f = headSdf(o.female);
   const blush: RGB = [o.skin[0] * 1.02, o.skin[1] * 0.72, o.skin[2] * 0.66];
   const deep: RGB = [o.skin[0] * 0.55, o.skin[1] * 0.42, o.skin[2] * 0.36];
-  const lips = LIP[o.female ? 'f' : 'm'];
-  const lipTone: RGB = [mix(o.skin[0], lips[0], 0.5), mix(o.skin[1], lips[1], 0.6), mix(o.skin[2], lips[2], 0.55)];
+  // Lips are their own skin, a little deeper and rosier.
+  const lipTone: RGB = o.female ? [o.skin[0] * 0.86, o.skin[1] * 0.46, o.skin[2] * 0.5] : [o.skin[0] * 0.82, o.skin[1] * 0.62, o.skin[2] * 0.6];
   const face = sculpt(f, [-9.4, -21, -11.6, 9.4, 12.4, 12.2], cell, 0.01, (sx, y, z, c) => {
     const x = Math.abs(sx);
     c[0] = o.skin[0];
     c[1] = o.skin[1];
     c[2] = o.skin[2];
-    const mottle = 1 + 0.035 * noise(sx * 0.9, y * 0.9, z * 0.9);
     if (z > 0) {
-      tint(c, blush, 0.45 * Math.exp(-(((x - 4.4) / 1.9) ** 2) - ((y + 3.4) / 1.6) ** 2));
-      tint(c, blush, 0.4 * Math.exp(-((x / 1.5) ** 2) - ((y + 4.1) / 1) ** 2) * step(8.5, 9.8, z));
+      tint(c, blush, 0.25 * Math.exp(-(((x - 4.4) / 1.9) ** 2) - ((y + 3.4) / 1.6) ** 2));
+      tint(c, blush, 0.25 * Math.exp(-((x / 1.5) ** 2) - ((y + 4.1) / 1) ** 2) * step(8.5, 9.8, z));
       if (z > 6.5) {
-        // Lips: up to the cupid's bow above, a fuller curve below.
-        const upper = -6.0 - 0.2 * Math.exp(-((x / 0.35) ** 2)) - (x / 2.45) ** 2 * 0.95;
-        const lower = -8.1 + (x / 2.45) ** 2 * 1.05;
-        const inLip = Math.min(step(0.14, -0.14, y - upper), step(-0.14, 0.14, y - lower)) * step(2.55, 2.3, x);
-        tint(c, lipTone, inLip);
-        tint(c, deep, 0.65 * Math.exp(-(((y + 6.93 + x * x * 0.012) / 0.13) ** 2)) * step(2.6, 2.2, x));
+        const upper = -6.05 - (x / 2.45) ** 2 * 0.85;
+        const lower = -8.0 + (x / 2.45) ** 2 * 1.0;
+        tint(c, lipTone, Math.min(step(0.3, -0.3, y - upper), step(-0.3, 0.3, y - lower)) * step(2.6, 2.0, x));
+        tint(c, deep, 0.55 * Math.exp(-(((y + 6.93 - x * x * 0.03) / 0.2) ** 2)) * step(2.7, 2.1, x));
       }
       // Around the eyes: a little darker, and the lash line at the edge of the lids.
       const ex = x - EYE[0];
-      const e = Math.hypot(ex / 1.55, (y - ex * 0.07) / 0.72);
-      tint(c, deep, 0.28 * step(1.9, 1, e));
-      if (z > 6.5) tint(c, [0.02, 0.014, 0.012], (y > ex * 0.07 ? (o.female ? 0.9 : 0.7) : 0.3) * step(1.13, 0.98, e));
+      const e = eyeEdge(ex, y);
+      if (z > 6.2) {
+        tint(c, deep, 0.2 * step(1.7, 1, e));
+        tint(c, [0.02, 0.014, 0.012], (y > ex * 0.07 ? (o.female ? 0.95 : 0.7) : 0.12) * step(1.3, 1.08, e));
+      }
       // Eyebrows.
-      const bx = (x - 1.35) / 3.7;
-      if (bx > -0.1 && bx < 1.1 && y > 0) {
-        const by = 1.72 + 0.62 * Math.sin(Math.min(1, Math.max(0, bx)) * 2.3) - bx * 0.35;
-        const thick = (o.female ? 0.3 : 0.44) * (1 - 0.55 * Math.max(0, bx));
-        const hairs = 0.82 + 0.18 * noise(sx * 5, y * 3, 1);
-        tint(c, [o.hairColor[0] * 0.7, o.hairColor[1] * 0.7, o.hairColor[2] * 0.7], 0.96 * hairs * step(thick + 0.14, thick - 0.1, Math.abs(y - by)) * step(-0.08, 0.05, bx) * step(1.06, 0.9, bx));
+      const bx = (x - 1.5) / 3.6;
+      if (bx > -0.15 && bx < 1.15 && y > 0) {
+        const by = 1.95 + 0.6 * Math.sin(Math.min(1, Math.max(0, bx)) * 2.2) - bx * 0.3;
+        const thick = (o.female ? 0.26 : 0.4) * (1 - 0.6 * Math.max(0, bx) ** 2);
+        const c0 = o.hairColor;
+        tint(c, [c0[0] * 0.45, c0[1] * 0.42, c0[2] * 0.4], 0.92 * step(thick + 0.2, thick - 0.12, Math.abs(y - by)) * step(-0.1, 0.06, bx) * step(1.1, 0.85, bx));
       }
     }
     // Under the hair the scalp takes its colour, so the hairline fades in.
     const dense = o.hair === 'buzz' ? 0.8 : 0.92;
-    const edge = noise(sx * 3, y * 3, z * 3) * 0.35;
-    if (y > -9) tint(c, o.hairColor, dense * step(-0.55, 0.7, scalp(x, y, z, o.hair === 'buzz' ? 0.3 : o.hair === 'bun' ? -0.2 : 0) + edge));
-    if (!o.female) {
-      // Shaved beard, or a short one.
+    if (y > -9) tint(c, o.hairColor, dense * step(-0.55, 0.7, scalp(x, y, z, o.hair === 'buzz' ? 0.3 : o.hair === 'bun' ? -0.2 : 0)));
+    if (o.beard) {
+      // A short beard.
       const line = step(-4.6, -6.4, y + (x < 2.6 && z > 6 ? 0.4 : 0) - Math.max(0, x - 4) * 0.9);
-      const lipGap = z > 6 ? step(0.9, 1.35, Math.hypot(x / 2.4, (y + 7.05) / 1.05)) : 1;
-      const area = line * lipGap * step(-13, -10.6, y) * step(-1.5, 0.8, z);
-      if (o.beard) tint(c, o.hairColor, area * (0.72 + 0.16 * noise(sx * 4, y * 4, z * 4)));
-      else tint(c, [o.skin[0] * 0.62, o.skin[1] * 0.62, o.skin[2] * 0.64], area * 0.3);
+      const lipGap = z > 6 ? step(0.82, 1.2, Math.hypot(x / 2.5, (y + 7.0) / 1.1)) : 1;
+      const area = line * lipGap * step(-12, -10.4, y) * step(-1.5, 0.8, z);
+      tint(c, o.hairColor, area * 0.85);
     }
-    c[0] *= mottle;
-    c[1] *= mottle;
-    c[2] *= mottle;
   });
   yield { kind: 'skin', geometry: face };
   const h = hairSdf(o.hair);
@@ -262,7 +250,7 @@ function* headParts(o: Look): Generator<Part> {
   const hair = sculpt(h, [-11.5, long, -15, 11.5, 15.5, 11], cell * 1.1, 0.01, (x, y, z, c) => {
     // Locks vary a little in tone; the roots are darker.
     const a = Math.atan2(x, z + 1.5) * 7.5;
-    const t = 1 + 0.28 * noise(a * 2.6, y * 0.3, 5) + 0.12 * noise(x * 3, y * 1.2, z * 3);
+    const t = 1 + 0.12 * noise(a * 1.6, y * 0.2, 5);
     c[0] = o.hairColor[0] * t;
     c[1] = o.hairColor[1] * t;
     c[2] = o.hairColor[2] * t;
@@ -292,16 +280,16 @@ function eyeball(tone: RGB, side: number): Geometry {
   const toe = side * -0.012;
   rings.forEach((deg, r) => {
     const a = (deg * Math.PI) / 180;
-    const bulge = 1 + 0.045 * step(37, 12, deg);
+    const bulge = 1 + 0.02 * step(37, 12, deg);
     for (let s = 0; s <= seg; s++) {
       const b = (s / seg) * Math.PI * 2;
       const n: P3 = [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)];
       positions.push((side * EYE[0] + (n[0] + toe * n[2]) * EYE_R * bulge) * 0.01, (EYE[1] + n[1] * EYE_R * bulge) * 0.01, (EYE[2] + n[2] * EYE_R * bulge) * 0.01);
       normals.push(...n);
-      const c: [number, number, number] = deg > 60 ? [0.22, 0.16, 0.14] : [0.36, 0.33, 0.31];
+      const c: [number, number, number] = deg > 62 ? [0.3, 0.26, 0.24] : [0.4, 0.38, 0.365];
       if (deg < 16) c.splice(0, 3, 0.004, 0.004, 0.004);
       else if (deg < 31) {
-        const k = (deg < 24 ? 1.25 : 0.8) * (0.85 + 0.15 * Math.sin(s * 2.9));
+        const k = deg < 24 ? 1.1 : 0.75;
         c.splice(0, 3, iris[0] * k, iris[1] * k, iris[2] * k);
       } else if (deg < 34) c.splice(0, 3, iris[0] * 0.25, iris[1] * 0.25, iris[2] * 0.25);
       colors.push(...c, 1);
