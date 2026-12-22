@@ -37,7 +37,7 @@ import { addMark, goToMark, marksOf, removeMark } from '../model/blocking';
 import { CameraView } from './CameraView';
 import { beamDegOf, displayLabel, itemName, meterName } from './PlanCanvas';
 import { BOARD_WIDTH_CM, isResizableBoard } from '../model/scale';
-import { rigOf, RIGS, type RigType } from '../model/rig';
+import { rigOf, RIGS, sideDeg, sideOf, type RigType } from '../model/rig';
 import { beamRange, canSkirt, lightStyle, SKIRT_SIDES, zoomRange } from '../model/emitter';
 import { ARROW_STYLES, NOTE_COLORS, NOTE_DEFAULT_COLOR, type ArrowStyle } from '../model/notes';
 
@@ -1429,7 +1429,7 @@ function RigSection({ item, setLight }: { item: Item; setLight: (p: Partial<Ligh
         <select
           id="light-rig"
           value={rig?.type ?? ''}
-          onChange={(e) => setLight({ rig: e.target.value ? { type: e.target.value as RigType, side: rig?.side ?? 'left' } : undefined })}
+          onChange={(e) => setLight({ rig: e.target.value ? { type: e.target.value as RigType, side: 'left', angleDeg: rig?.angleDeg } : undefined })}
         >
           <option value="">Stand, light on top</option>
           {(Object.keys(RIGS) as RigType[]).map((t) => (
@@ -1445,7 +1445,7 @@ function RigSection({ item, setLight }: { item: Item; setLight: (p: Partial<Ligh
             <span className="field-label">Stand is</span>
             <div className="segmented" role="radiogroup" aria-label="Side the stand is on">
               {(['left', 'behind', 'right'] as const).map((side) => (
-                <button key={side} id={`rig-${side}`} role="radio" aria-checked={rig.side === side} onClick={() => setLight({ rig: { ...item.light!.rig!, side } })}>
+                <button key={side} id={`rig-${side}`} role="radio" aria-checked={sideOf(item) === side} onClick={() => setLight({ rig: { ...item.light!.rig!, angleDeg: sideDeg(item, side) } })}>
                   {side === 'left' ? 'Left' : side === 'right' ? 'Right' : 'Behind'}
                 </button>
               ))}
@@ -1466,7 +1466,7 @@ function RigSection({ item, setLight }: { item: Item; setLight: (p: Partial<Ligh
               <span className="num spot-deg">{(rig.reachCm / 100).toFixed(2)} m</span>
             </span>
           </label>
-          <p className="hint-text">Left and right are the light's own, looking the way it points. The stand turns with the light.</p>
+          <p className="hint-text">On the plan, drag the light or the stand to place each one; the arm stretches between them. Drag the arm to move both. Turning the light leaves the stand where it is.</p>
         </>
       )}
     </Section>

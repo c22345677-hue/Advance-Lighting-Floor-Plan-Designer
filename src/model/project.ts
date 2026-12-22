@@ -1,6 +1,7 @@
 // A project: several scenes, one cast (actors) shared by all of them, and the gear list in use.
 import { libraryItem } from '../library/items';
 import { frameAimDeg } from './framing';
+import { plantStand } from './rig';
 import { aimAt } from './geometry';
 import { attachOpenings } from './walls';
 import { settleAttachments } from './attach';
@@ -215,6 +216,12 @@ export function focusScene(s: SceneDoc): SceneDoc {
     if (items !== cur.items || setItems !== cur.setItems) cur = { ...cur, items, setItems };
     cur = settleAttachments(cur);
   }
+  // Lights point where they should now: stands placed by side are fixed to the floor there.
+  const plant = (list: Item[]) => {
+    const out = list.map(plantStand);
+    return out.every((i, k) => i === list[k]) ? list : out;
+  };
+  cur = { ...cur, items: plant(cur.items), setItems: plant(cur.setItems) };
   return cur.items === s.items && cur.setItems === s.setItems ? s : cur;
 }
 

@@ -16,12 +16,13 @@ import { arrowPoints, NOTE_PAD_CM, noteColor } from '../model/notes';
 import { scaleItem } from '../model/scale';
 import { beamAlpha, beamDegOf } from './beams';
 import type { KonvaEventObject } from 'konva/lib/Node';
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Arc, Arrow, Circle, Ellipse, Group, Layer, Line, Rect, Stage, Text, Transformer, Wedge } from 'react-konva';
 import { FABRIC_FILL, fabricById } from '../library/fabrics';
 import { isOpening, libraryItem } from '../library/items';
 import { itemFixture, itemLook, standById } from '../model/gear';
 import { frameAimDeg } from '../model/framing';
+import { armTo, rigOf, standPos, swingStand } from '../model/rig';
 import { aimAt, normDeg, rotate } from '../model/geometry';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from '../model/lens';
 import { followsActorId, inMode, modeOf, sceneItems, twoShotTargets, type Category, type EditMode, type SceneDoc } from '../model/project';
@@ -436,6 +437,8 @@ export function PlanCanvas(p: Props) {
     if (!altCopy.current) reportLive(moved.id, { pos });
     const at = (i: Item) => livePos.current.get(i.id) ?? i.pos;
     node(`${moved.id}-beam`)?.position(pos);
+    // A light dragged by itself: its arm is redrawn with the stand where it was.
+    if (rigWhole.current || groupDrag.current.length || rot.current) node(`${moved.id}-rig`)?.position(pos);
     liveShadow(moved.id, { pos });
     // The name stays under the item while it moves.
     const lay = labelShift.current.get(moved.id);
@@ -533,6 +536,8 @@ export function PlanCanvas(p: Props) {
   const altCopy = useRef<string | null>(null);
   /** Other selected items moving with the dragged one, and where they started. */
   const groupDrag = useRef<{ id: string; item: Item }[]>([]);
+  /** The light being dragged is held by its arm: its stand comes along. */
+  const rigWhole = useRef(false);
   /** Selected items that move with `item` (doors and windows follow their walls instead). */
   const groupOf = (item: Item) => {
     // The selection (when the item is part of it), and everything attached to any of them.
@@ -653,7 +658,10 @@ export function PlanCanvas(p: Props) {
   /** Where a turning member is now. */
   const turned = (m: RotateSession['members'][number], delta: number) => {
     const r = rotate({ x: m.item.pos.x - m.pivot.x, y: m.item.pos.y - m.pivot.y }, delta);
-    return { pos: { x: m.pivot.x + r.x, y: m.pivot.y + r.y }, rot: m.item.rotationDeg + delta };
+    // A light on an arm turns by itself, but swinging round something else takes its stand along.
+    const orbits = m.item.pos.x !== m.pivot.x || m.item.pos.y !== m.pivot.y;
+    const light = orbits ? swingStand(m.item, delta).light : m.item.light;
+    return { pos: { x: m.pivot.x + r.x, y: m.pivot.y + r.y }, rot: m.item.rotationDeg + delta, ...(light !== m.item.light && { with: { light } }) };
   };
 
   const moveRotate = (shift: boolean) => {
@@ -672,7 +680,7 @@ export function PlanCanvas(p: Props) {
     for (const m of r.members) {
       const t = turned(m, r.delta);
       node(m.item.id)?.position(t.pos).rotation(t.rot);
-      reportLive(m.item.id, { pos: t.pos, rotationDeg: normDeg(t.rot) });
+      reportLive(m.item.id, { pos: t.pos, rotationDeg: normDeg(t.rot), ...t.with });
       if (m.item.kind === 'note') uprightArrowLabel(node(m.item.id), t.rot);
       node(`${m.item.id}-beam`)?.position(t.pos).rotation(t.rot);
       const lay = labelShift.current.get(m.item.id);
@@ -699,7 +707,7 @@ export function PlanCanvas(p: Props) {
       type: 'updateMany',
       patches: r.members.map((m) => {
         const t = turned(m, r.delta);
-        return { id: m.item.id, patch: { pos: t.pos, rotationDeg: normDeg(t.rot) } };
+        return { id: m.item.id, patch: { pos: t.pos, rotationDeg: normDeg(t.rot), ...t.with } };
       }),
     });
   };
@@ -873,9 +881,185 @@ export function PlanCanvas(p: Props) {
         };
       }
     };
+    /** A light dragged by itself leaves its stand where it is: the arm between them follows. */
+    const stretch = (pos: Vec2): Partial<Item> | null => {
+      const from = saved(item);
+      if (rigWhole.current || altCopy.current || groupDrag.current.length || !rigOf(from)) return null;
+      return { light: { ...from.light, rig: armTo(from, standPos(from), pos) } };
+    };
+    const dragStart = (whole = false) => {
+      rigWhole.current = whole;
+      gestureOn.current = true;
+      pickRemove.current = null;
+      setDragging(item.id);
+      groupDrag.current = groupOf(item).map((o) => ({ id: o.id, item: o }));
+      if (altCopy.current === item.id) {
+        // Alt + drag: the originals stay drawn where they were while the copy is dragged away.
+        const moving = [item, ...groupDrag.current.map((g) => g.item)];
+        const wallIds = new Set(moving.filter((m) => m.wall).map((m) => m.id));
+        setGhosts([...moving, ...all.filter((o) => o.inWall && wallIds.has(o.inWall.wallId) && !moving.includes(o))]);
+      }
+    };
+    const dragMove = (n: Konva.Node) => {
+      const pos = { x: n.x(), y: n.y() };
+      if (isOpening(item.catalogId)) {
+        // Doors and windows snap into the nearest wall, lined up with it.
+        // Doors and windows never leave the walls: they slide along the nearest one.
+        const near = nearestWall(pos, walls, Infinity);
+        const hit = near && clampHit(near, walls, itemLook(item).w);
+        if (hit) {
+          n.position(hit.point);
+          node(`${item.id}-label`)?.position({ x: hit.point.x - 200, y: hit.point.y + labelOffset(item) });
+          const seat = seatOpening(item, hit, itemLook(item).w);
+          n.rotation(seat.rotationDeg!);
+          guideFor(hit, hit.point, itemLook(item).w);
+          if (!altCopy.current) reportLive(item.id, seat);
+        }
+        return;
+      }
+      if (item.wall) liveOpenings({ ...item, pos });
+      follow(item, pos);
+      const arm = stretch(pos);
+      if (arm) reportLive(item.id, arm);
+      if (groupDrag.current.length) moveGroup({ x: pos.x - saved(item).pos.x, y: pos.y - saved(item).pos.y });
+    };
+    const dragEnd = (n: Konva.Node) => {
+      setDragging(null);
+      setGhosts([]);
+      livePos.current.clear();
+      endLive();
+      // Saved positions take over from the live ones (also when nothing was saved).
+      setTimeout(() => liveShadow(null), 60);
+      setOpeningGuide(null);
+      const pos = { x: n.x(), y: n.y() };
+      let patch: Partial<Item>;
+      if (isOpening(item.catalogId)) {
+        const near = nearestWall(pos, walls, Infinity);
+        const hit = near && clampHit(near, walls, itemLook(item).w);
+        patch = hit ? seatOpening(item, hit, itemLook(item).w) : { pos, rotationDeg: normDeg(n.rotation()) };
+      } else patch = { pos };
+      const arm = stretch(pos);
+      const group = groupDrag.current;
+      groupDrag.current = [];
+      if (group.length) {
+        const delta = { x: pos.x - saved(item).pos.x, y: pos.y - saved(item).pos.y };
+        if (altCopy.current === item.id) {
+          // Put the originals back and drop copies of the whole selection here.
+          altCopy.current = null;
+          n.position(saved(item).pos);
+          follow(item, saved(item).pos);
+          if (item.wall) liveOpenings(saved(item));
+          groupDrag.current = group;
+          moveGroup({ x: 0, y: 0 });
+          groupDrag.current = [];
+          p.onDuplicateMany([item.id, ...group.map((g) => g.id)], delta);
+          return;
+        }
+        dispatch({
+          type: 'updateMany',
+          patches: [saved(item), ...group.map((g) => g.item)].map((o) => ({ id: o.id, patch: { pos: { x: o.pos.x + delta.x, y: o.pos.y + delta.y } } })),
+        });
+        return;
+      }
+      if (altCopy.current === item.id) {
+        // Put the original back (with anything that followed it) and drop a copy here.
+        altCopy.current = null;
+        n.position(saved(item).pos);
+        n.rotation(saved(item).rotationDeg);
+        follow(item, saved(item).pos);
+        if (item.wall) liveOpenings(saved(item));
+        p.onDuplicate(item, patch);
+        return;
+      }
+      if (isOpening(item.catalogId)) {
+        dispatch({ type: 'update', id: item.id, patch });
+        return;
+      }
+      follow(item, pos);
+      dispatch(arm ? { type: 'update', id: item.id, patch: { pos, ...arm } } : { type: 'move', id: item.id, pos });
+    };
+    /** The arm and stand of a light on one: drag the stand to move just that, the arm to move it all. */
+    const rig = () => {
+      const r = rigOf(item);
+      if (!r) return null;
+      const live = (rigWhole.current || groupDrag.current.length ? liveEdits.current.get(item.id)?.pos : undefined) ?? item.pos;
+      const stand = { x: standPos(item).x - item.pos.x, y: standPos(item).y - item.pos.y };
+      const u = { x: stand.x / r.reachCm, y: stand.y / r.reachCm };
+      const canDrag = active && tool === 'move' && !item.locked;
+      const taps = {
+        onMouseDown: press,
+        onTouchStart: press,
+        onDblClick: () => active && p.onConfigure(item.id),
+        onDblTap: () => active && p.onConfigure(item.id),
+        onMouseEnter: () => active && !item.locked && setCursor(tool === 'move' ? 'move' : ROTATE_CURSOR),
+        onMouseLeave: () => setCursor(''),
+      };
+      const c = tonedColors(colors, stackTone.get(item.id) ?? 0);
+      const pad = coarse ? TOUCH_PAD_PX / view.scale : 0;
+      /** The light with its stand at `at` (from the light), as far as the arm goes. */
+      const standAt = (at: Vec2): Partial<Item> => {
+        const from = saved(item);
+        return { light: { ...from.light, rig: armTo(from, { x: from.pos.x + at.x, y: from.pos.y + at.y }) } };
+      };
+      return (
+        <Group
+          id={`${item.id}-rig`}
+          x={live.x}
+          y={live.y}
+          listening={active}
+          opacity={active ? 1 : 0.75}
+          draggable={canDrag}
+          {...taps}
+          onDragStart={() => dragStart(true)}
+          onDragMove={(e) => {
+            node(item.id)?.position(e.target.position());
+            dragMove(node(item.id)!);
+          }}
+          onDragEnd={(e) => {
+            const n = node(item.id)!;
+            dragEnd(n);
+            e.target.position(n.position());
+          }}
+        >
+          <Group listening={false}>
+            <RigShape item={item} c={active ? c : mutedColors(c)} muted={!active} />
+          </Group>
+          <Line points={[0, 0, stand.x + u.x * r.tailCm, stand.y + u.y * r.tailCm]} stroke="#000" opacity={0} strokeWidth={6} hitStrokeWidth={Math.max(12, (coarse ? 24 : 10) / view.scale)} />
+          <Group
+            id={`${item.id}-stand`}
+            x={stand.x}
+            y={stand.y}
+            draggable={canDrag}
+            {...taps}
+            onDragStart={(e) => {
+              e.cancelBubble = true;
+              gestureOn.current = true;
+              cancelLongPress();
+            }}
+            onDragMove={(e) => {
+              e.cancelBubble = true;
+              const to = standAt(e.target.position());
+              const at = standPos({ ...saved(item), ...to });
+              e.target.position({ x: at.x - saved(item).pos.x, y: at.y - saved(item).pos.y });
+              reportLive(item.id, to);
+            }}
+            onDragEnd={(e) => {
+              e.cancelBubble = true;
+              altCopy.current = null;
+              endLive();
+              dispatch({ type: 'update', id: item.id, patch: standAt(e.target.position()) });
+            }}
+          >
+            <Circle radius={Math.max(30, pad)} fill="#000" opacity={0} />
+            {selection.includes(item.id) && <Circle name="ui-only" radius={Math.max(14, 9 / view.scale)} stroke={colors.select} strokeWidth={2 / view.scale} listening={false} />}
+          </Group>
+        </Group>
+      );
+    };
     return (
+      <Fragment key={item.id}>
+      {rig()}
       <Group
-        key={item.id}
         id={item.id}
         // What's under the pointer right now (the live scene can be a frame behind it).
         x={liveEdits.current.get(item.id)?.pos?.x ?? item.pos.x}
@@ -911,93 +1095,9 @@ export function PlanCanvas(p: Props) {
           setCursor('');
           setHoverId((h) => (h === item.id ? null : h));
         }}
-        onDragStart={() => {
-          gestureOn.current = true;
-          pickRemove.current = null;
-          setDragging(item.id);
-          groupDrag.current = groupOf(item).map((o) => ({ id: o.id, item: o }));
-          if (altCopy.current === item.id) {
-            // Alt + drag: the originals stay drawn where they were while the copy is dragged away.
-            const moving = [item, ...groupDrag.current.map((g) => g.item)];
-            const wallIds = new Set(moving.filter((m) => m.wall).map((m) => m.id));
-            setGhosts([...moving, ...all.filter((o) => o.inWall && wallIds.has(o.inWall.wallId) && !moving.includes(o))]);
-          }
-        }}
-        onDragMove={(e) => {
-          const pos = { x: e.target.x(), y: e.target.y() };
-          if (isOpening(item.catalogId)) {
-            // Doors and windows snap into the nearest wall, lined up with it.
-            // Doors and windows never leave the walls: they slide along the nearest one.
-            const near = nearestWall(pos, walls, Infinity);
-            const hit = near && clampHit(near, walls, itemLook(item).w);
-            if (hit) {
-              e.target.position(hit.point);
-              node(`${item.id}-label`)?.position({ x: hit.point.x - 200, y: hit.point.y + labelOffset(item) });
-              const seat = seatOpening(item, hit, itemLook(item).w);
-              e.target.rotation(seat.rotationDeg!);
-              guideFor(hit, hit.point, itemLook(item).w);
-              if (!altCopy.current) reportLive(item.id, seat);
-            }
-            return;
-          }
-          if (item.wall) liveOpenings({ ...item, pos });
-          follow(item, pos);
-          if (groupDrag.current.length) moveGroup({ x: pos.x - saved(item).pos.x, y: pos.y - saved(item).pos.y });
-        }}
-        onDragEnd={(e) => {
-          setDragging(null);
-          setGhosts([]);
-          livePos.current.clear();
-          endLive();
-          // Saved positions take over from the live ones (also when nothing was saved).
-          setTimeout(() => liveShadow(null), 60);
-          setOpeningGuide(null);
-          const pos = { x: e.target.x(), y: e.target.y() };
-          let patch: Partial<Item>;
-          if (isOpening(item.catalogId)) {
-            const near = nearestWall(pos, walls, Infinity);
-            const hit = near && clampHit(near, walls, itemLook(item).w);
-            patch = hit ? seatOpening(item, hit, itemLook(item).w) : { pos, rotationDeg: normDeg(e.target.rotation()) };
-          } else patch = { pos };
-          const group = groupDrag.current;
-          groupDrag.current = [];
-          if (group.length) {
-            const delta = { x: pos.x - saved(item).pos.x, y: pos.y - saved(item).pos.y };
-            if (altCopy.current === item.id) {
-              // Put the originals back and drop copies of the whole selection here.
-              altCopy.current = null;
-              e.target.position(saved(item).pos);
-              follow(item, saved(item).pos);
-              if (item.wall) liveOpenings(saved(item));
-              groupDrag.current = group;
-              moveGroup({ x: 0, y: 0 });
-              groupDrag.current = [];
-              p.onDuplicateMany([item.id, ...group.map((g) => g.id)], delta);
-              return;
-            }
-            dispatch({
-              type: 'updateMany',
-              patches: [saved(item), ...group.map((g) => g.item)].map((o) => ({ id: o.id, patch: { pos: { x: o.pos.x + delta.x, y: o.pos.y + delta.y } } })),
-            });
-            return;
-          }
-          if (altCopy.current === item.id) {
-            // Put the original back (with anything that followed it) and drop a copy here.
-            altCopy.current = null;
-            e.target.position(saved(item).pos);
-            e.target.rotation(saved(item).rotationDeg);
-            follow(item, saved(item).pos);
-            if (item.wall) liveOpenings(saved(item));
-            p.onDuplicate(item, patch);
-            return;
-          }
-          if (isOpening(item.catalogId)) {
-            dispatch({ type: 'update', id: item.id, patch });
-            return;
-          }
-          follow(item, pos);
-          dispatch({ type: 'move', id: item.id, pos });
-        }}
+        onDragStart={() => dragStart()}
+        onDragMove={(e) => dragMove(e.target)}
+        onDragEnd={(e) => dragEnd(e.target)}
         onTransform={(e) => {
           // Live lengths while a door or window is stretched.
           if (!item.inWall) return;
@@ -1047,6 +1147,7 @@ export function PlanCanvas(p: Props) {
         )}
         <ItemShape item={item} actors={actors} colors={colors} muted={!active} tone={stackTone.get(item.id)} />
       </Group>
+      </Fragment>
     );
   };
 
@@ -1483,6 +1584,11 @@ export function PlanCanvas(p: Props) {
         {ghosts.map((g) => beam(ghostOf(g)))}
       </Layer>
       <Layer>
+        {ghosts.filter(rigOf).map((g) => (
+          <Group key={`${g.id}~rig`} x={g.pos.x} y={g.pos.y} listening={false}>
+            <RigShape item={g} c={colors} />
+          </Group>
+        ))}
         {ghosts.map((g) => (
           <Group key={`${g.id}~original`} x={g.pos.x} y={g.pos.y} rotation={g.rotationDeg} listening={false}>
             <ItemShape item={g} actors={actors} colors={colors} />
@@ -2693,7 +2799,6 @@ export function ItemShape({
       // Not part of tap detection: the item's hit pad (its box, a bit bigger) catches taps, so
       // the many small parts of the drawing needn't be redrawn into the hit map every frame.
       <Group listening={false}>
-        {!bodyOnly && <RigShape item={item} c={c} muted={muted} />}
         <FixtureShape item={item} w={w} d={d} c={c} muted={muted} glow={!bodyOnly} />
         <ModifierShapes item={item} front={modifierFront(shape, d)} lightW={w} c={c} muted={muted} glow={!bodyOnly} />
       </Group>

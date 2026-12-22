@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { getTemplate } from '../templates/registry';
 import { applyTemplate } from '../templates/apply';
-import { rigOf, standPos } from './rig';
+import { focusScene, newScene } from './project';
+import { armTo, plantStand, rigOf, sideOf, standPos, swingStand } from './rig';
 import type { Item, LightProps } from './types';
 
 const lamp = (rig?: LightProps['rig'], rotationDeg = 0): Item => ({ id: 'L', kind: 'light', catalogId: 'generic.light.fresnel', pos: { x: 100, y: 50 }, rotationDeg, light: { rig } });
@@ -11,12 +12,36 @@ describe('light on an arm', () => {
     expect(rigOf(lamp())).toBeNull();
     expect(standPos(lamp())).toEqual({ x: 100, y: 50 });
   });
-  it('puts the stand to its own left, right or behind, turning with it', () => {
-    const at = (side: 'left' | 'right' | 'behind', rot = 0) => standPos(lamp({ type: 'boom', side, reachCm: 200 }, rot));
-    expect(at('left')).toEqual({ x: -100, y: 50 });
-    expect(at('right')).toEqual({ x: 300, y: 50 });
-    expect(at('behind')).toEqual({ x: 100, y: 250 });
-    expect(at('left', 90).y).toBeCloseTo(-150);
+  it('puts the stand to its own left, right or behind to start with', () => {
+    const at = (side: 'left' | 'right' | 'behind', rot = 0) => {
+      const p = standPos(lamp({ type: 'boom', side, reachCm: 200 }, rot));
+      return [Math.round(p.x), Math.round(p.y)];
+    };
+    expect(at('left')).toEqual([-100, 50]);
+    expect(at('right')).toEqual([300, 50]);
+    expect(at('behind')).toEqual([100, 250]);
+    expect(at('left', 90)).toEqual([100, -150]);
+  });
+  it('leaves the stand where it is when the light turns, and knows the side it is on', () => {
+    const l = plantStand(lamp({ type: 'boom', side: 'left', reachCm: 200 }));
+    const turned = { ...l, rotationDeg: 90 };
+    expect(standPos(turned)).toEqual(standPos(l));
+    expect([sideOf(l), sideOf(turned), sideOf({ ...l, rotationDeg: 30 })]).toEqual(['left', 'behind', null]);
+    expect(plantStand(l)).toBe(l);
+  });
+  it('stretches the arm when either end moves, and takes the stand along at full length', () => {
+    const l = plantStand(lamp({ type: 'boom', side: 'left', reachCm: 200 }));
+    const to = (pos: { x: number; y: number }) => standPos({ ...l, pos, light: { rig: armTo(l, standPos(l), pos) } });
+    // The stand is at (-100, 50).
+    expect(to({ x: 150, y: 90 }).x).toBeCloseTo(-100);
+    expect(to({ x: 150, y: 90 }).y).toBeCloseTo(50);
+    expect(to({ x: 400, y: 50 }).x).toBeCloseTo(50);
+    expect(rigOf({ ...l, light: { rig: armTo(l, { x: 100, y: 5000 }) } })!).toMatchObject({ angleDeg: 180, reachCm: 350 });
+  });
+  it('plants every stand in a scene, and swings it when what carries the light turns', () => {
+    const s = focusScene({ ...newScene('x'), items: [lamp({ type: 'boom', side: 'left', reachCm: 200 })] });
+    expect(s.items[0]!.light!.rig!.angleDeg).toBe(270);
+    expect(standPos(swingStand(s.items[0]!, 90)).y).toBeCloseTo(-150);
   });
   it('keeps the length to what the arm can reach and ignores unknown arms', () => {
     expect(rigOf(lamp({ type: 'c-arm', reachCm: 900 }))!.reachCm).toBe(130);

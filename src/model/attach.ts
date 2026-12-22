@@ -2,6 +2,7 @@
 // keeps its place and turn in the frame of the item it hangs on, so the whole group moves and
 // turns as one around the item at the top (the root). A light meter is the exception when it is
 // turned by itself: it orbits the item it hangs on, at the same distance.
+import { swingStand } from './rig';
 import { followsActorId, twoShotTargets } from './project';
 import { normDeg, rotate } from './geometry';
 import type { Attachment, Item, Vec2 } from './types';
@@ -97,7 +98,7 @@ export function settleAttachments<T extends { setItems: Item[]; items: Item[] }>
           const at = placeOn(parent, a);
           const keepTurn = aimsItself(i, all);
           const same = Math.abs(at.pos.x - i.pos.x) < 1e-6 && Math.abs(at.pos.y - i.pos.y) < 1e-6 && (keepTurn || Math.abs(at.rotationDeg - i.rotationDeg) < 1e-6);
-          if (!same) out = { ...i, pos: at.pos, rotationDeg: keepTurn ? i.rotationDeg : at.rotationDeg };
+          if (!same) out = { ...(keepTurn ? i : swingStand(i, at.rotationDeg - i.rotationDeg)), pos: at.pos, rotationDeg: keepTurn ? i.rotationDeg : at.rotationDeg };
         }
       }
     }

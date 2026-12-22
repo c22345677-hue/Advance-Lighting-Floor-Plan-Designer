@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyTemplate } from '../templates/apply';
 import { getTemplate } from '../templates/registry';
 import { cameraFrame } from './cameraView';
-import { frameAimDeg } from './framing';
+import { frameAimDeg, headroomPitchDeg } from './framing';
 import { applyCameraFocus } from './project';
 import type { Item } from './types';
 
@@ -51,5 +51,30 @@ describe('rule of thirds', () => {
       const items = applyTemplate(getTemplate(id)!, { cameras: 2 }, { origin: { x: 0, y: 0 } }).shots[0]!.items;
       expect(items.filter((i) => i.kind === 'camera').every((i) => i.camera?.centered)).toBe(true);
     }
+  });
+});
+
+describe('headroom', () => {
+  /** Where a height lands in the frame: 0 top, 1 bottom. */
+  const seen = (cm: number, cam: number, dist: number, fov: number, eyes = 165) => {
+    const half = Math.tan((fov * Math.PI) / 360) / (16 / 9);
+    const pitch = (headroomPitchDeg(cam, eyes, dist, fov) * Math.PI) / 180;
+    return (1 - Math.tan(Math.atan((cm - cam) / dist) - pitch) / half) / 2;
+  };
+  it('leaves a small gap over the head, from waist shots to full length', () => {
+    for (const dist of [200, 300, 450]) {
+      expect(seen(178, 150, dist, 40)).toBeGreaterThan(0.05);
+      expect(seen(178, 150, dist, 40)).toBeLessThan(0.13);
+    }
+    // Sitting, seen from standing height.
+    expect(seen(137, 150, 250, 40, 124)).toBeCloseTo(0.07, 1);
+  });
+  it('keeps the eyes on the upper third close up', () => {
+    expect(seen(165, 150, 150, 20)).toBeCloseTo(1 / 3, 2);
+  });
+  it('keeps some of the room above someone small in a wide shot', () => {
+    const top = seen(178, 150, 1500, 60);
+    expect(top).toBeGreaterThan(0.15);
+    expect(top).toBeLessThan(0.25);
   });
 });

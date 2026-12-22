@@ -6,6 +6,7 @@ import { libraryItem } from '../library/items';
 import { lightColor, type RGB } from './color';
 import { GENERIC } from '../catalog/generic';
 import { rotate } from './geometry';
+import { headroomPitchDeg } from './framing';
 import { rigOf, RIGS, standPos } from './rig';
 import { isDome, isUprightTube, lightBeamDeg, lightStyle, modSize, type LightStyle } from './emitter';
 import { resolveExposure, type Settings } from './cameraExposure';
@@ -444,15 +445,17 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   const aimed = subjectOf(cam, items, hfovDeg);
   const ahead = dirOf(cam.rotationDeg);
   const subject = aimed ?? { x: cam.pos.x + ahead.x * 300, y: cam.pos.y + ahead.y * 300 };
-  // Frame the subject like an operator would: eyes (about 165 cm up) on the upper third line.
+  // Frame the subject like an operator would, with a small gap above their head (in a two shot,
+  // above the taller of the two).
   const dist = Math.hypot(subject.x - cam.pos.x, subject.y - cam.pos.y);
   const thing = solids.find((s) => s.id === cam.camera?.focusItemId);
+  const eyesOf = (q: Person3D | undefined) => (q?.seated ? q.seated.seatCm + 78 : 165);
   const sitter = people.find((q) => Math.hypot(q.pos.x - subject.x, q.pos.y - subject.y) < 1);
-  const eyes = sitter?.seated ? sitter.seated.seatCm + 78 : sitter || !thing ? 165 : (thing.h0 + thing.h1) / 2;
+  const eyes = sitter || !thing ? eyesOf(sitter) : (thing.h0 + thing.h1) / 2;
   if (dist > 50 && items.some((i) => i.kind === 'person' && Math.hypot(i.pos.x - subject.x, i.pos.y - subject.y) < 1)) {
-    const vHalf = Math.atan(Math.tan(toRad(hfovDeg) / 2) / (16 / 9));
-    const toEyes = Math.atan((eyes - camera.heightCm) / dist);
-    camera.pitchDeg = ((toEyes - vHalf / 3) * 180) / Math.PI;
+    const pair = cam.camera?.twoShot?.map((a) => people.find((q) => q.id === items.find((i) => i.actorId === a)?.id));
+    const tallest = pair ? Math.max(eyes, ...pair.map(eyesOf)) : eyes;
+    camera.pitchDeg = headroomPitchDeg(camera.heightCm, tallest, dist, hfovDeg);
   } else if (dist > 50 && thing) {
     // Focused on a thing: its middle in the middle of the frame.
     camera.pitchDeg = (Math.atan(((thing.h0 + thing.h1) / 2 - camera.heightCm) / dist) * 180) / Math.PI;

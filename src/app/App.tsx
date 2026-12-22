@@ -30,7 +30,7 @@ import { makeSetup, placeSetup } from '../model/setups';
 import { LayersMenu } from './LayersMenu';
 import { MenuButton } from './MenuButton';
 import { clampInto, clearOf, placeBar, type Box } from './barPlacement';
-import { standPos } from '../model/rig';
+import { rigOf, standPos } from '../model/rig';
 import { itemLocalBox, turnedCorners } from './fixtureShapes';
 import { isScalable, scaleItem } from '../model/scale';
 import { type ArrowStyle, drawingFromStrokes, drawingNote, drawingStrokes, NOTE_DEFAULT_COLOR, noteColor, PEN_WIDTHS, strokesTouch } from '../model/notes';
@@ -468,6 +468,12 @@ export function App() {
       });
     // Name tags and light meter screens (the selection's own too), as last drawn.
     obstacles.push(...labelBoxes.current.map((b) => ({ ...b, weight: 3 })));
+    // Stands off to the side of their lights: they can be dragged too.
+    for (const i of items) {
+      if (i.hidden || !rigOf(i)) continue;
+      const q = toScreen(standPos(i));
+      obstacles.push({ x: q.x - 24, y: q.y - 24, w: 48, h: 48, weight: 3 });
+    }
     // The camera views window lies over the bar: it stays off it whenever there's room.
     const cams = cameraWindowBox();
     if (cams) obstacles.push({ ...cams, weight: 3 });

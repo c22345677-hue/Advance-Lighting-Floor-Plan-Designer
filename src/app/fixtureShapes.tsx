@@ -11,7 +11,7 @@ import { Arc, Circle, Ellipse, Group, Line, Rect } from 'react-konva';
 import { lightColor } from '../model/color';
 import { isUprightTube, lightStyle, isDome, modSize, modifierFront, modifierReach, skirtDown } from '../model/emitter';
 import { itemLook, itemModifiers } from '../model/gear';
-import { rigOf, toStand } from '../model/rig';
+import { rigOf } from '../model/rig';
 
 export { lightStyle, modifierFront, modifierReach };
 import type { Item } from '../model/types';
@@ -381,12 +381,13 @@ function Lantern({ r, L, item }: { r: number; L: Look; item: Item }) {
  * parts (left off for outlines and thumbnails).
  */
 /** The arm a light hangs from, seen from above: the stand off to the side with its legs, the arm
- *  over to the light, and the counterweight on the far end of long ones. Under the light's drawing. */
+ *  over to the light, and the counterweight on the far end of long ones. Drawn on the plan's own
+ *  axes round the light's place: it doesn't turn with the light. */
 export function RigShape({ item, c, muted = false }: { item: Item; c: CanvasColors; muted?: boolean }) {
   const rig = rigOf(item);
   if (!rig) return null;
   const L = look(item, c, muted, false);
-  const u = toStand(rig.side);
+  const u = { x: Math.sin((rig.angleDeg * Math.PI) / 180), y: -Math.cos((rig.angleDeg * Math.PI) / 180) };
   const s = { x: u.x * rig.reachCm, y: u.y * rig.reachCm };
   const end = { x: s.x + u.x * rig.tailCm, y: s.y + u.y * rig.tailCm };
   const long = rig.type !== 'c-arm';

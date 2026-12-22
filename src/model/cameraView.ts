@@ -1,6 +1,7 @@
 // What a camera sees: everything in the scene projected into a 16:9 frame from the camera's
 // position, direction and lens (camera at eye height). Rough block shapes, nearest drawn last,
 // plus a list of gear that's in shot.
+import { headroomPitchDeg } from './framing';
 import { libraryItem } from '../library/items';
 import { itemLook } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
@@ -51,7 +52,11 @@ export function cameraFrame(cam: Item, items: readonly Item[], labelOf: (i: Item
   const tx = Math.tan(hf);
   const ty = tx / aspect;
   const { heightCm = CAMERA_HEIGHT_CM, pitchDeg = 0, focusActorId, focusItemId, twoShot } = cam.camera ?? {};
-  const tilt = focusActorId || focusItemId || twoShot ? 0 : Math.tan((pitchDeg * Math.PI) / 180);
+  // On someone: as the 3D view tilts for them (everyone standing here), else as set by hand.
+  const on = items.find((i) => i.actorId && i.actorId === (twoShot?.[0] ?? focusActorId));
+  const dist = on ? Math.hypot(on.pos.x - cam.pos.x, on.pos.y - cam.pos.y) : 0;
+  const pitch = on ? (dist > 50 ? headroomPitchDeg(heightCm, 162, dist, hf * (360 / Math.PI)) : 0) : focusItemId || focusActorId || twoShot ? 0 : pitchDeg;
+  const tilt = Math.tan((pitch * Math.PI) / 180);
   const proj = (x: number, z: number, h: number): [number, number] => [x / z / tx, ((h - heightCm) / z - tilt) / ty];
   const shapes: FrameShape[] = [];
 

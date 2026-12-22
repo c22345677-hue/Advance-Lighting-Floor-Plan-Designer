@@ -43,3 +43,25 @@ export function frameAimDeg(cam: Item, who: Item, all: readonly Item[], at: (i: 
   const shift = (Math.atan(half / 3) * 180) / Math.PI;
   return (((straight + Math.sign(off) * ease * shift) % 360) + 360) % 360;
 }
+
+/** From someone's eyes to the top of their hair, cm. */
+const CROWN_CM = 13;
+/** The gap over a head, as a part of the frame's height; and how much of the room left over when
+ *  the whole person fits is put above them (the rest is floor). */
+const HEADROOM = 0.07;
+const SPARE_ABOVE = 0.25;
+
+/**
+ * How far the camera tilts (degrees, up is positive) to frame someone whose eyes are `eyesCm` off
+ * the floor, `distCm` away: a small gap above their head. Close up, where that would put the eyes
+ * too low, they're on the upper third instead and the frame may cut into the hair.
+ */
+export function headroomPitchDeg(cameraCm: number, eyesCm: number, distCm: number, hfovDeg: number): number {
+  const half = Math.tan((hfovDeg * Math.PI) / 360) / (16 / 9);
+  /** The tilt that puts height `cm` at `y` in the frame (-1 bottom, 1 top). */
+  const tilt = (cm: number, y: number) => Math.atan((cm - cameraCm) / distCm) - Math.atan(y * half);
+  const crown = eyesCm + CROWN_CM;
+  const spare = 1 - crown / (2 * half * distCm);
+  const gap = Math.max(HEADROOM, spare * SPARE_ABOVE);
+  return (Math.min(tilt(eyesCm, 1 / 3), tilt(crown, 1 - 2 * gap)) * 180) / Math.PI;
+}
