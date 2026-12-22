@@ -389,8 +389,10 @@ export function exportLines(lines: EquipmentLine[], o: ExportOptions = {}): Equi
 }
 
 const csvCell = (v: unknown) => {
-  const s = v == null ? '' : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  let s = v == null ? '' : String(v);
+  // A name starting like a formula stays text in a spreadsheet.
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
 export function equipmentCsv(lines: EquipmentLine[], o: ExportOptions = {}): string {

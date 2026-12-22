@@ -31,6 +31,18 @@ describe('project files', () => {
     if (r.ok) expect(r.project.scenes[0]!.items).toEqual([good]);
   });
 
+  it('repairs or leaves out items damaged further in', () => {
+    const p = newProject('Shared');
+    const at = { pos: { x: 0, y: 0 }, rotationDeg: 0 };
+    p.scenes[0]!.items = [
+      { id: 'a', kind: 'light', ...at, light: { unitId: 7, gels: null, modifierIds: {}, heightCm: 200 }, attachedTo: { to: 'b' }, label: {} },
+      { id: 'w', kind: 'set', ...at, wall: { points: null } },
+    ] as never;
+    const r = parseProjectFile(toProjectFile(p, []), 'x');
+    expect(r).toMatchObject({ ok: true, dropped: 1 });
+    if (r.ok) expect(r.project.scenes[0]!.items).toEqual([{ id: 'a', kind: 'light', ...at, light: { heightCm: 200 } }]);
+  });
+
   it('makes a safe file name', () => {
     expect(projectFileName({ ...newProject('Day 1: Kitchen/Night') })).toBe('Day 1  Kitchen Night.floorplan.json');
   });

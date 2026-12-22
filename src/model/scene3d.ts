@@ -291,7 +291,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   const items = sceneItems.filter((i) => !i.hidden);
   const lit = withBounces(items);
   const hfovDeg = horizontalFovDeg(cam.camera?.focalMm ?? DEFAULT_LENS_MM);
-  const camera: Camera3D = { pos: cam.pos, heightCm: EYE_HEIGHT_CM, rotationDeg: cam.rotationDeg, hfovDeg, pitchDeg: 0 };
+  const camera: Camera3D = { pos: cam.pos, heightCm: cam.camera?.heightCm ?? EYE_HEIGHT_CM, rotationDeg: cam.rotationDeg, hfovDeg, pitchDeg: 0 };
 
   // Solids: everything that blocks light in the plan, given a sensible height.
   // Who sits, and on what: a seat from the plan under them, or a chair of their own.
@@ -427,7 +427,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     if (i.id === cam.id) continue;
     const look = itemLook(i);
     const at = { id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, w: look.w };
-    if (i.kind === 'camera') props.push({ ...at, model: 'camera', h0: 0, h1: EYE_HEIGHT_CM });
+    if (i.kind === 'camera') props.push({ ...at, model: 'camera', h0: 0, h1: Math.round((i.camera?.heightCm ?? EYE_HEIGHT_CM) / 5) * 5 });
     else if (i.kind !== 'grip') continue;
     else if (look.shape === 'stand') props.push({ ...at, model: libraryItem(i.catalogId)?.id.endsWith('c-stand') ? 'c-stand' : 'combo-stand', h0: 0, h1: 180 });
     else if (look.shape === 'frame' && !libraryItem(i.catalogId)?.id.endsWith('vflat')) {
@@ -457,6 +457,9 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     // Focused on a thing: its middle in the middle of the frame.
     camera.pitchDeg = (Math.atan(((thing.h0 + thing.h1) / 2 - camera.heightCm) / dist) * 180) / Math.PI;
   }
+  // Set by hand: it stays as it was left.
+  const { pitchDeg: byHand, focusActorId, focusItemId, twoShot } = cam.camera ?? {};
+  if (byHand != null && !focusActorId && !focusItemId && !twoShot) camera.pitchDeg = byHand;
   const toCam = unit({ x: cam.pos.x - subject.x, y: cam.pos.y - subject.y });
   // What's metered doesn't stand in its own light.
   const self = new Set(items.filter((i) => Math.hypot(i.pos.x - subject.x, i.pos.y - subject.y) < 1).map((i) => i.id));

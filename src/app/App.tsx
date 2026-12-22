@@ -91,7 +91,7 @@ import { ProjectMenu } from './ProjectMenu';
 import { Camera3DSettings } from './camera3d/View3D';
 import { CameraDock, cameraPictures } from './CameraView';
 import { ExportPanel } from './ExportPanel';
-import { cameraRow, composeImage, DEFAULT_EXPORT, exportPixelRatio, fileBase, imageExt, isoDate, saveImage, type ExportOptions } from './exportImage';
+import { cameraRow, composeImage, DEFAULT_EXPORT, exportPixelRatio, fileBase, fontsReady, imageExt, isoDate, saveImage, type ExportOptions } from './exportImage';
 import { deleteProject, listProjects, loadGearLists, loadProject, loadStartProject, saveGearLists, saveProject, loadSetups, saveSetups } from './storage';
 import { TemplatePanel } from './TemplatePanel';
 import { useCanvasColors } from './theme';
@@ -201,15 +201,21 @@ function fitFree(items: Item[], width: number, height: number): View {
 function fitView(items: Item[], width: number, height: number, margin = 0.7): View {
   if (items.length === 0 || width === 0) return { x: width / 2, y: height / 2, scale: 0.8 };
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+  const take = (x: number, y: number, r: number) => {
+    minX = Math.min(minX, x - r);
+    maxX = Math.max(maxX, x + r);
+    minY = Math.min(minY, y - r);
+    maxY = Math.max(maxY, y + r);
+  };
   for (const i of items) {
-    const r = Math.max(60, (i.sizeCm?.w ?? 0) / 2);
-    // A light on an arm: its stand off to the side stays in view too.
-    for (const q of [i.pos, standPos(i)]) {
-      minX = Math.min(minX, q.x - r);
-      maxX = Math.max(maxX, q.x + r);
-      minY = Math.min(minY, q.y - r);
-      maxY = Math.max(maxY, q.y + r);
+    if (i.wall) {
+      // Every corner of a room, not just the one it was started from.
+      for (const q of wallPoints(i)) take(q.x, q.y, 30);
+      continue;
     }
+    for (const q of turnedCorners(i)) take(i.pos.x + q.x, i.pos.y + q.y, 15);
+    // A light on an arm: its stand off to the side stays in view too. Room for name tags.
+    for (const q of [i.pos, standPos(i)]) take(q.x, q.y, 60);
   }
   const scale = clampScale(Math.min(width / (maxX - minX), height / (maxY - minY)) * margin);
   return {
@@ -349,7 +355,34 @@ export function App() {
   const sd = (action: SceneAction) => dispatch({ type: 'scene', sceneId: scene.id, action });
   const kind: ProjectKind = project.kind ?? 'narrative';
 
-  useEffect(() => saveProject(project), [project]);
+  // Kept on this device shortly after each change (not on every frame of a slide or a flight),
+  // and at once when the page is left or another project opens.
+  const unsaved = useRef<Project | null>(null);
+  const saveFailed = useRef(false);
+  const saveNow = () => {
+    if (!unsaved.current) return;
+    const ok = saveProject(unsaved.current);
+    unsaved.current = null;
+    if (!ok && !saveFailed.current) setToast("This device's storage is full, so changes aren't being kept. Save the project to a file.");
+    saveFailed.current = !ok;
+  };
+  useEffect(() => {
+    if (unsaved.current && unsaved.current.id !== project.id) saveNow();
+    unsaved.current = project;
+    const t = setTimeout(saveNow, 150);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project]);
+  useEffect(() => {
+    const hide = () => saveNow();
+    window.addEventListener('pagehide', hide);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      window.removeEventListener('pagehide', hide);
+      document.removeEventListener('visibilitychange', hide);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => saveGearLists(gearLists), [gearLists]);
   useEffect(() => {
     const root = document.documentElement;
@@ -886,7 +919,7 @@ export function App() {
 
   /** Open a project file as a new project on this device (its gear list comes along). */
   const openFile = async (file: File) => {
-    const r = parseProjectFile(await file.text(), uid());
+    const r = parseProjectFile(await file.text().catch(() => ''), uid());
     if (!r.ok) {
       await confirm({ title: "Couldn't open the file", message: r.error, confirm: 'OK' });
       return;
@@ -917,8 +950,12 @@ export function App() {
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const saved: string[] = [];
     let folder: string | null = null;
+    let failed = '';
     try {
-      for (const s of all ? project.scenes : [savedScene]) {
+      await fontsReady();
+      // Every scene with something in it.
+      const full = project.scenes.filter((s) => sceneItems(s).length);
+      for (const s of all && full.length ? full : [savedScene]) {
         if (s.id !== sceneId) {
           setSceneId(s.id);
           await wait(400);
@@ -949,13 +986,14 @@ export function App() {
         folder = r.folder;
       }
     } catch (e) {
-      setToast(`Couldn't save the image: ${(e as Error).message}`);
+      failed = `Couldn't save the image: ${(e as Error).message}`;
     } finally {
       setSceneId(keepScene);
       setView(keepView);
       setExporting(false);
     }
-    if (saved.length) setToast(`Saved ${saved.length > 1 ? `${saved.length} images` : saved[0]} to ${folder ?? 'Downloads'}`);
+    if (failed) setToast(failed + (saved.length ? ` (${saved.length} saved before that)` : ''));
+    else if (saved.length) setToast(`Saved ${saved.length > 1 ? `${saved.length} images` : saved[0]} to ${folder ?? 'Downloads'}`);
   };
 
   /** Back to the template layout (or an empty plan), after asking. */
@@ -975,9 +1013,20 @@ export function App() {
     }
   };
   const nextTheme = () => setPrefs((p) => ({ ...p, theme: (p.theme ?? 'dark') === 'dark' ? 'light' : p.theme === 'light' ? 'auto' : 'dark' }));
-  const openSchedule = () => {
+  const openSchedule = async () => {
+    if (exporting) return;
     leaveWalls();
+    // The whole plan, whatever part of it is on screen.
+    const keepView = view;
+    if (size.width && items.length) {
+      setExporting(true);
+      setView(fitView(items, size.width, size.height, 0.85));
+      await fontsReady();
+      await new Promise((r) => setTimeout(r, 150));
+    }
     setPlanImage(exportRef.current?.png() ?? null);
+    setView(keepView);
+    setExporting(false);
     setDialog('schedule');
   };
 
@@ -994,6 +1043,7 @@ export function App() {
     () => ({ on: prefs.camera3d !== false, haze: scene.haze ?? prefs.haze ?? 0.35, grid: prefs.grid !== false,
       setHaze: (haze: number) => dispatch({ type: 'scene', sceneId: scene.id, action: { type: 'haze', haze } }),
       setExposure: (id: string, exposure: CameraExposure) => dispatch({ type: 'scene', sceneId: scene.id, action: { type: 'exposure', id, exposure } }),
+      fly: (id: string, patch: Partial<Omit<Item, 'id'>>) => dispatch({ type: 'scene', sceneId: scene.id, action: { type: 'fly', id, patch } }),
       slideEnd: () => dispatch({ type: 'slideEnd' }),
       docked: dockedKey ? dockedKey.split(',') : [],
       dock: (id: string) => {
@@ -1279,7 +1329,7 @@ export function App() {
                 icon: <IconSchedule />,
                 label: 'Lighting schedule',
                 hint: 'Plan, lights, cameras, readings and power, printable',
-                onClick: openSchedule,
+                onClick: () => void openSchedule(),
               },
             ]}
           />
@@ -1305,7 +1355,7 @@ export function App() {
               { id: 'more-image-settings', icon: <IconSliders />, label: 'Image settings', hint: 'Names, format, area, quality, title', onClick: () => setDialog('export') },
               { id: 'more-gear', icon: <IconGearList />, label: 'Gear list', hint: 'The gear on this job', onClick: () => setDialog('gear') },
               { id: 'more-equipment', icon: <IconEquipment />, label: 'Equipment', hint: 'Everything to pack, with weights', onClick: () => setDialog('equipment') },
-              { id: 'more-schedule', icon: <IconSchedule />, label: 'Lighting schedule', hint: 'Printable', onClick: openSchedule },
+              { id: 'more-schedule', icon: <IconSchedule />, label: 'Lighting schedule', hint: 'Printable', onClick: () => void openSchedule() },
               { id: 'more-templates', icon: <IconTemplates />, label: 'Templates', hint: 'Start the scene from a layout', onClick: () => setDialog('templates') },
               { id: 'more-reset', icon: <IconReset />, label: 'Reset scene', hint: scene.baseline ? 'Back to the template layout' : 'Back to an empty plan', disabled: items.length === 0 && !scene.baseline, onClick: () => void resetScene() },
               { id: 'more-theme', icon: theme === 'dark' ? <IconMoon /> : theme === 'light' ? <IconSun /> : <IconAutoTheme />, label: 'Light or dark', hint: `Now: ${theme === 'dark' ? 'dark' : theme === 'light' ? 'light' : 'follows the phone'}`, onClick: nextTheme },

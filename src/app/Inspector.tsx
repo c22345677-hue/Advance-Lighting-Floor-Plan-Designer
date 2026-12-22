@@ -509,10 +509,12 @@ function CameraSection({ item, sceneItems, actors, onUpdate }: Pick<Props, 'item
   const objects = sceneItems.filter((i) => !i.hidden && !i.wall && !i.inWall && (i.kind === 'prop' || i.kind === 'set') && modeOf(i) !== 'camera');
   const setCam = (patch: Partial<NonNullable<Item['camera']>>) => onUpdate({ camera: { ...cam, ...patch } });
   const choose = (f: Framing) => {
+    // Following something sets the tilt; one left by hand would come back later.
+    const pitchDeg = f === 'none' ? cam?.pitchDeg : undefined;
     if (f === 'none') setCam({ focusActorId: undefined, twoShot: undefined, focusItemId: undefined });
-    if (f === 'one') setCam({ twoShot: undefined, focusItemId: undefined, focusActorId: cam?.focusActorId ?? inScene[0]?.id });
-    if (f === 'two' && inScene.length >= 2) setCam({ focusActorId: undefined, focusItemId: undefined, twoShot: [inScene[0]!.id, inScene[1]!.id] });
-    if (f === 'object' && objects.length) setCam({ focusActorId: undefined, twoShot: undefined, focusItemId: cam?.focusItemId ?? objects[0]!.id });
+    if (f === 'one') setCam({ pitchDeg, twoShot: undefined, focusItemId: undefined, focusActorId: cam?.focusActorId ?? inScene[0]?.id });
+    if (f === 'two' && inScene.length >= 2) setCam({ pitchDeg, focusActorId: undefined, focusItemId: undefined, twoShot: [inScene[0]!.id, inScene[1]!.id] });
+    if (f === 'object' && objects.length) setCam({ pitchDeg, focusActorId: undefined, twoShot: undefined, focusItemId: cam?.focusItemId ?? objects[0]!.id });
   };
   const who = (value: string | undefined, onChange: (id: string) => void, label: string, exclude?: string) => (
     <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>

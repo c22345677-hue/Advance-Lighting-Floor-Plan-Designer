@@ -6,6 +6,8 @@ import { IRIS, ISO, ND, nearest, settingsFor, settingsLabel, SHUTTER, STOPS_MAX,
 import { cameraFrame, type FrameShape } from '../model/cameraView';
 import { lightColor, rgbCss } from '../model/color';
 import type { Actor, Item } from '../model/types';
+import { safeName } from './exportImage';
+import { flownCamera, useFly, type FlyKey } from './flyCamera';
 import { displayLabel, itemName } from './PlanCanvas';
 import { sceneFor, useCamera3D, View3D } from './camera3d/View3D';
 import type { CameraViewer } from './camera3d/viewer';
@@ -199,7 +201,7 @@ function saveView(v: CameraViewer | null, name: string) {
   if (!url) return;
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${name} view.png`;
+  a.download = `${safeName(name) || 'Camera'} view.png`;
   a.click();
 }
 
@@ -307,12 +309,35 @@ export async function cameraPictures(ids: string[], width: number): Promise<{ id
 }
 
 function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: Actor[] }) {
-  const { undock } = useCamera3D();
+  const { undock, fly, slideEnd } = useCamera3D();
+  const picture = useRef<HTMLDivElement>(null);
+  const seen = sceneFor(cam, items, actors).camera;
+  const manual = useFly(picture, {
+    pose: () => ({ pos: cam.pos, rotationDeg: cam.rotationDeg, heightCm: seen.heightCm, pitchDeg: seen.pitchDeg }),
+    hfovDeg: seen.hfovDeg,
+    move: (q) => fly(cam.id, { pos: q.pos, rotationDeg: q.rotationDeg, camera: flownCamera(cam.camera, q) }),
+    settle: slideEnd,
+  });
+  const key = (k: FlyKey, label: string, does: string) => (
+    <button
+      className="btn"
+      aria-label={does}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        manual.hold(k, true);
+      }}
+      onPointerUp={() => manual.hold(k, false)}
+      onPointerCancel={() => manual.hold(k, false)}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {label}
+    </button>
+  );
   const [full, setFull] = useState(false);
   const shown = useRef<CameraViewer | null>(null);
   const name = displayLabel(cam, actors) || itemName(cam);
   return (
-    <div className={`camera-window ${full ? 'full' : ''}`} role="group" aria-label={`${name}: camera view`}>
+    <div className={`camera-window ${full ? 'full' : ''} ${manual.on ? 'fly-on' : ''}`} role="group" aria-label={`${name}: camera view`}>
       <div className="camera-window-head">
         <span className="camera-window-title">{name}</span>
         <button className="icon-btn" onClick={() => saveView(shown.current, name)} aria-label="Save this view as an image" title="Save view">
@@ -325,18 +350,45 @@ function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: 
           <IconClose />
         </button>
       </div>
+      <div ref={picture}>
       <View3D cam={cam} items={items} actors={actors} onFail={() => undock(cam.id)} viewerRef={(v) => {
           shown.current = v;
           if (v) openViews.set(cam.id, v);
           else openViews.delete(cam.id);
         }}
       />
+      </div>
       {/* On the picture, like a viewfinder. */}
       {!full && (
         <div className="exposure-now">
           <span>{settingsLabel(sceneFor(cam, items, actors).settings)}</span>
         </div>
       )}
+      <div className="fly-row">
+        <button
+          className="btn fly-btn"
+          aria-pressed={manual.on}
+          disabled={cam.locked}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            manual.setOn(!manual.on);
+          }}
+          title="Fly this camera by hand: W A S D to move, Q and E for height, the mouse to pan and tilt. It stops following its actor."
+        >
+          Manual control
+        </button>
+        {manual.on && <span className="hint-text">{matchMedia('(pointer: fine)').matches ? 'WASD move · Q/E down/up · mouse pan and tilt · Shift faster · Esc to stop' : 'Drag the picture to pan and tilt'}</span>}
+        {manual.on && (
+          <div className="fly-pad">
+            {key('q', 'Down', 'Lower the camera')}
+            {key('w', '↑', 'Forward')}
+            {key('e', 'Up', 'Raise the camera')}
+            {key('a', '←', 'Left')}
+            {key('s', '↓', 'Back')}
+            {key('d', '→', 'Right')}
+          </div>
+        )}
+      </div>
       <ExposureControls cam={cam} items={items} actors={actors} full={full} />
       {full && <p className="view3d-turn">Turn your phone sideways for a bigger view.</p>}
     </div>

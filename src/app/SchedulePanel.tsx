@@ -39,6 +39,12 @@ export function SchedulePanel(p: Props) {
     const i = p.items.find((x) => x.id === id);
     return i ? displayLabel(i, p.actors) || itemName(i) : '?';
   };
+  /** A light by its number, or its name when it has none. */
+  const lightTag = (l: Item) => l.light?.unitId || displayLabel(l, p.actors) || itemName(l);
+  const thing = (id: string | undefined) => {
+    const i = id ? p.items.find((x) => x.id === id) : undefined;
+    return i && (displayLabel(i, p.actors) || itemName(i));
+  };
   return (
     <div className="schedule print-area">
       <header className="schedule-head">
@@ -76,16 +82,16 @@ export function SchedulePanel(p: Props) {
                 const w = lightWatts(l);
                 return (
                   <tr key={l.id}>
-                    <td>{l.light?.unitId}</td>
+                    <td>{l.light?.unitId ?? '—'}</td>
                     <td>{f ? `${f.brand} ${f.model}` : `${itemName(l)} (stand-in)`}</td>
                     <td>{itemModifiers(l).map((m) => m.model).join(', ') || '—'}</td>
-                    <td>
-                      <span className="swatch" style={{ background: rgbCss(c.rgb) }} aria-hidden="true" /> {c.label}
+                    <td className="nowrap">
+                      <span className="dot" style={{ background: rgbCss(c.rgb) }} aria-hidden="true" /> {c.label}
                     </td>
                     <td>
                       {standById(l.light?.standId)?.model ?? '—'} · {src?.heightCm ?? '?'} cm
                     </td>
-                    <td>{actorName(p.actors, l.light?.aimActorId) ?? '—'}</td>
+                    <td>{actorName(p.actors, l.light?.aimActorId) ?? thing(l.light?.aimItemId) ?? '—'}</td>
                     <td>{src?.hardness ?? '—'}</td>
                     <td>{l.light?.circuit ?? '—'}</td>
                     <td>
@@ -110,7 +116,9 @@ export function SchedulePanel(p: Props) {
                 ? `two shot: ${cam.twoShot.map((id) => actorName(p.actors, id) ?? '?').join(' & ')}`
                 : cam.focusActorId
                   ? `on ${actorName(p.actors, cam.focusActorId) ?? '?'}`
-                  : 'free';
+                  : cam.focusItemId
+                    ? `on ${thing(cam.focusItemId) ?? '?'}`
+                    : 'free';
               return (
                 <li key={c.id}>
                   <strong>{displayLabel(c, p.actors) || itemName(c)}</strong> · {cam.focalMm ?? DEFAULT_LENS_MM} mm
@@ -143,10 +151,10 @@ export function SchedulePanel(p: Props) {
       <ul className="schedule-list">
         {power.circuits.map((c) => (
           <li key={c.name} className={c.status !== 'ok' ? 'warn-text' : ''}>
-            <strong>Circuit {c.name}</strong> · {c.watts} W · {c.amps} A · {Math.round(c.load * 100)}% of {p.breakerA} A · {c.lights.map((l) => l.light?.unitId).join(', ')}
+            <strong>Circuit {c.name}</strong> · {c.watts} W · {c.amps} A · {Math.round(c.load * 100)}% of {p.breakerA} A · {c.lights.map(lightTag).join(', ')}
           </li>
         ))}
-        {power.unassigned.length > 0 && <li>Not on a circuit: {power.unassigned.map((l) => l.light?.unitId).join(', ')}</li>}
+        {power.unassigned.length > 0 && <li>Not on a circuit: {power.unassigned.map(lightTag).join(', ')}</li>}
       </ul>
       <p className="hint-text">* typical power for a stand-in light. Light readings are planning estimates.</p>
     </div>

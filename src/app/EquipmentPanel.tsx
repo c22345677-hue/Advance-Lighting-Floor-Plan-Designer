@@ -1,3 +1,4 @@
+import { safeName } from './exportImage';
 import { useMemo, useState } from 'react';
 import {
   buildEquipment,
@@ -77,7 +78,7 @@ export function EquipmentPanel({ project, scene, volts, gearList, onChange }: Pr
   const setKit = (id: string, times: number) => onChange({ ...eq, kits: { ...eq.kits, [id]: Math.max(0, times) } });
   const removeManual = (key: string) => onChange({ ...eq, manual: (eq.manual ?? []).filter((m) => `manual:${m.id}` !== key) });
 
-  const fileName = `${project.name || 'equipment'}${scope === 'scene' ? ` - ${scene.name}` : ''}.csv`;
+  const fileName = `${safeName(project.name) || 'equipment'}${scope === 'scene' ? ` - ${safeName(scene.name)}` : ''}.csv`;
   const downloadCsv = () => {
     const url = URL.createObjectURL(new Blob(['﻿' + equipmentCsv(lines, exportOpts)], { type: 'text/csv' }));
     const a = document.createElement('a');

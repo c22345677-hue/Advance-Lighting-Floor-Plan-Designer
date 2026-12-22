@@ -86,6 +86,7 @@ const GROUPS: { title: string; rows: [ReactNode, string][] }[] = [
       ['Gauge button (bottom right)', 'Light meter: T-stop, lux and key:fill under each person'],
       ['Layers button (bottom right)', 'Show, hide or lock each category; beams on or off'],
       ['Power total (bottom bar)', 'Circuits, breaker load and auto-assign'],
+      ['Manual control (camera live view)', 'W A S D to move, Q / E down and up, mouse or a finger to pan and tilt; Esc stops'],
       ['Schedule (top bar)', 'Printable sheet: plan, lights, cameras, readings, power'],
       ['Select several, then Arrange', 'Line up, space evenly, arc around or face a person; save as a setup'],
       ['Scene → Daylight', 'Sun through the windows: direction, height, overcast'],

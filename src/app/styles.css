@@ -2305,6 +2305,14 @@ kbd {
   body * {
     visibility: hidden;
   }
+  /* The app behind the sheet takes no room, or it would print as blank pages. */
+  .app > :not(.dialog-backdrop):not(:has(.print-area)) {
+    display: none !important;
+  }
+  .schedule-table tr,
+  .schedule-list li {
+    break-inside: avoid;
+  }
   .print-area,
   .print-area * {
     visibility: visible;
@@ -3067,7 +3075,7 @@ kbd {
 .camera-window.full .view3d,
 .camera-window.full .exposure,
 .camera-window.full .camera-window-head {
-  width: min(100%, calc((100dvh - 170px) * 16 / 9));
+  width: min(100%, calc((100dvh - 230px) * 16 / 9));
   margin-left: auto;
   margin-right: auto;
 }
@@ -3206,4 +3214,70 @@ kbd {
     width: auto;
     padding: 0 6px;
   }
+}
+
+.schedule .nowrap {
+  white-space: nowrap;
+}
+.schedule .dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  border: 1px solid #8a8f96;
+  border-radius: 50%;
+  vertical-align: -1px;
+  print-color-adjust: exact;
+}
+
+/* Manual control of a camera from its live view. */
+.fly-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.btn.fly-btn[aria-pressed='true'],
+.btn.fly-btn[aria-pressed='true']:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.fly-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.fly-row .hint-text {
+  margin: 0;
+  flex: 1 1 140px;
+}
+.fly-on .view3d {
+  outline: 2px solid var(--accent);
+  touch-action: none;
+  cursor: grab;
+}
+.fly-pad {
+  display: none;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+.fly-pad button {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  min-width: 0;
+  padding: 0;
+}
+@media (pointer: coarse) {
+  .fly-pad {
+    display: grid;
+  }
+}
+.camera-window.full .fly-row {
+  width: min(100%, calc((100dvh - 230px) * 16 / 9));
+  margin-left: auto;
+  margin-right: auto;
 }

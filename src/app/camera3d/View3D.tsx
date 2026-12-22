@@ -13,13 +13,15 @@ export const Camera3DSettings = createContext<{
   grid: boolean;
   setHaze: (h: number) => void;
   setExposure: (cameraId: string, e: CameraExposure) => void;
+  /** Manual control moves a camera. */
+  fly: (cameraId: string, patch: Partial<Omit<Item, 'id'>>) => void;
   /** A slider was let go: what follows is a new undo step. */
   slideEnd: () => void;
   /** Cameras whose views are kept open in the dock beside the plan (all live). */
   docked: string[];
   dock: (id: string) => void;
   undock: (id: string) => void;
-}>({ on: true, haze: 0.35, grid: true, setHaze: () => {}, setExposure: () => {}, slideEnd: () => {}, docked: [], dock: () => {}, undock: () => {} });
+}>({ on: true, haze: 0.35, grid: true, setHaze: () => {}, setExposure: () => {}, fly: () => {}, slideEnd: () => {}, docked: [], dock: () => {}, undock: () => {} });
 export const useCamera3D = () => useContext(Camera3DSettings);
 
 /** Phones and small tablets get lighter shadows and haze (`?quality=low` or `high` in the address forces one). */

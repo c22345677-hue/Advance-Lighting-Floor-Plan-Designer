@@ -33,6 +33,8 @@ export type SceneAction =
   /** Haze and camera exposure: a slide in one go is one undo step. */
   | { type: 'haze'; haze: number }
   | { type: 'exposure'; id: string; exposure: CameraExposure }
+  /** Manual control of a camera: one flight is one undo step. */
+  | { type: 'fly'; id: string; patch: Partial<Omit<Item, 'id'>> }
   /** Make (or remake) group `slot` from these items. Items can be in several groups (groups inside groups). */
   | { type: 'setGroup'; slot: number; ids: string[] }
   | { type: 'colorGroup'; slot: number; color: string }
@@ -68,6 +70,7 @@ function movedBy(a: SceneAction): Set<string> {
   switch (a.type) {
     case 'move':
     case 'rotate':
+    case 'fly':
       return new Set([a.id]);
     case 'update':
       return new Set(placed(a.patch) ? [a.id] : []);
@@ -90,6 +93,7 @@ function applyEdit(s: SceneDoc, a: SceneAction): SceneDoc {
       return { ...s, setItems: [...s.setItems, ...a.setItems], items: [...s.items, ...a.items] };
     case 'move':
       return mapItems(s, (i) => (i.id === a.id ? { ...i, pos: a.pos } : i));
+    case 'fly':
     case 'update':
       return mapItems(s, (i) => (i.id === a.id ? { ...i, ...a.patch } : i));
     case 'updateMany': {
@@ -213,6 +217,7 @@ function slideOf(a: Action): string | undefined {
   if (a.type !== 'scene') return undefined;
   if (a.action.type === 'haze') return `${a.sceneId} haze`;
   if (a.action.type === 'exposure') return `${a.sceneId} exposure ${a.action.id}`;
+  if (a.action.type === 'fly') return `${a.sceneId} fly ${a.action.id}`;
   return undefined;
 }
 

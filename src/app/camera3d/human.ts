@@ -86,7 +86,8 @@ function headSdf(female: boolean) {
       d = smin(d, lids, 0.5);
       const ex = x - EYE[0] - 0.02;
       const slant = y - 0.02 - ex * 0.07;
-      const open = 0.47 * (1 - (ex / 1.5) ** 2);
+      // The upper lid rests on the iris, the lower one just touches it: wide open would stare.
+      const open = (slant > 0 ? 0.4 : 0.44) * (1 - (ex / 1.5) ** 2);
       const slit = Math.max(Math.abs(slant) - open, Math.abs(ex) - 1.5, 6.6 - z);
       d = smax(d, -slit, 0.16);
       // Crease above the upper lid.
@@ -271,9 +272,18 @@ function* headParts(o: Look): Generator<Part> {
   yield { kind: 'eye', geometry: eyeball(o.iris, 1) };
 }
 
+/** Light irises are dimmed and greyed a little, or they'd glow; brown ones stay as they are. */
+const irisTone = (c: RGB): RGB => {
+  const grey = (c[0] + c[1] + c[2]) / 3;
+  const k = Math.min(1, 0.07 / Math.max(0.01, grey));
+  const t = 0.35 * (1 - k);
+  return [mix(c[0], grey, t) * k, mix(c[1], grey, t) * k, mix(c[2], grey, t) * k];
+};
+
 /** An eyeball with its pupil, iris and white, the clear front bulging a little. */
-function eyeball(iris: RGB, side: number): Geometry {
-  const rings = [0, 7, 11.5, 12.5, 19, 25.5, 28, 30, 36, 48, 65, 90];
+function eyeball(tone: RGB, side: number): Geometry {
+  const iris = irisTone(tone);
+  const rings = [0, 8, 15, 16.5, 23, 30, 33, 35.5, 40, 48, 65, 90];
   const seg = 28;
   const positions: number[] = [];
   const normals: number[] = [];
@@ -282,18 +292,18 @@ function eyeball(iris: RGB, side: number): Geometry {
   const toe = side * -0.012;
   rings.forEach((deg, r) => {
     const a = (deg * Math.PI) / 180;
-    const bulge = 1 + 0.045 * step(32, 10, deg);
+    const bulge = 1 + 0.045 * step(37, 12, deg);
     for (let s = 0; s <= seg; s++) {
       const b = (s / seg) * Math.PI * 2;
       const n: P3 = [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)];
       positions.push((side * EYE[0] + (n[0] + toe * n[2]) * EYE_R * bulge) * 0.01, (EYE[1] + n[1] * EYE_R * bulge) * 0.01, (EYE[2] + n[2] * EYE_R * bulge) * 0.01);
       normals.push(...n);
-      const c: [number, number, number] = [0.4, 0.37, 0.35];
-      if (deg < 12) c.splice(0, 3, 0.004, 0.004, 0.004);
-      else if (deg < 27) {
-        const k = (deg < 20 ? 1.25 : 0.8) * (0.85 + 0.15 * Math.sin(s * 2.9));
+      const c: [number, number, number] = deg > 60 ? [0.22, 0.16, 0.14] : [0.36, 0.33, 0.31];
+      if (deg < 16) c.splice(0, 3, 0.004, 0.004, 0.004);
+      else if (deg < 31) {
+        const k = (deg < 24 ? 1.25 : 0.8) * (0.85 + 0.15 * Math.sin(s * 2.9));
         c.splice(0, 3, iris[0] * k, iris[1] * k, iris[2] * k);
-      } else if (deg < 29) c.splice(0, 3, iris[0] * 0.25, iris[1] * 0.25, iris[2] * 0.25);
+      } else if (deg < 34) c.splice(0, 3, iris[0] * 0.25, iris[1] * 0.25, iris[2] * 0.25);
       colors.push(...c, 1);
       if (r && s < seg) {
         const p = (r - 1) * (seg + 1) + s;

@@ -25,11 +25,13 @@ function read<T>(key: string): T | null {
   }
 }
 
-function write(key: string, value: unknown): void {
+/** False when the device wouldn't keep it (storage full or blocked). */
+function write(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // Storage full or blocked: the work isn't kept between visits.
+    return false;
   }
 }
 
@@ -41,11 +43,12 @@ export function loadProject(id: string): Project | null {
   return p && Array.isArray(p.scenes) && p.scenes.length > 0 && Array.isArray(p.actors) ? p : null;
 }
 
-export function saveProject(p: Project): void {
-  write(projectKey(p.id), p);
+export function saveProject(p: Project): boolean {
+  const kept = write(projectKey(p.id), p);
   const index = listProjects().filter((m) => m.id !== p.id);
   write(INDEX, [{ id: p.id, name: p.name, updated: Date.now() }, ...index]);
   write(LAST, p.id);
+  return kept;
 }
 
 export function deleteProject(id: string): void {
@@ -78,8 +81,8 @@ export function loadStartProject(): Project | null {
 }
 
 export const loadGearLists = (): GearList[] => read<GearList[]>(GEAR) ?? [];
-export const saveGearLists = (lists: GearList[]): void => write(GEAR, lists);
+export const saveGearLists = (lists: GearList[]): void => void write(GEAR, lists);
 
 const SETUPS = 'lfpd.setups.v1';
 export const loadSetups = (): Setup[] => read<Setup[]>(SETUPS) ?? [];
-export const saveSetups = (setups: Setup[]): void => write(SETUPS, setups);
+export const saveSetups = (setups: Setup[]): void => void write(SETUPS, setups);

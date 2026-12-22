@@ -33,6 +33,8 @@ export const safeName = (s: string) =>
     .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-')
     .replace(/\s+/g, ' ')
     .trim()
+    // Long names would be refused by the file system.
+    .slice(0, 80)
     .replace(/[. ]+$/, '');
 
 /** "Project - Scene - 2026-10-27" (before the number). */
@@ -52,6 +54,20 @@ export function nextNumber(base: string, taken: Iterable<string>): number {
     if (m) max = Math.max(max, Number(m[1]));
   }
   return max + 1;
+}
+
+/** The lettering has loaded (else the first image would be drawn, and measured, in a stand-in font). */
+export async function fontsReady(): Promise<void> {
+  const need = ["500 14px 'Barlow Semi Condensed'", "600 14px 'Barlow Semi Condensed'", "400 14px 'IBM Plex Mono'"];
+  await Promise.race([Promise.all(need.map((f) => document.fonts.load(f))).catch(() => undefined), new Promise((r) => setTimeout(r, 3000))]);
+}
+
+/** `s` cut short with an ellipsis to fit `width`. */
+function fitText(g: CanvasRenderingContext2D, s: string, width: number): string {
+  if (g.measureText(s).width <= width) return s;
+  let n = s.length;
+  while (n > 1 && g.measureText(`${s.slice(0, n).trimEnd()}…`).width > width) n--;
+  return `${s.slice(0, n).trimEnd()}…`;
 }
 
 /** Pick a round scale-bar length that draws between ~80 and ~240 px at `pxPerCm`. */
@@ -98,7 +114,7 @@ export async function composeImage(
       const x = row.x0 + i * (row.w + row.gap);
       const y = plan.height + row.gap;
       g.drawImage(cam.picture, x, y, row.w, row.h);
-      g.fillText(cam.name, x, y + row.h + row.label / 2, row.w);
+      g.fillText(fitText(g, cam.name, row.w), x, y + row.h + row.label / 2);
     });
   }
   if (o.title) {
@@ -110,18 +126,22 @@ export async function composeImage(
     g.globalAlpha = 1;
     g.textBaseline = 'middle';
     const mid = y + strip / 2;
-    const [head, ...rest] = o.title;
+    const [head0 = '', ...rest] = o.title;
+    // A long project name makes room for the scene, the date and the scale bar.
+    const bar = scaleBar(o.pxPerCm);
+    g.font = `500 ${14 * o.k}px 'Barlow Semi Condensed', 'Arial Narrow', sans-serif`;
+    const others = rest.reduce((n, t) => n + g.measureText(`  ·  ${t}`).width, 0);
     g.font = `600 ${15 * o.k}px 'Barlow Semi Condensed', 'Arial Narrow', sans-serif`;
-    g.fillText(head ?? '', pad, mid);
-    let x = pad + g.measureText(head ?? '').width;
-    g.font = `400 ${14 * o.k}px 'Barlow Semi Condensed', 'Arial Narrow', sans-serif`;
+    const head = fitText(g, head0, Math.max(c.width * 0.25, c.width - 3 * pad - others - bar.px - 60 * o.k));
+    g.fillText(head, pad, mid);
+    let x = pad + g.measureText(head).width;
+    g.font = `500 ${14 * o.k}px 'Barlow Semi Condensed', 'Arial Narrow', sans-serif`;
     for (const t of rest) {
-      const s = `  ·  ${t}`;
+      const s = fitText(g, `  ·  ${t}`, c.width - pad - x);
       g.fillText(s, x, mid);
       x += g.measureText(s).width;
     }
     // Scale bar at the right.
-    const bar = scaleBar(o.pxPerCm);
     const label = bar.cm >= 100 ? `${bar.cm / 100} m` : `${bar.cm} cm`;
     const lw = g.measureText(label).width;
     const x1 = c.width - pad - lw - 8 * o.k;
@@ -216,14 +236,18 @@ export async function saveImage(blob: Blob, base: string, ext = 'png'): Promise<
     let perm: PermissionState = (await dir.queryPermission?.({ mode: 'readwrite' })) ?? 'granted';
     if (perm !== 'granted') perm = (await dir.requestPermission?.({ mode: 'readwrite' }).catch(() => 'denied' as const)) ?? 'denied';
     if (perm === 'granted') {
-      const names: string[] = [];
-      if (dir.values) for await (const h of dir.values()) names.push(h.name);
-      const name = fileName(base, nextNumber(base, names), ext);
-      const f = await dir.getFileHandle(name, { create: true });
-      const w = await f.createWritable();
-      await w.write(blob);
-      await w.close();
-      return { name, folder: dir.name };
+      try {
+        const names: string[] = [];
+        if (dir.values) for await (const h of dir.values()) names.push(h.name);
+        const name = fileName(base, nextNumber(base, names), ext);
+        const f = await dir.getFileHandle(name, { create: true });
+        const w = await f.createWritable();
+        await w.write(blob);
+        await w.close();
+        return { name, folder: dir.name };
+      } catch {
+        // The folder was moved, deleted or is full: Downloads instead.
+      }
     }
   }
   const name = fileName(base, nextNumber(base, savedNames()), ext);

@@ -1,0 +1,171 @@
+// Manual control of a camera from its live view, like a first-person game: W A S D to move,
+// Q and E for height, the mouse (or a finger on the picture) to pan and tilt.
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import type { CameraProps, Vec2 } from '../model/types';
+
+/** Where a camera is and looks: plan position, turn, lens height (cm) and tilt (up is positive). */
+export interface Pose {
+  pos: Vec2;
+  rotationDeg: number;
+  heightCm: number;
+  pitchDeg: number;
+}
+export type FlyKey = 'w' | 'a' | 's' | 'd' | 'q' | 'e';
+const KEYS = new Set<string>(['w', 'a', 's', 'd', 'q', 'e']);
+
+export const MIN_CAMERA_CM = 10;
+export const MAX_CAMERA_CM = 800;
+const WALK = 150; // cm a second
+const RUN = 3;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** The pose after `dt` seconds with these keys down and the view turned by (pan, tilt) degrees. */
+export function flyStep(p: Pose, keys: ReadonlySet<string>, dt: number, fast: boolean, pan: number, tilt: number): Pose {
+  const rotationDeg = (((p.rotationDeg + pan) % 360) + 360) % 360;
+  const on = (k: FlyKey) => (keys.has(k) ? 1 : 0);
+  const ahead = on('w') - on('s');
+  const side = on('d') - on('a');
+  const far = (WALK * (fast ? RUN : 1) * dt) / Math.max(1, Math.hypot(ahead, side));
+  const r = (rotationDeg * Math.PI) / 180;
+  return {
+    pos: { x: p.pos.x + (Math.sin(r) * ahead + Math.cos(r) * side) * far, y: p.pos.y + (-Math.cos(r) * ahead + Math.sin(r) * side) * far },
+    rotationDeg,
+    heightCm: clamp(p.heightCm + (on('e') - on('q')) * WALK * 0.6 * (fast ? RUN : 1) * dt, MIN_CAMERA_CM, MAX_CAMERA_CM),
+    pitchDeg: clamp(p.pitchDeg + tilt, -85, 85),
+  };
+}
+
+/** The camera's settings once it's flown by hand: it follows nobody and keeps its height and tilt. */
+export const flownCamera = (c: CameraProps | undefined, p: Pose): CameraProps => ({
+  ...c,
+  focusActorId: undefined,
+  focusItemId: undefined,
+  twoShot: undefined,
+  heightCm: p.heightCm,
+  pitchDeg: p.pitchDeg,
+});
+
+/** Only one camera is flown at a time. */
+let stopOther: (() => void) | null = null;
+
+/**
+ * Manual control for the view in `picture`. `pose` is where the camera is now, `move` puts it
+ * somewhere else, `settle` is called at the end (a whole flight is one undo step).
+ */
+export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => Pose; hfovDeg: number; move: (p: Pose) => void; settle: () => void }) {
+  const [on, setOn] = useState(false);
+  const opts = useRef(o);
+  opts.current = o;
+  /** Keys held, from the keyboard or the buttons on touch screens. */
+  const held = useRef(new Set<string>());
+
+  useEffect(() => {
+    const el = picture.current;
+    if (!on || !el) return;
+    const keys = held.current;
+    let fast = false;
+    let pan = 0;
+    let tilt = 0;
+    let moving: Pose | null = null;
+    let last = performance.now();
+    let frame = 0;
+    let locked = false;
+    const stop = () => setOn(false);
+    stopOther?.();
+    stopOther = stop;
+
+    const tick = (now: number) => {
+      frame = requestAnimationFrame(tick);
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      if (!keys.size && !pan && !tilt) {
+        moving = null;
+        return;
+      }
+      moving = flyStep(moving ?? opts.current.pose(), keys, dt, fast, pan, tilt);
+      pan = tilt = 0;
+      opts.current.move(moving);
+    };
+    const look = (dx: number, dy: number) => {
+      // Slower on long lenses, so the picture moves with the hand.
+      const k = opts.current.hfovDeg / 600;
+      pan += dx * k;
+      tilt -= dy * k;
+    };
+    const typing = (e: Event) => !!(e.target as HTMLElement | null)?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, select');
+    // Ahead of the app's own shortcuts (W is also the Move tool).
+    const down = (e: KeyboardEvent) => {
+      if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+      fast = e.shiftKey;
+      if (e.key === 'Escape') stop();
+      else if (KEYS.has(e.key.toLowerCase())) keys.add(e.key.toLowerCase());
+      else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    const up = (e: KeyboardEvent) => {
+      fast = e.shiftKey;
+      keys.delete(e.key.toLowerCase());
+    };
+    const letGo = () => keys.clear();
+    const lockChange = () => {
+      const now = document.pointerLockElement === el;
+      // Esc lets go of the mouse, and of the camera.
+      if (locked && !now) stop();
+      locked = now;
+    };
+    const mouse = (e: MouseEvent) => locked && look(e.movementX, e.movementY);
+    // Without the mouse captured (touch, or not allowed here): drag on the picture.
+    let drag: { id: number; x: number; y: number } | null = null;
+    const press = (e: PointerEvent) => {
+      if (locked) return;
+      if (e.pointerType === 'mouse') capture();
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      e.preventDefault();
+    };
+    const pull = (e: PointerEvent) => {
+      if (!drag || drag.id !== e.pointerId || locked) return;
+      look(drag.x - e.clientX, drag.y - e.clientY);
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    };
+    const release = (e: PointerEvent) => {
+      if (drag?.id === e.pointerId) drag = null;
+    };
+    const capture = () => {
+      try {
+        void Promise.resolve(el.requestPointerLock?.()).catch(() => {});
+      } catch {
+        // Dragging still works.
+      }
+    };
+    if (matchMedia('(pointer: fine)').matches) capture();
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    window.addEventListener('blur', letGo);
+    window.addEventListener('mousemove', mouse);
+    document.addEventListener('pointerlockchange', lockChange);
+    el.addEventListener('pointerdown', press);
+    window.addEventListener('pointermove', pull);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
+      window.removeEventListener('blur', letGo);
+      window.removeEventListener('mousemove', mouse);
+      document.removeEventListener('pointerlockchange', lockChange);
+      el.removeEventListener('pointerdown', press);
+      window.removeEventListener('pointermove', pull);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+      if (document.pointerLockElement === el) document.exitPointerLock();
+      if (stopOther === stop) stopOther = null;
+      keys.clear();
+      opts.current.settle();
+    };
+  }, [on, picture]);
+
+  return { on, setOn, hold: (k: FlyKey, isDown: boolean) => void (isDown ? held.current.add(k) : held.current.delete(k)) };
+}

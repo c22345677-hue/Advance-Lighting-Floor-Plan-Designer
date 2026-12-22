@@ -146,6 +146,10 @@ export interface CameraProps {
   zoom?: { minMm: number; maxMm: number };
   /** Two shot: frames both these actors, zooming (and backing away if it must). Wins over focusActorId. */
   twoShot?: [string, string];
+  /** Lens height above the floor, cm (missing: eye height), and the tilt it was left at by hand
+   *  (up is positive; only when it isn't following anything). */
+  heightCm?: number;
+  pitchDeg?: number;
   /** Exposure settings; missing = auto. */
   exposure?: CameraExposure;
 }

@@ -50,7 +50,9 @@ export function cameraFrame(cam: Item, items: readonly Item[], labelOf: (i: Item
   const hf = (horizontalFovDeg(cam.camera?.focalMm ?? DEFAULT_LENS_MM) * Math.PI) / 360; // half, radians
   const tx = Math.tan(hf);
   const ty = tx / aspect;
-  const proj = (x: number, z: number, h: number): [number, number] => [x / z / tx, (h - CAMERA_HEIGHT_CM) / z / ty];
+  const { heightCm = CAMERA_HEIGHT_CM, pitchDeg = 0, focusActorId, focusItemId, twoShot } = cam.camera ?? {};
+  const tilt = focusActorId || focusItemId || twoShot ? 0 : Math.tan((pitchDeg * Math.PI) / 180);
+  const proj = (x: number, z: number, h: number): [number, number] => [x / z / tx, ((h - heightCm) / z - tilt) / ty];
   const shapes: FrameShape[] = [];
 
   /** An upright box standing on the floor, centred at `p`, `w` wide, from `h0` to `h1` cm. */

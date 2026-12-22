@@ -10,6 +10,7 @@ import { meterReadings, stopParts, type CameraSettings, type Reading } from '../
 import { beamReach, lightReach, lightSource } from '../model/shadows';
 import { assemblyOf, canAttach, isMeter, rootOf } from '../model/attach';
 import { LightLayer, type LivePatch, type ShadowLive } from './LightLayer';
+import { fontsReady } from './exportImage';
 import { FixtureShape, itemLocalBox, ModifierShapes, RigShape, modifierFront, turnedCorners } from './fixtureShapes';
 import { arrowPoints, NOTE_PAD_CM, noteColor } from '../model/notes';
 import { scaleItem } from '../model/scale';
@@ -488,6 +489,15 @@ export function PlanCanvas(p: Props) {
   };
 
   /** Where each name tag was nudged to (so it keeps its place while its item is dragged). */
+  // Name tags are measured in their own font: draw them again once it has loaded.
+  const [, setFonts] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void fontsReady().then(() => alive && setFonts(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
   const labelShift = useRef(new Map<string, { shift: number; w: number; h: number }>());
 
   /** Pending long-press (touch): where the finger went down. */

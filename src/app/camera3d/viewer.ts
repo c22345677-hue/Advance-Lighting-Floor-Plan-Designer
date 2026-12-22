@@ -401,8 +401,9 @@ export class CameraViewer {
     return { width: Math.max(16, Math.round(this.engine.getRenderWidth() * this.q.hazeRatio)), height: Math.max(9, Math.round(this.engine.getRenderHeight() * this.q.hazeRatio)) };
   }
 
-  private mat(hex: string, rough = 0.85, metal = 0): PBRMaterial {
-    const key = `${hex}|${rough}|${metal}`;
+  /** `shine`: how much of the usual sheen it has (skin far less than plastic). */
+  private mat(hex: string, rough = 0.85, metal = 0, shine = 1): PBRMaterial {
+    const key = `${hex}|${rough}|${metal}|${shine}`;
     let m = this.mats.get(key);
     if (!m) {
       m = new PBRMaterial(key, this.scene);
@@ -410,6 +411,7 @@ export class CameraViewer {
       m.roughness = rough;
       m.metallic = metal;
       m.environmentIntensity = 0;
+      m.metallicF0Factor = shine;
       m.maxSimultaneousLights = this.q.maxLights;
       this.mats.set(key, m);
     }
@@ -482,10 +484,10 @@ export class CameraViewer {
     node.rotation.y = rad(p.rotationDeg);
     const at = headAt(shown.look.seatCm);
     const trousers = Color3.Lerp(col(p.color), col('#1c212c'), 0.86).toHexString();
-    const mats: Record<Part['kind'], [string, number]> = {
-      skin: ['#ffffff', 0.58],
-      hair: ['#ffffff', 0.62],
-      eye: ['#ffffff', 0.07],
+    const mats: Record<Part['kind'], [string, number, number?]> = {
+      skin: ['#ffffff', 0.85, 0.3],
+      hair: ['#ffffff', 0.7, 0.6],
+      eye: ['#ffffff', 0.1, 0.4],
       top: [p.color, 0.88],
       trousers: [trousers, 0.82],
       shoes: ['#2a2422', 0.45],
@@ -495,8 +497,8 @@ export class CameraViewer {
       parts.forEach((part) => {
         const key = partKey(part);
         const m = this.copy(`${p.id}-${part.kind}`, key, part.geometry);
-        const [hex, rough] = mats[part.kind];
-        m.material = this.mat(hex, rough);
+        const [hex, rough, shine] = mats[part.kind];
+        m.material = this.mat(hex, rough, 0, shine);
         // The figure that casts the shadows is a simpler one, below.
         add(m, true, !parts);
         if (parts) this.skins.push(m);
