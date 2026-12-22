@@ -15,7 +15,7 @@
 // - Shadows fade with distance from the light (it is weaker out there, so they show less), and
 //   soften at the sides of the beam, where the light falls off, instead of being cut straight.
 // - People and props sit on a faint contact shadow, so they don't float.
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Shape } from 'react-konva';
 import type Konva from 'konva';
 import { darknessAt, lightReach, occluders, sceneShadows, SHADOW_REACH, type LightSource, type ShadowShape } from '../model/shadows';
@@ -68,7 +68,10 @@ function groupShadows(source: LightSource, mine: ShadowShape[], items: readonly 
 }
 
 /** Shadows are drawn at this fraction of the plan's resolution (they're soft; it's 4× less work). */
-const RES = 0.5;
+const FULL_RES = 0.5;
+/** And at this while something is dragged on a device that can't keep up; sharp again once it's let go. */
+const QUICK_RES = 0.25;
+let RES = FULL_RES;
 
 /** Canvases reused to draw one light at a time (at RES of the plan's size). */
 const scratch: HTMLCanvasElement[] = [];
@@ -111,6 +114,18 @@ function prepare(off: CanvasRenderingContext2D, target: Native, b: Bounds) {
 
 /** Lays scratch area `b` onto the plan (optionally blurred). */
 function present(target: Native, off: CanvasRenderingContext2D, b: Bounds, blurPx = 0) {
+  const small = RES < FULL_RES && canBlur && blurPx > 0 ? scratchFor(target, 1) : null;
+  if (small) {
+    // Quick: blurred while it's still small (a fraction of the work), then enlarged.
+    prepare(small, target, b);
+    small.save();
+    small.setTransform(1, 0, 0, 1, 0, 0);
+    small.filter = `blur(${(blurPx * RES).toFixed(1)}px)`;
+    const area = [b.x0 * RES, b.y0 * RES, (b.x1 - b.x0) * RES, (b.y1 - b.y0) * RES] as const;
+    small.drawImage(off.canvas, ...area, ...area);
+    small.restore();
+    return present(target, small, b);
+  }
   target.save();
   target.setTransform(1, 0, 0, 1, 0, 0);
   if (canBlur && blurPx > 0) target.filter = `blur(${blurPx.toFixed(1)}px)`;
@@ -317,12 +332,16 @@ function drawContact(n: Native, blobs: { c: Vec2; r: number }[]) {
   n.restore();
 }
 
-export function LightLayer({
+const NONE: LightSource[] = [];
+
+/** Only drawn again when something about the light changed (`memo`, and a steady `draw`): it's the plan's costliest part. */
+export const LightLayer = memo(function LightLayer({
   items,
   beamIds,
   showShadows,
   showBeams,
-  extra = [],
+  extra = NONE,
+  moving,
   liveRef,
 }: {
   items: Item[];
@@ -331,6 +350,8 @@ export function LightLayer({
   showShadows: boolean;
   showBeams: boolean;
   extra?: LightSource[];
+  /** Something is being dragged or turned right now. */
+  moving: boolean;
   liveRef: MutableRefObject<ShadowLive | null>;
 }) {
   const [live, setLive] = useState<Record<string, LivePatch>>({});
@@ -357,7 +378,7 @@ export function LightLayer({
   }, [liveRef, live]);
 
   // New saved positions replace live ones.
-  useEffect(() => setLive({}), [items]);
+  useEffect(() => setLive((was) => (Object.keys(was).length ? {} : was)), [items]);
 
   const { lights, blobs, beams } = useMemo(() => {
     const ids = Object.keys(live);
@@ -415,26 +436,36 @@ export function LightLayer({
     ease.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(ease.current);
   }, [targets]);
-  const throwOf = (id: string, fallback: number) => shown.current.get(id) ?? fallback;
 
-  return (
-    <Shape
-      ref={shapeRef}
-      listening={false}
-      perfectDrawEnabled={false}
-      sceneFunc={(ctx) => {
-        const n = nativeOf(ctx);
-        // Each light's beam and shadows drawn at its eased length.
-        const eased = lights.map((l) => ({ ...l, source: { ...l.source, throwCm: throwOf(l.source.lightId, l.source.throwCm) } }));
-        if (showShadows) {
-          drawContact(n, blobs);
-          for (const l of eased) drawShadows(n, l);
-        }
-        // Beams over the shadows, each cut where its own light is blocked.
-        if (showBeams)
-          for (const b of beams)
-            drawBeamCut(n, { ...b, throwCm: throwOf(b.lightId, b.throwCm) }, showShadows ? eased.find((l) => l.source.lightId === b.lightId) : undefined);
-      }}
-    />
+  /** This gesture: when it was last drawn, the usual time between drawings, and whether that's too long. */
+  const speed = useRef({ at: 0, gap: 16, slow: false });
+  const draw = useCallback(
+    (ctx: Konva.Context) => {
+      const v = speed.current;
+      if (!moving) speed.current = { at: 0, gap: 16, slow: false };
+      else {
+        const now = performance.now();
+        if (v.at && now - v.at < 400) v.gap += (now - v.at - v.gap) * 0.4;
+        v.at = now;
+        // Stays that way until it's let go, or it would flicker between the two.
+        v.slow ||= v.gap > 26;
+      }
+      RES = moving && v.slow ? QUICK_RES : FULL_RES;
+      const throwOf = (id: string, fallback: number) => shown.current.get(id) ?? fallback;
+      const n = nativeOf(ctx);
+      // Each light's beam and shadows drawn at its eased length.
+      const eased = lights.map((l) => ({ ...l, source: { ...l.source, throwCm: throwOf(l.source.lightId, l.source.throwCm) } }));
+      if (showShadows) {
+        drawContact(n, blobs);
+        for (const l of eased) drawShadows(n, l);
+      }
+      // Beams over the shadows, each cut where its own light is blocked.
+      if (showBeams)
+        for (const b of beams)
+          drawBeamCut(n, { ...b, throwCm: throwOf(b.lightId, b.throwCm) }, showShadows ? eased.find((l) => l.source.lightId === b.lightId) : undefined);
+    },
+    [lights, blobs, beams, showShadows, showBeams, moving],
   );
-}
+
+  return <Shape ref={shapeRef} listening={false} perfectDrawEnabled={false} sceneFunc={draw} />;
+});

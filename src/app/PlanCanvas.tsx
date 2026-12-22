@@ -63,6 +63,8 @@ const PERSON_SCALE = 1.5;
 /** Actors and crew on the plan: 15% bigger again than the people in a video village. */
 const ACTOR_SCALE = PERSON_SCALE * 1.15;
 const CAMERA_CONE_CM = 660;
+/** For comparing lights by what they look like: the arm and stand are drawn apart from them. */
+const noRig = (key: string, value: unknown) => (key === 'rig' ? undefined : value);
 /** Hold a finger this long on an item to add it to the selection. */
 const LONG_PRESS_MS = 500;
 /** Touch screens: every item can be picked within this many screen pixels of its centre. */
@@ -263,6 +265,14 @@ export function PlanCanvas(p: Props) {
   const saved = (i: Item): Item => savedById.get(i.id) ?? i;
   /** Everything that's there (lights it, casts shadows), shown or not. */
   const lit = useMemo(() => all.filter((i) => !i.hidden), [scene]);
+  // Moving only a light's stand changes nothing about the light: then it isn't worked out again.
+  const litBefore = useRef<Item[]>([]);
+  const lightsFrom = useMemo(() => {
+    const now = lit;
+    const was = litBefore.current;
+    if (now.length !== was.length || !now.every((i, k) => i === was[k] || (i.kind === 'light' && !!i.light?.rig && JSON.stringify(i, noRig) === JSON.stringify(was[k], noRig)))) litBefore.current = now;
+    return litBefore.current;
+  }, [lit]);
   const layer = (i: Item) => p.layers?.[modeOf(i)];
   /** What's drawn: hidden layers are left out. */
   const visible = lit.filter((i) => !layer(i)?.hidden);
@@ -405,7 +415,11 @@ export function PlanCanvas(p: Props) {
   /** Live positions and turns for the shadow layer while things move. */
   const shadowLive = useRef<ShadowLive | null>(null);
   // Beams and shadows both follow live moves.
-  const liveShadow = (id: string | null, patch?: LivePatch) => shadowLive.current?.(id, patch);
+  const liveShadow = (id: string | null, patch?: LivePatch) => {
+    // The live scene brings the light along already (but not for a copy being dragged off).
+    if (id && gestureOn.current && p.onLive && !altCopy.current) return;
+    shadowLive.current?.(id, patch);
+  };
 
   /** While an item is dragged, keep its beam and any cameras watching it in step. */
   /** Where things being dragged are right now (so followers aim at, and from, live positions). */
@@ -520,7 +534,7 @@ export function PlanCanvas(p: Props) {
     const move = (e: TouchEvent) => {
       const lp = longPress.current;
       const t = e.touches[0];
-      if (lp && (!t || e.touches.length > 1 || Math.hypot(t.clientX - lp.x, t.clientY - lp.y) > 8)) cancelLongPress();
+      if (lp && (!t || e.touches.length > 1 || Math.hypot(t.clientX - lp.x, t.clientY - lp.y) > 5)) cancelLongPress();
     };
     window.addEventListener('touchmove', move, { passive: true });
     window.addEventListener('touchend', cancelLongPress);
@@ -868,17 +882,26 @@ export function PlanCanvas(p: Props) {
         const before = selection;
         const t = e.evt.touches[0]!;
         cancelLongPress();
+        const held = () => {
+          longPress.current = null;
+          for (const id of [item.id, `${item.id}-rig`]) {
+            node(id)?.stopDrag();
+            node(id)?.position(item.pos);
+          }
+          p.onSelectMany(before.includes(item.id) ? before.filter((id) => id !== item.id) : [...before, item.id]);
+          navigator.vibrate?.(15);
+        };
         longPress.current = {
           x: t.clientX,
           y: t.clientY,
-          timer: window.setTimeout(() => {
-            longPress.current = null;
-            node(item.id)?.stopDrag();
-            node(item.id)?.position(item.pos);
-            p.onSelectMany(before.includes(item.id) ? before.filter((id) => id !== item.id) : [...before, item.id]);
-            navigator.vibrate?.(15);
-          }, LONG_PRESS_MS),
+          timer: 0,
         };
+        // Counted in short steps: when the device is busy drawing, the finger's moves (which cancel
+        // this) get in between, so a slow drag isn't taken for holding still.
+        const wait = (left: number) => {
+          if (longPress.current) longPress.current.timer = window.setTimeout(() => (left > 1 ? wait(left - 1) : held()), LONG_PRESS_MS / 8);
+        };
+        wait(8);
       }
     };
     /** A light dragged by itself leaves its stand where it is: the arm between them follows. */
@@ -1252,7 +1275,8 @@ export function PlanCanvas(p: Props) {
   }, [visible]);
 
   /** Lights whose beams are drawn (by the light layer; hidden layers still light and cast shadows). */
-  const beamIds = useMemo(() => new Set(visible.filter((i) => i.kind === 'light').map((i) => i.id)), [visible]);
+  const beamKey = visible.filter((i) => i.kind === 'light').map((i) => i.id).join(' ');
+  const beamIds = useMemo(() => new Set(beamKey.split(' ')), [beamKey]);
 
   /** A beam as Konva shapes: only for the originals left in place during Alt + drag. */
   const beam = (item: Item) => {
@@ -1316,8 +1340,8 @@ export function PlanCanvas(p: Props) {
     );
   };
 
-  const readings = useMemo(() => (p.meter ? new Map(meterReadings(lit, p.meter, scene.sun).map((r) => [r.meterId, r])) : null), [lit, p.meter, scene.sun]);
-  const windowLit = useMemo(() => windowLights(lit, scene.sun), [lit, scene.sun]);
+  const readings = useMemo(() => (p.meter ? new Map(meterReadings(lightsFrom, p.meter, scene.sun).map((r) => [r.meterId, r])) : null), [lightsFrom, p.meter, scene.sun]);
+  const windowLit = useMemo(() => windowLights(lightsFrom, scene.sun), [lightsFrom, scene.sun]);
   const windowSources = useMemo(() => windowLit.map((w) => w.source), [windowLit]);
 
   /** Under a person's name: their light meter reading. */
@@ -1580,7 +1604,7 @@ export function PlanCanvas(p: Props) {
         />
         {showGrid && grid}
         {windowLit.map((wl) => daylight(wl))}
-        <LightLayer items={lit} beamIds={beamIds} showShadows={p.showShadows} showBeams={p.showBeams !== false} extra={windowSources} liveRef={shadowLive} />
+        <LightLayer items={lightsFrom} beamIds={beamIds} showShadows={p.showShadows} showBeams={p.showBeams !== false} extra={windowSources} moving={!!p.savedScene && p.savedScene !== scene} liveRef={shadowLive} />
         {ghosts.map((g) => beam(ghostOf(g)))}
       </Layer>
       <Layer>
@@ -1940,7 +1964,7 @@ function ShapeRing({
   // only a change to the item's shape needs the (costly) cached bitmap redone, not every frame
   // of a drag.
   const { pos: _p, rotationDeg: _r, ...shapeOnly } = item;
-  const shapeKey = JSON.stringify(shapeOnly);
+  const shapeKey = JSON.stringify(shapeOnly, noRig);
   useEffect(() => {
     const g = ref.current;
     if (!g) return;

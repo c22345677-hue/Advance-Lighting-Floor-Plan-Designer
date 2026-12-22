@@ -46,6 +46,7 @@ import { FLOOR, type Gear3D, type Light3D, type Person3D, type Scene3D } from '.
 import { headAt, humanParts, lookOf, partKey, whenSculpted, type Look, type Part } from './human';
 import type { HairStyle } from './hair';
 import { lightSpread, SHADOW_FAR, SHADOW_NEAR, trueSoftShadows } from './softShadows';
+import { isWaiting, leave, takeTurn } from './pace';
 import { hairMaterial } from './hairMaterial';
 import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
@@ -654,8 +655,9 @@ export class CameraViewer {
     const yaw = Math.atan2(out.x, out.z);
     // The arm climbs from the stand to the light; the stand never gets shorter than a metre.
     const drop = Math.max(0, Math.min(reach * rig.slope, tip.y - 1));
-    const pivot = new Vector3(foot.x, tip.y - drop, foot.z);
-    const tail = pivot.add(out.scale(rig.tailCm / 100)).add(new Vector3(0, (-drop / reach) * (rig.tailCm / 100), 0));
+    // To the nearest 10 cm, so dragging the stand doesn't make a new one for every step.
+    const pivot = new Vector3(foot.x, Math.max(1, Math.round((tip.y - drop) * 10) / 10), foot.z);
+    const tail = pivot.add(out.scale(rig.tailCm / 100)).add(new Vector3(0, ((pivot.y - tip.y) / reach) * (rig.tailCm / 100), 0));
     this.rod(`${id}-arm`, tail, tip, rig.weight ? 0.042 : 0.018, 'silver', add);
     this.rod(`${id}-drop`, at, tip.add(new Vector3(0, 0.03, 0)), 0.024, 'silver', add);
     const kind = rig.weight ? 'combo' : 'c';
@@ -752,8 +754,11 @@ export class CameraViewer {
     const plan = JSON.stringify({ ...d, settings: undefined, keyLux: undefined, camera: undefined, props: d.props.map((p) => (p.model === 'camera' ? { ...p, pos: undefined, rotationDeg: undefined } : p)) });
     if (plan !== this.plan || !this.desc) {
       this.plan = plan;
-      return this.update(d);
+      if (!this.desc) return this.update(d);
+      return takeTurn(this, () => this.update(d));
     }
+    // Still waiting for its turn with an older plan that's now the newest again.
+    if (isWaiting(this)) return takeTurn(this, () => this.update(d));
     this.desc = d;
     let moved = false;
     for (const p of d.props) {
@@ -1063,7 +1068,7 @@ export class CameraViewer {
 
   /** The scene is loaded and what's shown is up to date. */
   get settled(): boolean {
-    return !!this.desc && !this.later && !this.soon && !this.pending && !this.dirty && this.scene.isReady();
+    return !!this.desc && !isWaiting(this) && !this.later && !this.soon && !this.pending && !this.dirty && this.scene.isReady();
   }
 
   /** The picture at any size (16:9), whatever size the view is on screen. */
@@ -1089,6 +1094,7 @@ export class CameraViewer {
   }
 
   dispose() {
+    leave(this);
     clearTimeout(this.later);
     clearTimeout(this.soon);
     this.stopWaiting?.();
