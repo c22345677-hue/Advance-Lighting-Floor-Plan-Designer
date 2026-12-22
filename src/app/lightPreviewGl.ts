@@ -156,27 +156,46 @@ export class LightPreviewGl {
     return this.keep(key, () => make().flatMap(({ stuff, geometry: g }) => this.piece(stuff, g.positions, g.normals, g.indices)));
   }
 
-  /** The light it throws: a see-through shape from its front out to `far` metres, fading away. */
-  private beam(key: string, face: { z: number; w: number; h: number }, e: NonNullable<Look['edges']>, far: number): Piece[] {
+  /**
+   * The light it throws: a see-through shape from its front out to `far` metres, fading away.
+   * Each barn door holds it in: along the door up to its edge, and on from there.
+   */
+  private beam(key: string, face: { z: number; w: number; h: number }, e: NonNullable<Look['edges']>, far: number, doors?: Doors, closed: readonly number[] = [0, 0, 0, 0]): Piece[] {
     return this.keep(key, () => {
+      const [w, h, z0] = [(face.w / 200) * 0.92, (face.h / 200) * 0.92, face.z / 100 + 0.01];
+      const slope = (deg: number) => Math.tan(rad(Math.min(75, Math.max(0, deg))));
+      const sides = [e.up, e.right, e.down, e.left].map((deg, n) => {
+        const half = n % 2 ? w : h;
+        const door = doors && doorCorners(doors, n, closed[n] ?? 0);
+        const edge = door?.[2];
+        /** Metres out from the middle, and ahead of where the beam starts. */
+        const place = (q: P3) => ({ out: (q[n % 2 ? 0 : 1] / 100) * (n < 2 ? 1 : -1), z: q[2] / 100 - z0 });
+        // The door's edge: how far out from the middle (less than nothing when it's folded past it), and how far ahead.
+        const tip = edge && place(edge);
+        const hinge = door && place(door[1]);
+        const at = (d: number) => {
+          const free = half + d * slope(deg);
+          if (!tip || !hinge) return free;
+          return Math.min(free, d < tip.z ? hinge.out + ((tip.out - hinge.out) * (d - hinge.z)) / Math.max(1e-4, tip.z - hinge.z) : tip.out + (d - tip.z) * slope(deg));
+        };
+        return { at, stop: tip && tip.z > 0 ? tip.z : undefined };
+      });
+      const steps = [...new Set([0, 0.08, 0.2, 0.35, 0.5, 0.65, 0.8, 1].map((t) => t * far).concat(sides.flatMap((q) => q.stop ?? [])))].filter((d) => d <= far).sort((a, b) => a - b);
       const p: number[] = [];
       const a: number[] = [];
       const idx: number[] = [];
       const N = 40;
-      const STEPS = 6;
-      const [w, h, z] = [(face.w / 200) * 0.92, (face.h / 200) * 0.92, face.z / 100 + 0.01];
-      const slope = (deg: number) => Math.tan(rad(Math.min(75, Math.max(0, deg))));
-      for (let s = 0; s <= STEPS; s++) {
-        const t = s / STEPS;
+      for (const d of steps) {
+        const [up, right, down, left] = sides.map((q) => q.at(d)) as [number, number, number, number];
+        const [hw, hh] = [Math.max(0, (right + left) / 2), Math.max(0, (up + down) / 2)];
         for (let k = 0; k <= N; k++) {
-          const c = Math.cos((k / N) * 2 * Math.PI);
-          const q = Math.sin((k / N) * 2 * Math.PI);
-          const out = t * far;
-          p.push(c * (w * (1 - t * 0.3) + out * slope(c > 0 ? e.right : e.left)), q * (h * (1 - t * 0.3) + out * slope(q > 0 ? e.up : e.down)), z + out);
-          a.push((1 - t) ** 1.6);
+          const t = (k / N) * 2 * Math.PI;
+          p.push((right - left) / 2 + Math.cos(t) * hw, (up - down) / 2 + Math.sin(t) * hh, z0 + d);
+          // Doors that meet let nothing out.
+          a.push(hw && hh ? (1 - d / far) ** 1.6 : 0);
         }
       }
-      for (let s = 0; s < STEPS; s++)
+      for (let s = 0; s + 1 < steps.length; s++)
         for (let k = 0; k < N; k++) {
           const b = s * (N + 1) + k;
           idx.push(b, b + 1, b + N + 1, b + 1, b + N + 2, b + N + 1);
@@ -303,7 +322,7 @@ export class LightPreviewGl {
     if (look.edges && look.power > 0) {
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
       const c = look.rgb.map((v) => v / 255) as [number, number, number];
-      this.draw(this.beam(`beam ${JSON.stringify([f.face, look.edges])}`, f.face, look.edges, size * 2.4), this.headAt, look, [...c, 0.2 + 0.2 * look.power]);
+      this.draw(this.beam(`beam ${JSON.stringify([f.face, look.edges, f.doors, doors])}`, f.face, look.edges, size * 2.4, f.doors, doors), this.headAt, look, [...c, 0.2 + 0.2 * look.power]);
     }
     for (const [k, pieces] of this.cache)
       if (!this.used.has(k)) {

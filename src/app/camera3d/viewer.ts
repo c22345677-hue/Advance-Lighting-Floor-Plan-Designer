@@ -886,7 +886,12 @@ export class CameraViewer {
     };
 
     const solid = (m: Mesh) => void add(m);
-    const loose = (m: Mesh) => void add(m, true, false);
+    // Casts no shadow, but haze behind it is hidden by it like by anything else (bar a see-through gel).
+    const looks: Mesh[] = [];
+    const loose = (m: Mesh) => {
+      add(m, true, false);
+      if ((m.material?.alpha ?? 1) === 1) looks.push(m);
+    };
     for (const s of d.solids) {
       if (s.unseen || (s.model && this.prop(s.id, s.model, PROP_TOP[s.model.id] ?? s.h1, root, solid))) continue;
       const m = prism(s.id, s.points, s.h0, s.h1, scene);
@@ -936,6 +941,13 @@ export class CameraViewer {
       if (e.shadow?.useContactHardeningShadow && e.light instanceof SpotLight) e.shadow.contactHardeningLightSizeUVRatio = lightSpread(l.sizeCm, e.light.angle);
     });
 
+    // Dark gear never goes quite black, or a light seen from behind would be a hole in the picture.
+    for (const [s, k] of [['shell', 0.05], ['metal', 0.06], ['black', 0.032], ['rubber', 0.03]] as const) {
+      const m = this.stuff(s);
+      m.emissiveColor = new Color3(k, k * 1.02, k * 1.08);
+      m.emissiveIntensity = d.keyLux / EXPOSURE_K;
+    }
+
     let masks = 0;
     ranked.forEach((l) => {
       const e = this.lights.get(l.id);
@@ -948,7 +960,7 @@ export class CameraViewer {
       if (map) map.renderList = this.solids.filter((m) => m.name !== 'floor');
     }
     // From the camera people have to be exactly as seen, or the haze would leave an outline.
-    const seen = [...this.solids.filter((m) => m.layerMask), ...this.skins];
+    const seen = [...this.solids.filter((m) => m.layerMask), ...this.skins, ...looks];
     this.camDepth.renderList = seen;
     for (const m of seen) this.camDepth.setMaterialForRendering(m, this.camDepthMat);
 
