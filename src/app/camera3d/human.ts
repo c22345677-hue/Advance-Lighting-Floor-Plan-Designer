@@ -247,9 +247,13 @@ function trueMouth(face: Geometry, f: (x: number, y: number, z: number) => numbe
       z -= d / Math.max(0.45, g[2]);
     }
     p[k + 2] = z / 100;
-    n[k] = g[0];
-    n[k + 1] = g[1];
-    n[k + 2] = g[2];
+    // The lower lip's inner edge faces up, too close to the upper one for a shadow: turned forward,
+    // or a light from behind would catch it.
+    const up = Math.min(g[1], mix(1, 0.35 * Math.max(0, g[2]), step(1.1, 0.7, Math.abs(y + 6.93)) * step(3.3, 2.8, Math.abs(x))));
+    const l = Math.hypot(g[0], up, g[2]) || 1;
+    n[k] = g[0] / l;
+    n[k + 1] = up / l;
+    n[k + 2] = g[2] / l;
   }
 }
 

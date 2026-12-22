@@ -44,8 +44,8 @@ import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import { PassPostProcess } from '@babylonjs/core/PostProcesses/passPostProcess';
 import { FLOOR, type Gear3D, type Light3D, type Person3D, type Scene3D } from '../../model/scene3d';
 import { headAt, humanParts, lookOf, partKey, whenSculpted, type Look, type Part } from './human';
+import { steadySoftShadows } from './softShadows';
 import { hairMaterial } from './hairMaterial';
-import type { HairStyle } from './hair';
 import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
 import { cameraModel, fixtureModel, flagStand, frameModel, gripHead, sandbag, standModel } from './gear3d';
@@ -287,6 +287,7 @@ export class CameraViewer {
   ) {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: false, powerPreference: 'high-performance' }, false);
     this.engine.setHardwareScalingLevel(1 / (Math.min(2, window.devicePixelRatio || 1) * q.scale));
+    steadySoftShadows();
     const scene = (this.scene = new Scene(this.engine));
     scene.skipPointerMovePicking = true;
     scene.imageProcessingConfiguration.toneMappingEnabled = true;
@@ -422,17 +423,19 @@ export class CameraViewer {
       m.metallic = metal;
       m.environmentIntensity = 0;
       m.metallicF0Factor = shine;
+      // Skin is matt: without this it would still gleam at a slant, against the light.
+      if (shine < 0.2) m.specularIntensity = 0.25;
       m.maxSimultaneousLights = this.q.maxLights;
       this.mats.set(key, m);
     }
     return m;
   }
 
-  private hair(style: HairStyle): PBRMaterial {
-    const key = `hair ${style}`;
+  private hair({ hair: style, hairColor }: Look): PBRMaterial {
+    const key = `hair ${style} ${hairColor.join()}`;
     let m = this.mats.get(key);
     if (!m) {
-      m = hairMaterial(this.scene, style);
+      m = hairMaterial(this.scene, style, hairColor);
       m.maxSimultaneousLights = this.q.maxLights;
       this.mats.set(key, m);
     }
@@ -507,7 +510,7 @@ export class CameraViewer {
     const at = headAt(shown.look.seatCm);
     const trousers = Color3.Lerp(col(p.color), col('#1c212c'), 0.86).toHexString();
     const mats: Record<Part['kind'], [string, number, number?]> = {
-      skin: ['#ffffff', 0.85, 0.3],
+      skin: ['#ffffff', 0.95, 0.12],
       hair: ['#ffffff', 0.7],
       eye: ['#ffffff', 0.1, 0.4],
       top: [p.color, 0.88],
@@ -520,7 +523,7 @@ export class CameraViewer {
         const key = partKey(part);
         const m = this.copy(`${p.id}-${part.kind}`, key, part.geometry);
         const [hex, rough, shine] = mats[part.kind];
-        m.material = part.kind === 'hair' ? this.hair(shown.look.hair) : this.mat(hex, rough, 0, shine);
+        m.material = part.kind === 'hair' ? this.hair(shown.look) : this.mat(hex, rough, 0, shine);
         m.hasVertexAlpha = part.kind === 'hair';
         // The figure that casts the shadows is a simpler one, below.
         add(m, true, !parts);
@@ -533,8 +536,10 @@ export class CameraViewer {
     if (parts) {
       // Shadows and haze are drawn from many sides, so they use one rough shape for the whole
       // person, slightly slimmer than what's seen (or it would shade its own skin).
-      const key = `cast ${JSON.stringify(rough)}`;
-      const cast = this.copy(`${p.id}-cast`, key, this.model(key, () => caster([...parts.body.map((q) => [q, [0, 0, 0]] as const), ...parts.head.map((q) => [q, headAt(rough.seatCm)] as const)])));
+      // Close up it's the head as seen, or the light would find its way round the features.
+      const close = !this.q.coarse && shown.look.grain < 1.5;
+      const key = `cast ${JSON.stringify([rough, close])}`;
+      const cast = this.copy(`${p.id}-cast`, key, this.model(key, () => caster([...parts.body.map((q) => [q, [0, 0, 0]] as const), ...(close ? head : parts.head).map((q) => [q, headAt(rough.seatCm)] as const)])));
       cast.layerMask = 0;
       cast.material = this.mat('#ffffff', 0.9);
       add(cast, false, true);
@@ -924,13 +929,15 @@ export class CameraViewer {
       light = s;
     } else light = new PointLight(l.id, Vector3.Zero(), this.scene);
     light.range = 60;
-    light.shadowMinZ = 0.1;
+    // Nearer than this and the slack at a few metres is wide enough for light to leak through a nose.
+    light.shadowMinZ = 0.2;
     light.shadowMaxZ = 40;
     let shadow: ShadowGenerator | undefined;
     if (shadows && (spot || this.q.softShadows)) {
       shadow = new ShadowGenerator(this.q.shadowMap, light);
       shadow.bias = 0.0008;
-      shadow.normalBias = 0.02;
+      // Small: this shrinks what casts the shadow, and light would leak round a nose or an eyelid.
+      shadow.normalBias = 0.015;
       if (grade === 'hard') {
         // Hard light: crisp shadow edges.
         shadow.usePercentageCloserFiltering = true;
@@ -1111,9 +1118,11 @@ function caster(parts: (readonly [Part, readonly number[]])[]): Geometry {
   const indices = new Uint32Array(use.reduce((a, [q]) => a + q.geometry.indices.length, 0));
   let v = 0;
   let t = 0;
-  for (const [{ geometry: g }, at] of use) {
+  for (const [{ geometry: g, kind }, at] of use) {
     const base = v / 3;
-    for (let k = 0; k < g.positions.length; k++) positions[v + k] = g.positions[k]! - g.normals[k]! * 0.004 + at[k % 3]! / 100;
+    // Light gets some way into hair.
+    const inset = kind === 'hair' ? 0.006 : 0.003;
+    for (let k = 0; k < g.positions.length; k++) positions[v + k] = g.positions[k]! - g.normals[k]! * inset + at[k % 3]! / 100;
     normals.set(g.normals, v);
     for (let k = 0; k < g.indices.length; k++) indices[t + k] = base + g.indices[k]!;
     v += g.positions.length;
