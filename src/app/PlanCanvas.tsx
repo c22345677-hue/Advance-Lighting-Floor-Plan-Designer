@@ -10,7 +10,7 @@ import { meterReadings, stopParts, type CameraSettings, type Reading } from '../
 import { beamReach, lightReach, lightSource } from '../model/shadows';
 import { assemblyOf, canAttach, isMeter, rootOf } from '../model/attach';
 import { LightLayer, type LivePatch, type ShadowLive } from './LightLayer';
-import { FixtureShape, itemLocalBox, ModifierShapes, modifierFront, turnedCorners } from './fixtureShapes';
+import { FixtureShape, itemLocalBox, ModifierShapes, RigShape, modifierFront, turnedCorners } from './fixtureShapes';
 import { arrowPoints, NOTE_PAD_CM, noteColor } from '../model/notes';
 import { scaleItem } from '../model/scale';
 import { beamAlpha, beamDegOf } from './beams';
@@ -2677,6 +2677,7 @@ export function ItemShape({
       // Not part of tap detection: the item's hit pad (its box, a bit bigger) catches taps, so
       // the many small parts of the drawing needn't be redrawn into the hit map every frame.
       <Group listening={false}>
+        {!bodyOnly && <RigShape item={item} c={c} muted={muted} />}
         <FixtureShape item={item} w={w} d={d} c={c} muted={muted} glow={!bodyOnly} />
         <ModifierShapes item={item} front={modifierFront(shape, d)} lightW={w} c={c} muted={muted} glow={!bodyOnly} />
       </Group>

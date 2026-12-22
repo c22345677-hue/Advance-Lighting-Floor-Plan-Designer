@@ -48,7 +48,7 @@ export function CameraView({ cam, items, actors }: { cam: Item; items: Item[]; a
   return (
     <div className="camera-view">
       {use3d && !out && <View3D cam={cam} items={items} actors={actors} onFail={() => setFailed(true)} viewerRef={(v) => (shown.current = v)} />}
-      {use3d && out && <div className="view3d view3d-away">Kept open in the camera dock</div>}
+      {use3d && out && <div className="view3d view3d-away">Open in the camera window</div>}
       {use3d && (
         <div className="view3d-tools">
           <HazeSlider />
@@ -61,8 +61,8 @@ export function CameraView({ cam, items, actors }: { cam: Item; items: Item[]; a
               <button className="btn" onClick={() => saveView(shown.current, label(cam))}>
                 Save view
               </button>
-              <button id="view3d-popout" className="btn" onClick={() => dock(cam.id)} title="Keep this camera's view open beside the plan while you work; you can keep several">
-                Keep open
+              <button id="view3d-popout" className="btn" onClick={() => dock(cam.id)} title="Open this camera's live view in the camera window, where it stays while you work">
+                Open live view
               </button>
             </>
           )}

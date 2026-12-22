@@ -35,6 +35,7 @@ import { addMark, goToMark, marksOf, removeMark } from '../model/blocking';
 import { CameraView } from './CameraView';
 import { beamDegOf, displayLabel, itemName, meterName } from './PlanCanvas';
 import { BOARD_WIDTH_CM, isResizableBoard } from '../model/scale';
+import { rigOf, RIGS, type RigType } from '../model/rig';
 import { beamRange, canSkirt, lightStyle, SKIRT_SIDES, zoomRange } from '../model/emitter';
 import { ARROW_STYLES, NOTE_COLORS, NOTE_DEFAULT_COLOR, type ArrowStyle } from '../model/notes';
 
@@ -634,6 +635,7 @@ function LightSection({
       </Section>
 
       {fixture && <ModifierSection item={item} fixture={fixture} gear={gear} setLight={setLight} />}
+      <RigSection item={item} setLight={setLight} />
       {fixture && <StandSection item={item} gear={gear} setLight={setLight} />}
 
       <Section title="Aim">
@@ -653,8 +655,8 @@ function LightSection({
       )}
 
       {lightStyle(item) === 'tube' && (
-        <Section title="Mounting">
-          <div className="segmented" role="radiogroup" aria-label="Tube mounting">
+        <Section title="Tube position">
+          <div className="segmented" role="radiogroup" aria-label="Tube position">
             {([false, true] as const).map((lying) => (
               <button key={String(lying)} id={lying ? 'tube-lying' : 'tube-upright'} role="radio" aria-checked={!!item.light?.lying === lying} onClick={() => setLight({ lying: lying || undefined })}>
                 {lying ? 'Lying' : 'Upright'}
@@ -1335,6 +1337,61 @@ function ModifierSection({
         <b>{kg(rig)}</b>
       </div>
       {rig === null && <p className="hint-text">A weight is missing from the catalogue, so the total is unknown.</p>}
+    </Section>
+  );
+}
+
+/** What the light is mounted on: straight on its stand, or hung from an arm beside it. */
+function RigSection({ item, setLight }: { item: Item; setLight: (p: Partial<LightProps>) => void }) {
+  const rig = rigOf(item);
+  const spec = rig && RIGS[rig.type];
+  return (
+    <Section title="Grip / stand">
+      <label className="field">
+        <span className="field-label">Mounted on</span>
+        <select
+          id="light-rig"
+          value={rig?.type ?? ''}
+          onChange={(e) => setLight({ rig: e.target.value ? { type: e.target.value as RigType, side: rig?.side ?? 'left' } : undefined })}
+        >
+          <option value="">Stand, light on top</option>
+          {(Object.keys(RIGS) as RigType[]).map((t) => (
+            <option key={t} value={t}>
+              {RIGS[t].name}, light hanging
+            </option>
+          ))}
+        </select>
+      </label>
+      {rig && spec && (
+        <>
+          <div className="field">
+            <span className="field-label">Stand is</span>
+            <div className="segmented" role="radiogroup" aria-label="Side the stand is on">
+              {(['left', 'behind', 'right'] as const).map((side) => (
+                <button key={side} id={`rig-${side}`} role="radio" aria-checked={rig.side === side} onClick={() => setLight({ rig: { ...item.light!.rig!, side } })}>
+                  {side === 'left' ? 'Left' : side === 'right' ? 'Right' : 'Behind'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="field">
+            <span className="field-label">Arm length</span>
+            <span className="spot-flood">
+              <input
+                type="range"
+                aria-label="Arm length"
+                min={spec.min}
+                max={spec.max}
+                step={5}
+                value={rig.reachCm}
+                onChange={(e) => setLight({ rig: { ...item.light!.rig!, reachCm: Number(e.target.value) } })}
+              />
+              <span className="num spot-deg">{(rig.reachCm / 100).toFixed(2)} m</span>
+            </span>
+          </label>
+          <p className="hint-text">Left and right are the light's own, looking the way it points. The stand turns with the light.</p>
+        </>
+      )}
     </Section>
   );
 }

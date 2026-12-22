@@ -34,6 +34,8 @@ export interface LightProps {
   spotPct?: number;
   /** Tubes: lying flat (along the plan) instead of standing upright on the stand (the default). */
   lying?: boolean;
+  /** Hung from an arm, its stand off to one side (as the light faces); unset: straight on its stand. */
+  rig?: { type: 'c-arm' | 'boom' | 'menace'; side?: 'left' | 'right' | 'behind'; reachCm?: number };
   /** Light bounced off a board (made by the app, never saved): what it gives off, how big it is, and the light that mostly lights it (for colour). */
   bounce?: { lumens: number; sizeCm: number; boardId: string; from: Item };
   /** Lanterns and balloons: skirt quarters lowered, clockwise from the front (front, right, back, left). */

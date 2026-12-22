@@ -29,7 +29,8 @@ import { ArrangeTools } from './ArrangeTools';
 import { makeSetup, placeSetup } from '../model/setups';
 import { LayersMenu } from './LayersMenu';
 import { MenuButton } from './MenuButton';
-import { clampInto, placeBar } from './barPlacement';
+import { clampInto, placeBar, type Box } from './barPlacement';
+import { standPos } from '../model/rig';
 import { itemLocalBox, turnedCorners } from './fixtureShapes';
 import { isScalable, scaleItem } from '../model/scale';
 import { type ArrowStyle, drawingFromStrokes, drawingNote, drawingStrokes, NOTE_DEFAULT_COLOR, noteColor, PEN_WIDTHS, strokesTouch } from '../model/notes';
@@ -168,15 +169,47 @@ function screenExtents(i: Item, scale: number): { l: number; t: number; r: numbe
   return { l: Math.min(-8, ...xs), t: Math.min(-8, ...ys), r: Math.max(8, ...xs), b: Math.max(8, ...ys) };
 }
 
+/** Where the camera views window is over the plan, relative to it (null when closed or folded). */
+function cameraWindowBox(): { x: number; y: number; w: number; h: number } | null {
+  const dock = document.querySelector('.camera-dock:not(.folded)')?.getBoundingClientRect();
+  const stage = document.querySelector('.stage')?.getBoundingClientRect();
+  return dock && stage ? { x: dock.left - stage.left, y: dock.top - stage.top, w: dock.width, h: dock.height } : null;
+}
+
+/** The part of the plan's screen area the camera window leaves free. */
+function freeArea(width: number, height: number): { x: number; y: number; w: number; h: number } {
+  const all = { x: 0, y: 0, w: width, h: height };
+  const b = cameraWindowBox();
+  if (!b) return all;
+  const right = b.x + b.w;
+  const bottom = b.y + b.h;
+  // Phones: the window spans the top.
+  if (b.w > width * 0.6) return b.y < height * 0.2 && bottom < height * 0.7 ? { x: 0, y: bottom, w: width, h: height - bottom } : all;
+  if (b.h <= height * 0.25) return all;
+  if (b.x < width - right && right < width * 0.55) return { x: right, y: 0, w: width - right, h: height };
+  if (b.x > width * 0.45) return { x: 0, y: 0, w: b.x, h: height };
+  return all;
+}
+
+/** Fits the plan beside (or under) the camera window. */
+function fitFree(items: Item[], width: number, height: number): View {
+  const area = freeArea(width, height);
+  const v = fitView(items, area.w, area.h);
+  return { ...v, x: v.x + area.x, y: v.y + area.y };
+}
+
 function fitView(items: Item[], width: number, height: number, margin = 0.7): View {
   if (items.length === 0 || width === 0) return { x: width / 2, y: height / 2, scale: 0.8 };
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const i of items) {
     const r = Math.max(60, (i.sizeCm?.w ?? 0) / 2);
-    minX = Math.min(minX, i.pos.x - r);
-    maxX = Math.max(maxX, i.pos.x + r);
-    minY = Math.min(minY, i.pos.y - r);
-    maxY = Math.max(maxY, i.pos.y + r);
+    // A light on an arm: its stand off to the side stays in view too.
+    for (const q of [i.pos, standPos(i)]) {
+      minX = Math.min(minX, q.x - r);
+      maxX = Math.max(maxX, q.x + r);
+      minY = Math.min(minY, q.y - r);
+      maxY = Math.max(maxY, q.y + r);
+    }
   }
   const scale = clampScale(Math.min(width / (maxX - minX), height / (maxY - minY)) * margin);
   return {
@@ -212,8 +245,8 @@ interface Prefs {
   /** The 3D camera view (on unless turned off), and its haze, 0–1. */
   camera3d?: boolean;
   haze?: number;
-  /** Cameras pinned in the floating camera views window. */
-  docked?: string[];
+  /** Cameras whose live view was closed (every other camera's view is open). */
+  closedViews?: string[];
   /** Image export settings. */
   exportOpts?: ExportOptions;
 }
@@ -345,7 +378,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!view && size.width > 0) setView(fitView(items, size.width, size.height));
+    if (!view && size.width > 0) setView(fitFree(items, size.width, size.height));
   }, [size, view, items]);
 
   const selectedItem: Item | undefined = items.find((i) => i.id === selected);
@@ -392,7 +425,7 @@ export function App() {
       return { left: p.x, top: p.y };
     }
     // What it shouldn't cover: other items and the name tags under them (and the selection's own tags).
-    const obstacles = items
+    const obstacles: Box[] = items
       .filter((i) => !i.hidden && !i.wall && !selection.includes(i.id))
       .map((i) => {
         const q = toScreen(i.pos);
@@ -401,6 +434,9 @@ export function App() {
       });
     // Name tags and light meter screens (the selection's own too), as last drawn.
     obstacles.push(...labelBoxes.current.map((b) => ({ ...b, weight: 3 })));
+    // The camera views window: the bar stays off it whenever there's room.
+    const cams = cameraWindowBox();
+    if (cams) obstacles.push({ ...cams, weight: 3 });
     const p = placeBar(selBox, barSize, obstacles, barBounds);
     return { left: p.x, top: p.y };
   })();
@@ -654,7 +690,10 @@ export function App() {
 
   const viewCenter = () => {
     const v = view ?? { x: 0, y: 0, scale: 1 };
-    return { x: (size.width / 2 - v.x) / v.scale, y: (size.height / 2 - v.y) / v.scale };
+    // The middle of what's free, so a new item isn't put under the camera window
+    // (phones: near the top of it, above the selection bar).
+    const f = freeArea(size.width, size.height);
+    return { x: (f.x + f.w / 2 - v.x) / v.scale, y: (f.y + f.h * (f.y > 0 ? 0.2 : 0.5) - v.y) / v.scale };
   };
 
   const addItem = (added: Item) => {
@@ -934,22 +973,37 @@ export function App() {
     setDialog('schedule');
   };
 
-  /** Cameras kept open in the dock beside the plan (live 3D views; a few at most). */
-  // Kept with the device's settings, so the pinned views come back after a reload.
-  const docked = prefs.docked ?? [];
-  const setDocked = (f: (d: string[]) => string[]) => setPrefs((p) => ({ ...p, docked: f(p.docked ?? []) }));
+  // Camera views: every camera in the scene has its live view open, unless it was closed (kept
+  // with the device's settings, so closed ones stay closed after a reload). Each live view is its
+  // own 3D engine, so only the first few show (fewer on phones).
   const dockMax = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 520px)').matches ? 2 : 4;
+  const closedViews = prefs.closedViews ?? [];
+  const sceneCams = items.filter((i) => i.kind === 'camera' && !i.hidden).map((i) => i.id);
+  const dockedKey = sceneCams.filter((id) => !closedViews.includes(id)).slice(0, dockMax).join(',');
   const camera3d = useMemo(
-    () => ({ on: prefs.camera3d !== false, haze: prefs.haze ?? 0.35, setHaze: (h: number) => setPrefs((p) => ({ ...p, haze: h })), docked,
+    () => ({ on: prefs.camera3d !== false, haze: prefs.haze ?? 0.35, setHaze: (h: number) => setPrefs((p) => ({ ...p, haze: h })), docked: dockedKey ? dockedKey.split(',') : [],
       dock: (id: string) => {
-        // Phones: the dock takes the top of the plan, so the sheet makes way.
+        // Phones: the views take the top of the plan, so the sheet makes way.
         if (window.matchMedia?.('(max-width: 520px)').matches) setSheetOpen(false);
-        // Each live view is its own 3D engine: past the limit the oldest one closes.
-        setDocked((d) => [...d.filter((x) => x !== id), id].slice(-dockMax));
+        setPrefs((p) => {
+          const closed = (p.closedViews ?? []).filter((x) => x !== id);
+          // Past the limit, the last open one makes room.
+          const open = [...sceneCams.filter((x) => x !== id && !closed.includes(x)), id];
+          if (open.length > dockMax) {
+            const drop = open.filter((x) => x !== id).slice(dockMax - 1);
+            closed.push(...drop);
+          }
+          return { ...p, closedViews: closed };
+        });
       },
-      undock: (id: string) => setDocked((d) => d.filter((x) => x !== id)),
+      // Closing one doesn't bring up another that was past the limit.
+      undock: (id: string) =>
+        setPrefs((p) => {
+          const closed = p.closedViews ?? [];
+          return { ...p, closedViews: [...new Set([...closed, ...sceneCams.filter((x) => !closed.includes(x)).slice(dockMax), id])] };
+        }),
     }),
-    [prefs.camera3d, prefs.haze, prefs.docked, dockMax],
+    [prefs.camera3d, prefs.haze, dockedKey, sceneCams.join(','), dockMax],
   );
 
   /** "Open project file…" from the File menu picks a file through this hidden input. */
@@ -1060,7 +1114,7 @@ export function App() {
 
   return (
     <Camera3DSettings.Provider value={camera3d}>
-    <div className={`app ${docked.length ? 'cam-window-open' : ''}`}>
+    <div className={`app ${dockedKey && prefs.camera3d !== false ? 'cam-window-open' : ''}`}>
       <header className="topbar">
         <div className="topbar-left">
           <span className="brand-mark" aria-hidden="true" />
@@ -1449,7 +1503,7 @@ export function App() {
             <button className="icon-btn" onClick={() => zoomBy(1 / 1.25)} aria-label="Zoom out" title="Zoom out">
               <IconMinus />
             </button>
-            <button className="icon-btn" onClick={() => animateView(fitView(items, size.width, size.height))} aria-label="Fit plan" title="Fit plan to screen">
+            <button className="icon-btn" onClick={() => animateView(fitFree(items, size.width, size.height))} aria-label="Fit plan" title="Fit plan to screen">
               <IconFit />
             </button>
             <button className="icon-btn" onClick={() => zoomBy(1.25)} aria-label="Zoom in" title="Zoom in">

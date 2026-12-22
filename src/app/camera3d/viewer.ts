@@ -17,7 +17,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { Camera } from '@babylonjs/core/Cameras/camera';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
-import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { SpotLight } from '@babylonjs/core/Lights/spotLight';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
@@ -359,6 +359,40 @@ export class CameraViewer {
     return merged ?? parts[0]!;
   }
 
+  /** An arm over a light: the stand off to one side with its legs, the arm (with a counterweight
+   *  on the far end of long ones) and the short drop the light hangs from. `half`: the fixture's
+   *  half height, metres. */
+  private arm(id: string, rig: NonNullable<NonNullable<Light3D['body']>['rig']>, at: Vector3, half: number, add: (m: Mesh) => void) {
+    const steel = this.mat('#4a4d53', 0.45, 0.7);
+    const rod = (a: Vector3, b: Vector3, diameter: number, material = steel) => {
+      const d = b.subtract(a);
+      const m = CreateCylinder(`${id}-rig`, { height: d.length(), diameter, tessellation: 8 }, this.scene);
+      m.position = a.add(b).scale(0.5);
+      m.rotationQuaternion = Quaternion.FromUnitVectorsToRef(Vector3.Up(), d.normalize(), new Quaternion());
+      m.material = material;
+      add(m);
+    };
+    const tip = at.add(new Vector3(0, half + 0.1, 0));
+    const foot = W(rig.stand, 0);
+    const out = new Vector3(foot.x - at.x, 0, foot.z - at.z);
+    const reach = out.length();
+    out.normalize();
+    // The arm climbs from the stand to the light; the stand never gets shorter than a metre.
+    const drop = Math.max(0, Math.min(reach * rig.slope, tip.y - 1));
+    const pivot = new Vector3(foot.x, tip.y - drop, foot.z);
+    const tail = pivot.add(out.scale(rig.tailCm / 100)).add(new Vector3(0, (-drop / reach) * (rig.tailCm / 100), 0));
+    rod(tail, tip, rig.weight ? 0.042 : 0.018);
+    rod(at.add(new Vector3(0, half, 0)), tip, 0.022);
+    rod(new Vector3(foot.x, 0.05, foot.z), pivot.add(new Vector3(0, 0.05, 0)), 0.035);
+    for (const a of [30, 150, 270]) rod(new Vector3(foot.x, 0.3, foot.z), new Vector3(foot.x + Math.cos(rad(a)) * 0.45, 0.02, foot.z + Math.sin(rad(a)) * 0.45), 0.022);
+    if (rig.weight) {
+      const bag = CreateBox(`${id}-weight`, { width: 0.16, height: 0.24, depth: 0.16 }, this.scene);
+      bag.position = tail.add(new Vector3(0, -0.14, 0));
+      bag.material = this.mat('#2b2d31', 0.9);
+      add(bag);
+    }
+  }
+
   /** A chair (seat, four legs, back), a sofa or armchair (cushions, back, arms) or a stool. */
   private seat(id: string, kind: 'chair' | 'sofa' | 'stool', seatM: number, w: number, d: number): Mesh {
     const scene = this.scene;
@@ -521,12 +555,18 @@ export class CameraViewer {
           face.material = fm;
           face.isPickable = false;
         }
+        // Hung from an arm: the arm goes over the light, from a stand off to one side.
+        if (l.body.rig) {
+          const half = l.body.form === 'ball' ? Math.min(w, 1.5) / 2 : l.body.form === 'tube' ? (l.body.upright ? w / 2 : dd / 2) : l.body.form === 'slab' ? Math.min(w, 0.6) / 2 : Math.min(w * 0.8, 0.5) / 2;
+          this.arm(l.id, l.body.rig, at, half, (m) => add(m, false, false));
+        } else {
         // The stand reaches the fixture (an upright tube: its bottom end).
         const top = l.body.form === 'tube' && l.body.upright ? Math.max(0.05, l.heightCm / 100 - w / 2) : l.heightCm / 100;
         const stand = CreateCylinder(`${l.id}-stand`, { height: top, diameter: 0.03, tessellation: 8 }, scene);
         stand.position = W(l.pos, top * 50);
         stand.material = this.mat('#2a2c30', 0.5, 0.6);
         add(stand, false, false);
+        }
       }
       e.light.position = W(l.pos, l.heightCm);
       if (e.light instanceof SpotLight) e.light.direction = new Vector3(l.dir[0], l.dir[2], -l.dir[1]);

@@ -688,7 +688,7 @@ select {
   transition:
     left 0.15s ease-out,
     top 0.15s ease-out;
-  z-index: 5;
+  z-index: 7; /* over the camera views window: its buttons must stay reachable */
   display: flex;
   align-items: center;
   gap: 2px;
@@ -2891,6 +2891,7 @@ kbd {
 }
 .view3d-haze input {
   flex: 1;
+  min-width: 0;
   accent-color: var(--accent);
 }
 .view3d-turn {
@@ -2920,6 +2921,9 @@ kbd {
   border-radius: 12px;
   box-shadow: 0 12px 36px rgb(0 0 0 / 0.3);
   overflow: hidden;
+}
+.camera-dock:has(.camera-window.full) {
+  z-index: 70;
 }
 .camera-dock.folded .camera-dock-list {
   display: none;
@@ -2954,6 +2958,7 @@ kbd {
 }
 .camera-dock-head .view3d-haze {
   flex: 1;
+  min-width: 0;
 }
 .camera-dock-list {
   flex: 1;

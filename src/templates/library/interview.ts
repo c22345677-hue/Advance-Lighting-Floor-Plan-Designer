@@ -1,5 +1,5 @@
 import type { TemplateDefinition } from '../types';
-import { countOption, interviewLayout } from './shared';
+import { countOption, interviewLayout, interviewLights, lightsOption } from './shared';
 
 export const interview: TemplateDefinition = {
   id: 'interview',
@@ -12,13 +12,10 @@ export const interview: TemplateDefinition = {
     countOption('interviewees', 'Interviewees', 1, 4),
     countOption('interviewers', 'Interviewers', 1, 3),
     countOption('cameras', 'Cameras', 2, 4),
+    lightsOption,
   ],
-  build: (o) => ({
-    shots: [
-      {
-        name: 'Interview',
-        items: interviewLayout(o.number('interviewees'), o.number('interviewers'), o.number('cameras')),
-      },
-    ],
-  }),
+  build: (o) => {
+    const items = interviewLayout(o.number('interviewees'), o.number('interviewers'), o.number('cameras'));
+    return { shots: [{ name: 'Interview', items: o.boolean('lights') ? [...items, ...interviewLights(items)] : items }] };
+  },
 };

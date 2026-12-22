@@ -1,5 +1,5 @@
 import type { TemplateDefinition } from '../types';
-import { countOption, subjectsFacingCameras } from './shared';
+import { countOption, lightsOption, lockCameras, presenterLights, subjectsFacingCameras } from './shared';
 
 export const teleprompter: TemplateDefinition = {
   id: 'teleprompter',
@@ -10,18 +10,12 @@ export const teleprompter: TemplateDefinition = {
   options: [
     countOption('presenters', 'Presenters', 1, 3),
     countOption('cameras', 'Cameras', 1, 3),
+    lightsOption,
   ],
-  build: (o) => ({
-    shots: [
-      {
-        name: 'Teleprompter',
-        items: subjectsFacingCameras(
-          'Presenter',
-          o.number('presenters'),
-          Array.from({ length: o.number('cameras') }, () => 'medium'),
-          30,
-        ),
-      },
-    ],
-  }),
+  build: (o) => {
+    const n = o.number('presenters');
+    const cams = Array.from({ length: o.number('cameras') }, () => 'medium');
+    const items = lockCameras(subjectsFacingCameras('Presenter', n, cams, 30), n, 50);
+    return { shots: [{ name: 'Teleprompter', items: o.boolean('lights') ? [...items, ...presenterLights(n)] : items }] };
+  },
 };

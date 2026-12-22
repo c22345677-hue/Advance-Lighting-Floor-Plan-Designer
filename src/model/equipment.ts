@@ -4,6 +4,7 @@
 // stands…). Gear is reused between scenes, so the project quantity is the MOST any one scene
 // needs, not the sum. Kits and hand-added lines come on top, once per project. Users can
 // override a quantity or mark a line as owned.
+import { rigOf } from './rig';
 import { fabricById } from '../library/fabrics';
 import { libraryItem } from '../library/items';
 import { itemFixture, modifierById, powerTotals, standById, standCheck } from './gear';
@@ -44,6 +45,9 @@ const STOCK = {
   'c-stand': { name: 'C-stand', dept: 'grip' },
   'combo-stand': { name: 'Combo stand', dept: 'grip' },
   'high-roller': { name: 'High roller stand', dept: 'grip' },
+  'c-stand-arm': { name: 'C-stand grip arm + head', dept: 'grip' },
+  'boom-arm': { name: 'Boom arm + counterweight', dept: 'grip' },
+  'menace-arm': { name: 'Menace arm kit', dept: 'grip' },
   'light-stand': { name: 'Light stand (not chosen yet)', dept: 'grip' },
   'apple-box-set': { name: 'Apple box set', dept: 'grip' },
   ladder: { name: 'Ladder', dept: 'grip' },
@@ -171,11 +175,14 @@ export function sceneCounts(scene: SceneDoc, rules = true): Counts {
       }
       const s = standById(item.light?.standId);
       if (s) bump(c, { key: `stand:${s.id}`, dept: 'grip', name: `${s.brand} ${s.model}`, unitKg: s.weightKg, gear: { kind: 'stand', id: s.id } });
+      const rig = rigOf(item);
+      if (rig) bump(c, stock(rig.type === 'c-arm' ? 'c-stand-arm' : rig.type === 'boom' ? 'boom-arm' : 'menace-arm'));
       if (rules) {
         bump(c, stock('stinger-10m'));
-        if (needsStand(item)) {
-          if (!s) bump(c, stock('light-stand'));
-          bump(c, stock('sandbag'), 2);
+        if (rig || needsStand(item)) {
+          // Arms go on the stand that carries them: a C-stand, or a combo for the long ones.
+          if (!s) bump(c, stock(!rig ? 'light-stand' : rig.type === 'c-arm' ? 'c-stand' : 'combo-stand'));
+          bump(c, stock('sandbag'), rig?.type === 'menace' ? 4 : 2);
         }
       }
       continue;

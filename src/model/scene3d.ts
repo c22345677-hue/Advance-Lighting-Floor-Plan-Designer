@@ -4,6 +4,9 @@
 // tested without a 3D engine; the renderer turns it into meshes and lights.
 import { libraryItem } from '../library/items';
 import { lightColor, type RGB } from './color';
+import { GENERIC } from '../catalog/generic';
+import { rotate } from './geometry';
+import { rigOf, RIGS, standPos } from './rig';
 import { isUprightTube, lightBeamDeg, lightStyle, type LightStyle } from './emitter';
 import { luxFrom, withBounces } from './exposure';
 import { itemLook } from './gear';
@@ -64,7 +67,9 @@ export interface Light3D {
   sizeCm: number;
   /** The fixture itself, drawn in the scene (bounce boards are already there as boards):
    *  a head facing its way, a tube, a slab (panels, mats) or a ball (lanterns, balloons, bulbs). */
-  body?: { w: number; d: number; rotationDeg: number; form: 'head' | 'tube' | 'slab' | 'ball'; upright?: boolean };
+  body?: { w: number; d: number; rotationDeg: number; form: 'head' | 'tube' | 'slab' | 'ball'; upright?: boolean;
+    /** Hung from an arm: where its stand is, how steeply the arm climbs, how far it goes past the stand. */
+    rig?: { stand: Vec2; slope: number; tailCm: number; weight: boolean } };
 }
 
 export interface Camera3D {
@@ -173,6 +178,12 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     }
   }
 
+  const tables = items.filter((i) => i.kind === 'prop' && ['table', 'round-table', 'desk', 'counter', 'cabinet'].includes(libraryItem(i.catalogId)?.style ?? ''));
+  const inFootprint = (p: Vec2, t: Item) => {
+    const { w, d } = itemLook(t);
+    const q = rotate({ x: p.x - t.pos.x, y: p.y - t.pos.y }, -t.rotationDeg);
+    return Math.abs(q.x) <= w / 2 && Math.abs(q.y) <= d / 2;
+  };
   const solids: Solid[] = [];
   for (const o of occluders(items)) {
     const item = items.find((i) => i.id === o.id.split('#')[0]);
@@ -197,7 +208,18 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     } else if (look.shape === 'video-village' || look.shape === 'monitor') kind = 'screen';
     else kind = 'prop';
     if (lib?.style === 'rug') continue;
-    solids.push({ id: o.id, kind, points: o.points, h0, h1, color: SOLID_COLOR[kind] });
+    // A car: only its body below the windows, so the camera sees who's inside.
+    if (item.catalogId === 'generic.prop.car') h1 = Math.min(h1, 90);
+    // A product: a prop a camera is focused on, placed on a table, stands on it.
+    if (kind === 'prop' && item.id === cam.camera?.focusItemId) {
+      const table = tables.find((t) => t.id !== item.id && inFootprint(item.pos, t));
+      const top = table && occluders([table])[0]?.heightCm;
+      if (top) {
+        h0 = top;
+        h1 = top + Math.min(40, h1, Math.max(look.w, look.d) * 1.5);
+      }
+    }
+    solids.push({ id: o.id, kind, points: o.points, h0, h1, color: item.catalogId === GENERIC.greenScreen ? '#35d868' : SOLID_COLOR[kind] });
   }
 
 
@@ -213,7 +235,13 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     const flat = dirOf(src.rotationDeg);
     // Aimed at face height a little way out, so beams tilt down towards people like real lights.
     const reach = Math.min(src.subjectCm ?? src.throwCm * 0.5, 600);
-    const drop = (FACE_CM - src.heightCm) / Math.max(100, reach);
+    // Pointed at a thing: down (or up) at its middle.
+    const aimed = solids.find((s) => s.id === l.light?.aimItemId);
+    const mark = aimed && items.find((i) => i.id === aimed.id)?.pos;
+    const drop =
+      aimed && mark
+        ? ((aimed.h0 + aimed.h1) / 2 - src.heightCm) / Math.max(50, Math.hypot(mark.x - src.pos.x, mark.y - src.pos.y))
+        : (FACE_CM - src.heightCm) / Math.max(100, reach);
     const n = Math.hypot(1, drop);
     const dir: [number, number, number] = [flat.x / n, flat.y / n, drop / n];
     // Candela: illuminance on the axis times distance squared.
@@ -223,6 +251,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     const candela = lux * dM * dM;
     if (candela <= 0) continue;
     const look = itemLook(l);
+    const rig = rigOf(l);
     lights.push({
       id: l.id,
       pos: src.pos,
@@ -232,7 +261,8 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       rgb: lightColor(l).rgb,
       candela,
       sizeCm: src.sizeCm,
-      body: l.light?.bounce ? undefined : { w: look.w, d: Math.max(look.d, 4), rotationDeg: l.rotationDeg, form: FORM[lightStyle(l)] ?? 'head', upright: isUprightTube(l) },
+      body: l.light?.bounce ? undefined : { w: look.w, d: Math.max(look.d, 4), rotationDeg: l.rotationDeg, form: FORM[lightStyle(l)] ?? 'head', upright: isUprightTube(l),
+        rig: rig ? { stand: standPos(l), slope: RIGS[rig.type].slope, tailCm: rig.tailCm, weight: rig.type !== 'c-arm' } : undefined },
     });
   }
 
@@ -247,14 +277,18 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   // from behind (rims, backlights) light the side turned away, so they barely count, as when a
   // DP meters the key: spotting a backlight doesn't darken the picture.
   const subject = subjectOf(cam, items, hfovDeg);
-  // Frame the subject like an operator would: eyes (about 165 cm up) on the upper third line.
+  // Frame the subject like an operator would: eyes (about 168 cm up) on the upper third line.
   const dist = Math.hypot(subject.x - cam.pos.x, subject.y - cam.pos.y);
+  const thing = solids.find((s) => s.id === cam.camera?.focusItemId);
+  const sitter = people.find((q) => Math.hypot(q.pos.x - subject.x, q.pos.y - subject.y) < 1);
+  const eyes = sitter?.seated ? sitter.seated.seatCm + 81 : sitter || !thing ? 168 : (thing.h0 + thing.h1) / 2;
   if (dist > 50 && items.some((i) => i.kind === 'person' && Math.hypot(i.pos.x - subject.x, i.pos.y - subject.y) < 1)) {
     const vHalf = Math.atan(Math.tan(toRad(hfovDeg) / 2) / (16 / 9));
-    const sitter = people.find((q) => Math.hypot(q.pos.x - subject.x, q.pos.y - subject.y) < 1);
-    const eyes = sitter?.seated ? sitter.seated.seatCm + 74 : 165;
     const toEyes = Math.atan((eyes - camera.heightCm) / dist);
     camera.pitchDeg = ((toEyes - vHalf / 3) * 180) / Math.PI;
+  } else if (dist > 50 && thing) {
+    // Focused on a thing: its middle in the middle of the frame.
+    camera.pitchDeg = (Math.atan(((thing.h0 + thing.h1) / 2 - camera.heightCm) / dist) * 180) / Math.PI;
   }
   const toCam = unit({ x: cam.pos.x - subject.x, y: cam.pos.y - subject.y });
   let keyLux = 0;
@@ -263,7 +297,13 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     if (l.kind !== 'light') continue;
     const toLight = unit({ x: l.pos.x - subject.x, y: l.pos.y - subject.y });
     const facing = Math.max(0.08, 0.5 + 0.5 * (toLight.x * toCam.x + toLight.y * toCam.y));
-    const lux = luxFrom(l, subject, lit)?.lux ?? 0;
+    // The meter reads at a standing face; here at the subject's own height, and light from
+    // high above only grazes a face.
+    const h = lights.find((x) => x.id === l.id)?.heightCm ?? eyes;
+    const flat = Math.max(5, Math.hypot(l.pos.x - subject.x, l.pos.y - subject.y));
+    const far = Math.hypot(flat, h - eyes);
+    const graze = Math.max(0.15, (flat / far) * ((flat * flat + (h - FACE_CM) ** 2) / (far * far)));
+    const lux = (luxFrom(l, subject, lit)?.lux ?? 0) * graze;
     keyLux += lux * facing;
     all += lux;
   }

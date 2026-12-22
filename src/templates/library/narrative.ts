@@ -35,6 +35,31 @@ export const dialogue: TemplateDefinition = {
   },
 };
 
+/** The clearest view of someone still without a single, from the camera side of the table: they face
+ *  the camera, nobody sits in the way, and it isn't on top of another camera. */
+function bestSingle(seats: Vec2[], used: Set<number>, taken: Vec2[]): { seat: number; pos: Vec2 } {
+  let best = { seat: 0, pos: { x: 0, y: 320 } };
+  let top = -Infinity;
+  for (let deg = -75; deg <= 75; deg += 5) {
+    const pos = { x: 330 * Math.sin((deg * Math.PI) / 180), y: 330 * Math.cos((deg * Math.PI) / 180) };
+    if (taken.some((t) => Math.hypot(t.x - pos.x, t.y - pos.y) < 90)) continue;
+    seats.forEach((s, seat) => {
+      if (used.has(seat)) return;
+      const [vx, vy] = [s.x - pos.x, s.y - pos.y];
+      const len = Math.hypot(vx, vy);
+      const facing = (s.x * vx + s.y * vy) / (Math.hypot(s.x, s.y) * len);
+      // How far the nearest other person is from the line of sight (45 cm is clear).
+      const clear = Math.min(45, ...seats.filter((q) => q !== s && ((q.x - pos.x) * vx + (q.y - pos.y) * vy) / len < len).map((q) => Math.abs((q.x - pos.x) * vy - (q.y - pos.y) * vx) / len));
+      const score = facing + clear / 20;
+      if (score > top) {
+        top = score;
+        best = { seat, pos };
+      }
+    });
+  }
+  return best;
+}
+
 export const dinnerTable: TemplateDefinition = {
   id: 'dinner-table',
   name: 'Dinner table',
@@ -46,11 +71,23 @@ export const dinnerTable: TemplateDefinition = {
     const seats = arc(C, n, 95, n > 1 ? 360 - 360 / n : 0, 0);
     const items: DraftItem[] = [prop('round-table', C)];
     seats.forEach((p, i) => {
-      items.push(person(p, aimAt(p, C), `Actor ${i + 1}`), prop('chair', { x: p.x * 1.15, y: p.y * 1.15 }, aimAt(p, C)));
+      // Each actor sits on their chair (the 3D view seats them on it).
+      items.push({ ...person(p, aimAt(p, C), `Actor ${i + 1}`), pose: 'seated' }, prop('chair', p, aimAt(p, C)));
     });
-    const cams = arc(C, o.number('cameras'), 380, 100, 180);
-    cams.forEach((p, i) => items.push(camera(p, C, `Cam ${String.fromCharCode(65 + i)}`)));
-    if (o.boolean('lights')) items.push({ ...light('generic.light.spacelight', C, { x: 0, y: 1 }, { heightCm: 300 }), rotationDeg: 180 });
+    // Cam A is the wide master; the others are 50 mm singles, each on whoever it sees best past
+    // the backs of the people nearer to it.
+    items.push({ ...camera({ x: 0, y: 420 }, C, 'Cam A'), camera: { focalMm: 28 } });
+    const taken = [{ x: 0, y: 420 }];
+    const used = new Set<number>();
+    for (let k = 1; k < o.number('cameras'); k++) {
+      const best = bestSingle(seats, used, taken);
+      used.add(best.seat);
+      taken.push(best.pos);
+      items.push({ ...camera(best.pos, seats[best.seat]!, `Cam ${String.fromCharCode(65 + k)}`), camera: { focalMm: 50, focusActorId: `@${best.seat}` } });
+    }
+    // The lantern hangs over the table from a menace arm, its stand out of the master.
+    if (o.boolean('lights'))
+      items.push({ ...light('generic.light.spacelight', C, { x: 0, y: 1 }, { heightCm: 230, rig: { type: 'menace', side: 'left', reachCm: 380 } }), rotationDeg: 180 });
     return { shots: [{ name: 'Dinner', items }] };
   },
 };
@@ -68,18 +105,19 @@ export const carInterior: TemplateDefinition = {
     const ahead = { x: 0, y: -600 };
     const items: DraftItem[] = [
       prop('car', C),
-      person(driver, 0, 'Driver'),
-      person(passenger, 0, 'Passenger'),
-      // Windshield two shot of both; side singles each locked on the person across ("@0" driver, "@1" passenger).
+      { ...person(driver, 0, 'Driver'), pose: 'seated' },
+      { ...person(passenger, 0, 'Passenger'), pose: 'seated' },
+      // Windshield two shot of both; a single of each from the opposite front corner, so nobody
+      // sits in the way ("@0" driver, "@1" passenger).
       { ...camera({ x: 0, y: -260 }, { x: 0, y: -20 }, 'Cam A'), camera: { focalMm: 24, twoShot: ['@0', '@1'] } },
-      { ...camera({ x: -160, y: -40 }, passenger, 'Cam B'), camera: { focalMm: 50, focusActorId: '@1' } },
-      { ...camera({ x: 160, y: -40 }, driver, 'Cam C'), camera: { focalMm: 50, focusActorId: '@0' } },
+      { ...camera({ x: -150, y: -210 }, passenger, 'Cam B'), camera: { focalMm: 50, focusActorId: '@1' } },
+      { ...camera({ x: 150, y: -210 }, driver, 'Cam C'), camera: { focalMm: 50, focusActorId: '@0' } },
     ];
     if (o.boolean('lights'))
       items.push(
-        light('generic.light.tube', { x: 0, y: -110 }, { x: 0, y: 0 }, { heightCm: 120 }),
-        light('generic.light.led-panel', { x: -150, y: -200 }, driver, { heightCm: 150 }),
-        light('generic.light.led-panel', { x: 150, y: -200 }, passenger, { heightCm: 150 }),
+        light('generic.light.tube', { x: 0, y: -110 }, { x: 0, y: 0 }, { heightCm: 95, lying: true }), // low across the dash, under the faces
+        light('generic.light.led-panel', { x: -230, y: -120 }, driver, { heightCm: 150 }),
+        light('generic.light.led-panel', { x: 230, y: -120 }, passenger, { heightCm: 150 }),
       );
     void ahead;
     return { shots: [{ name: 'Car', items }] };
@@ -100,7 +138,7 @@ export const walkAndTalk: TemplateDefinition = {
   name: 'Walk and talk',
   description: 'Two actors walking towards leading cameras (a two shot and crossing singles), with blocking marks.',
   kinds: ['narrative'],
-  options: [{ type: 'number', key: 'distance', label: 'Walk length', default: 600, min: 200, max: 2000, step: 50, unit: 'cm' }],
+  options: [{ type: 'number', key: 'distance', label: 'Walk length', default: 600, min: 200, max: 2000, step: 50, unit: 'cm' }, lightsOption],
   build: (o) => {
     const len = o.number('distance');
     const walker = (x: number, label: string): DraftItem => {
@@ -120,6 +158,13 @@ export const walkAndTalk: TemplateDefinition = {
             ...dollyCam({ x: 0, y: len / 2 - 280 }, { x: 0, y: len / 2 }, 'A', { focalMm: 24, twoShot: ['@0', '@1'] }),
             ...dollyCam({ x: 160, y: len / 2 - 260 }, { x: -35, y: len / 2 }, 'B', { focalMm: 50, focusActorId: '@0' }),
             ...dollyCam({ x: -160, y: len / 2 - 260 }, { x: 35, y: len / 2 }, 'C', { focalMm: 50, focusActorId: '@1' }),
+            // At the first mark: a big soft key beside the cameras and a high backlight from the side.
+            ...(o.boolean('lights')
+              ? [
+                  light('generic.light.soft-panel-large', { x: -320, y: len / 2 - 150 }, { x: 0, y: len / 2 }, { heightCm: 220 }),
+                  light('generic.light.hmi-par', { x: 450, y: len / 2 + 80 }, { x: 0, y: len / 2 }, { heightCm: 320, intensityPct: 40 }),
+                ]
+              : []),
           ],
         },
       ],

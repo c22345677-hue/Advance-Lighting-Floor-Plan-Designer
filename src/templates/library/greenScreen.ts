@@ -3,6 +3,9 @@ import type { TemplateDefinition } from '../types';
 import {
   countOption,
   light,
+  lightsOption,
+  lockCameras,
+  presenterLights,
   subjectsFacingCameras,
 } from './shared';
 
@@ -27,6 +30,7 @@ export const greenScreen: TemplateDefinition = {
         { value: '900', label: '9 m' },
       ],
     },
+    { ...lightsOption, label: 'Lights on the subjects' },
   ],
   build: (o) => {
     const width = Number(o.select('screenWidth'));
@@ -39,15 +43,8 @@ export const greenScreen: TemplateDefinition = {
       30,
     );
     // Each camera on 50 mm, locked on a subject ('@k': the template's k-th person).
-    let cam = 0;
-    const items = people.map((i) =>
-      i.kind === 'camera'
-        ? {
-            ...i,
-            camera: { focalMm: 50, focusActorId: `@${cam++ % subjects}` },
-          }
-        : i,
-    );
+    const items = lockCameras(people, subjects, 50);
+    if (o.boolean('lights')) items.push(...presenterLights(subjects, 0.3));
     // A 2×1 LED panel each side of the screen, pointed at its centre, lighting it evenly.
     for (const side of [-1, 1]) {
       items.push(

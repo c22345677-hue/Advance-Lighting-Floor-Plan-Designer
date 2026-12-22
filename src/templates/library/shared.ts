@@ -79,7 +79,8 @@ export function interviewLayout(interviewees: number, interviewers: number, came
   const erMid = ers.length ? mean(ers) : { x: eeMid.x + 220, y: eeMid.y };
   const people = [
     ...ees.map((p, i) => person(p, aimAt(p, erMid), interviewees > 1 ? `Interviewee ${i + 1}` : 'Interviewee', 'interviewee')),
-    ...ers.map((p, i) => person(p, aimAt(p, eeMid), interviewers > 1 ? `Interviewer ${i + 1}` : 'Interviewer', 'interviewer')),
+    // A seated interview: the interviewers sit too.
+    ...ers.map((p, i) => ({ ...person(p, aimAt(p, eeMid), interviewers > 1 ? `Interviewer ${i + 1}` : 'Interviewer', 'interviewer'), pose: 'seated' as const })),
   ];
   const at: Record<string, Vec2> = {};
   ees.forEach((p, i) => (at[`e${i}`] = p));
@@ -113,6 +114,43 @@ export function interviewLayout(interviewees: number, interviewers: number, came
     return camera(pos, aim, `Cam ${String.fromCharCode(65 + k)}`);
   });
   return [...people, ...cams];
+}
+
+/**
+ * Starter lights for an interview: a softbox key for each side, from across the eyeline (so the
+ * shadow side faces the cameras), and a hair light behind the interviewees on a boom, its stand
+ * kept out of the singles.
+ */
+export function interviewLights(items: readonly DraftItem[]): DraftItem[] {
+  const middle = (role: CastRole) => {
+    const ps = items.filter((i) => i.castRole === role).map((i) => i.pos);
+    return { x: ps.reduce((t, p) => t + p.x, 0) / ps.length, y: ps.reduce((t, p) => t + p.y, 0) / ps.length };
+  };
+  const ee = middle('interviewee');
+  const er = middle('interviewer');
+  const top = Math.min(...items.filter((i) => i.kind === 'person').map((i) => i.pos.y));
+  return [
+    light('generic.light.cob-softbox', { x: 75, y: top - 200 }, ee, { heightCm: 190 }),
+    light('generic.light.cob-softbox', { x: -75, y: top - 200 }, er, { heightCm: 190, intensityPct: 70 }),
+    light('generic.light.fresnel', { x: ee.x - 80, y: top - 170 }, ee, { heightCm: 250, intensityPct: 40, rig: { type: 'boom', side: 'behind', reachCm: 180 } }),
+  ];
+}
+
+/** Every camera locked on one of the first `subjects` people in turn, on `focalMm`. */
+export function lockCameras(items: DraftItem[], subjects: number, focalMm: number): DraftItem[] {
+  let k = 0;
+  return items.map((i) => (i.kind === 'camera' ? { ...i, camera: { focalMm, focusActorId: `@${k++ % subjects}` } } : i));
+}
+
+/** Starter lights for people in a row facing the cameras: soft key, weaker fill, hair light on an arm. */
+export function presenterLights(count: number, level = 1): DraftItem[] {
+  const half = (count - 1) * 60;
+  const mid = { x: 0, y: 0 };
+  return [
+    light('generic.light.cob-softbox', { x: -180 - half, y: 150 }, mid, { heightCm: 190, intensityPct: Math.round(100 * level) }),
+    light('generic.light.led-panel-2x1', { x: 200 + half, y: 170 }, mid, { heightCm: 180, intensityPct: Math.round(35 * level) }),
+    light('generic.light.fresnel', { x: 110 + half, y: -140 }, mid, { heightCm: 250, intensityPct: Math.round(40 * level), rig: { type: 'c-arm', side: 'left' } }),
+  ];
 }
 
 /** `count` points in a column through `center` (top to bottom), `spacing` apart. */

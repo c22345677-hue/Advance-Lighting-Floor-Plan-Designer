@@ -11,6 +11,7 @@ import { Arc, Circle, Ellipse, Group, Line, Rect } from 'react-konva';
 import { lightColor } from '../model/color';
 import { isUprightTube, lightStyle, isDome, modSize, modifierFront, modifierReach, skirtDown } from '../model/emitter';
 import { itemLook, itemModifiers } from '../model/gear';
+import { rigOf, toStand } from '../model/rig';
 
 export { lightStyle, modifierFront, modifierReach };
 import type { Item } from '../model/types';
@@ -379,6 +380,31 @@ function Lantern({ r, L, item }: { r: number; L: Look; item: Item }) {
  * `muted`: greyed out (another category is being edited). `glow`: the soft glow round lit
  * parts (left off for outlines and thumbnails).
  */
+/** The arm a light hangs from, seen from above: the stand off to the side with its legs, the arm
+ *  over to the light, and the counterweight on the far end of long ones. Under the light's drawing. */
+export function RigShape({ item, c, muted = false }: { item: Item; c: CanvasColors; muted?: boolean }) {
+  const rig = rigOf(item);
+  if (!rig) return null;
+  const L = look(item, c, muted, false);
+  const u = toStand(rig.side);
+  const s = { x: u.x * rig.reachCm, y: u.y * rig.reachCm };
+  const end = { x: s.x + u.x * rig.tailCm, y: s.y + u.y * rig.tailCm };
+  const long = rig.type !== 'c-arm';
+  const arm = [0, 0, end.x, end.y];
+  return (
+    <>
+      {[90, 210, 330].map((a) => {
+        const q = (a * Math.PI) / 180;
+        return <Line key={a} points={[s.x, s.y, s.x + Math.cos(q) * 45, s.y + Math.sin(q) * 45]} stroke={L.metalLo} strokeWidth={3} lineCap="round" />;
+      })}
+      <Line points={arm} stroke={L.metalLo} strokeWidth={long ? 6 : 4} lineCap="round" />
+      <Line points={arm} stroke={L.metalHi} strokeWidth={long ? 2.4 : 1.5} lineCap="round" />
+      {long && <Rect x={end.x - 9} y={end.y - 9} width={18} height={18} cornerRadius={4} fill={L.shell} stroke={L.metalHi} strokeWidth={1} />}
+      <Circle x={s.x} y={s.y} radius={6} fill={L.shell} stroke={L.metalHi} strokeWidth={1.5} />
+    </>
+  );
+}
+
 export function FixtureShape({ item, w, d, c, muted = false, glow = true }: { item: Item; w: number; d: number; c: CanvasColors; muted?: boolean; glow?: boolean }) {
   const style = lightStyle(item);
   const L = look(item, c, muted, glow);
@@ -582,7 +608,7 @@ export function FixtureShape({ item, w, d, c, muted = false, glow = true }: { it
         const r = Math.max(t / 2, 5);
         return (
           <>
-            {[90, 210, 330].map((a) => {
+            {!rigOf(item) && [90, 210, 330].map((a) => {
               const q = (a * Math.PI) / 180;
               return <Line key={a} points={[0, 0, Math.cos(q) * 24, Math.sin(q) * 24]} stroke={L.metalLo} strokeWidth={1.6} lineCap="round" opacity={0.8} />;
             })}
