@@ -6,7 +6,8 @@ const touch = { isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 30_000,
+  // The 3D camera views are drawn in software here, which can take most of 30 s on a slow runner.
+  timeout: 90_000,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: { baseURL: 'http://localhost:4173/', colorScheme: 'dark' },
