@@ -67,7 +67,7 @@ const GROUPS: { title: string; rows: [ReactNode, string][] }[] = [
       [k(MOD, 'D'), 'Duplicate the selection'],
       [<>{k('Alt')} + drag</>, 'Drop a copy, leave the originals in place'],
       [<>{k('Delete')} or {k('Backspace')}</>, 'Delete the selection'],
-      [<>{k('Shift')} while rotating</>, 'Turn in 45° steps (otherwise 5°)'],
+      [<>{k('Shift')} while rotating</>, 'Turn in 15° steps (otherwise freely, settling on 0°, 45°, 90°…)'],
     ],
   },
   {

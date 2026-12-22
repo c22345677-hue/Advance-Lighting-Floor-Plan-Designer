@@ -644,8 +644,15 @@ export function PlanCanvas(p: Props) {
     const r = rot.current;
     const ptr = worldPointer();
     if (!r || !ptr) return;
-    const step = shift ? 45 : 5;
-    r.delta = Math.round((aimAt(r.center, ptr) - r.startAngle) / step) * step;
+    // Turns freely and smoothly; within 2° of a multiple of 45° it settles on it (so straight
+    // and diagonal are easy to hit). Shift: 15° steps.
+    const raw = aimAt(r.center, ptr) - r.startAngle;
+    if (shift) r.delta = Math.round(raw / 15) * 15;
+    else {
+      const end = (r.members[0]?.item.rotationDeg ?? 0) + raw;
+      const near = Math.round(end / 45) * 45;
+      r.delta = Math.abs(end - near) < 2 ? raw + (near - end) : Math.round(raw * 10) / 10;
+    }
     for (const m of r.members) {
       const t = turned(m, r.delta);
       node(m.item.id)?.position(t.pos).rotation(t.rot);
