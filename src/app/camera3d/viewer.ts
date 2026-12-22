@@ -251,6 +251,9 @@ interface LightEntry {
   key: string;
 }
 
+/** A little light from everywhere, so shadows aren't pitch black. */
+const ambientFor = (d: Scene3D) => d.keyLux * (d.lights.length ? 0.02 : 0.022);
+
 export class CameraViewer {
   private engine: Engine;
   private scene: Scene;
@@ -319,6 +322,11 @@ export class CameraViewer {
       e.setFloat2('texel', 1 / Math.max(1, this.hazePass.width), 1 / Math.max(1, this.hazePass.height));
     };
 
+    // Kept shadow maps are gone after the graphics chip was reset: draw them again.
+    this.engine.onContextRestoredObservable.add(() => {
+      this.holdShadows(false);
+      this.dirty = true;
+    });
     this.engine.runRenderLoop(() => {
       if (!this.dirty && this.scene.isReady()) return;
       this.scene.render();
@@ -661,6 +669,7 @@ export class CameraViewer {
       'flag-stand': () => flagStand(w, h0, h1),
     }[p.model];
     const node = this.nodeAt(p.id, W(p.pos, 0), rad(p.rotationDeg), root);
+    if (p.model === 'camera') this.cameraNodes.set(p.id, node);
     const own: Partial<Record<Stuff, PBRMaterial>> = {};
     if (p.fabric === 'diffusion') {
       // With a light behind it the whole cloth lights up.
@@ -709,23 +718,74 @@ export class CameraViewer {
     this.engine.resize();
     this.camDepth.resize(this.hazeSize());
     // A bigger picture may want its people finer.
-    if (this.desc?.people.some((p) => this.lastLook.get(p.id)?.look.grain !== this.grain(p))) this.update(this.desc);
+    if (this.desc && this.regrain()) this.update(this.desc);
     this.dirty = true;
   }
 
   /** Builds (or rebuilds) the scene from the plan. */
   /** Shows the scene; when only the exposure changed, nothing is rebuilt. */
   show(d: Scene3D) {
-    const plan = JSON.stringify({ ...d, settings: undefined });
-    if (plan !== this.plan) {
+    // Everything but the cameras: where they are and look is quick to change.
+    const plan = JSON.stringify({ ...d, settings: undefined, keyLux: undefined, camera: undefined, props: d.props.map((p) => (p.model === 'camera' ? { ...p, pos: undefined, rotationDeg: undefined } : p)) });
+    if (plan !== this.plan || !this.desc) {
       this.plan = plan;
       return this.update(d);
     }
     this.desc = d;
+    let moved = false;
+    for (const p of d.props) {
+      const node = p.model === 'camera' ? this.cameraNodes.get(p.id) : undefined;
+      if (!node) continue;
+      const at = W(p.pos, 0);
+      if (node.position.equalsWithEpsilon(at, 1e-6) && Math.abs(node.rotation.y - rad(p.rotationDeg)) < 1e-6) continue;
+      node.position = at;
+      node.rotation.y = rad(p.rotationDeg);
+      moved = true;
+    }
+    // Another camera in the picture casts a shadow; this one moving changes none.
+    this.holdShadows(!moved && this.scene.isReady());
     this.expose(d);
-    this.dirty = true;
+    this.ambient.intensity = ambientFor(d);
+    const own = JSON.stringify([d.camera, d.settings]);
+    if (own !== this.own || !moved) {
+      this.own = own;
+      this.placeCamera(d);
+      this.dirty = true;
+    } else {
+      // Only another camera moved: ten pictures a second will do, so the one being flown stays smooth.
+      this.soon ??= setTimeout(() => {
+        this.soon = undefined;
+        this.dirty = true;
+      }, 100);
+    }
+    // How bright lamps look and how finely people are sculpted follow once the camera rests.
+    clearTimeout(this.later);
+    this.later = undefined;
+    if (Math.abs(d.keyLux / this.builtLux - 1) > 0.02 || this.regrain())
+      this.later = setTimeout(() => {
+        this.later = undefined;
+        if (this.desc) this.update(this.desc);
+      }, 250);
   }
   private plan = '';
+  /** The other cameras in the picture. */
+  private cameraNodes = new Map<string, TransformNode>();
+  /** The light level the lamps' faces were made for. */
+  private builtLux = 1;
+  private own = '';
+  private soon: ReturnType<typeof setTimeout> | undefined;
+  private later: ReturnType<typeof setTimeout> | undefined;
+
+  /** Someone takes up more or less of the picture than they were sculpted for. */
+  private regrain(): boolean {
+    return !!this.desc?.people.some((p) => this.lastLook.get(p.id)?.look.grain !== this.grain(p));
+  }
+
+  /** While only the camera moves, the lights' shadow maps are kept instead of drawn every frame. */
+  private holdShadows(hold: boolean) {
+    const rate = hold ? RenderTargetTexture.REFRESHRATE_RENDER_ONCE : RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
+    for (const map of [...[...this.lights.values()].map((e) => e.shadow?.getShadowMap()), ...this.beams.map((b) => b.rtt)]) if (map && map.refreshRate !== rate) map.refreshRate = rate;
+  }
 
   /** The picture as bright as the camera's iris, ISO and shutter make it. */
   private expose(d: Scene3D) {
@@ -739,6 +799,11 @@ export class CameraViewer {
   }
 
   update(d: Scene3D) {
+    clearTimeout(this.later);
+    this.later = undefined;
+    this.builtLux = d.keyLux;
+    this.holdShadows(false);
+    this.cameraNodes.clear();
     this.desc = d;
     const scene = this.scene;
     this.root?.dispose(false, false);
@@ -790,7 +855,7 @@ export class CameraViewer {
     this.expose(d);
     // With no lights on the frame is nearly black: just a faint light from above, so the set
     // can still be made out.
-    this.ambient.intensity = d.lights.length ? d.keyLux * 0.02 : d.keyLux * 0.022;
+    this.ambient.intensity = ambientFor(d);
 
     // Lights: the strongest ones (as seen from the subject's side) get shaded, the strongest of those cast shadows.
     const ranked = [...d.lights].sort((a, b) => b.candela - a.candela).slice(0, this.q.maxLights - 1);
@@ -973,7 +1038,7 @@ export class CameraViewer {
 
   /** The scene is loaded and what's shown is up to date. */
   get settled(): boolean {
-    return !!this.desc && !this.pending && !this.dirty && this.scene.isReady();
+    return !!this.desc && !this.later && !this.soon && !this.pending && !this.dirty && this.scene.isReady();
   }
 
   /** The picture at any size (16:9), whatever size the view is on screen. */
@@ -999,6 +1064,8 @@ export class CameraViewer {
   }
 
   dispose() {
+    clearTimeout(this.later);
+    clearTimeout(this.soon);
     this.stopWaiting?.();
     this.engine.stopRenderLoop();
     this.scene.dispose();

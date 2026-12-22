@@ -460,28 +460,38 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   // Set by hand: it stays as it was left.
   const { pitchDeg: byHand, focusActorId, focusItemId, twoShot } = cam.camera ?? {};
   if (byHand != null && !focusActorId && !focusItemId && !twoShot) camera.pitchDeg = byHand;
-  const toCam = unit({ x: cam.pos.x - subject.x, y: cam.pos.y - subject.y });
-  // What's metered doesn't stand in its own light.
-  const self = new Set(items.filter((i) => Math.hypot(i.pos.x - subject.x, i.pos.y - subject.y) < 1).map((i) => i.id));
-  let keyLux = 0;
-  let all = 0;
-  for (const l of lit) {
-    if (l.kind !== 'light') continue;
-    const toLight = unit({ x: l.pos.x - subject.x, y: l.pos.y - subject.y });
-    const facing = Math.max(0.08, 0.5 + 0.5 * (toLight.x * toCam.x + toLight.y * toCam.y));
-    // The meter reads at a standing face; here at the subject's own height, and light from
-    // high above only grazes a face.
-    const h = lights.find((x) => x.id === l.id)?.heightCm ?? eyes;
-    const flat = Math.max(5, Math.hypot(l.pos.x - subject.x, l.pos.y - subject.y));
-    const far = Math.hypot(flat, h - eyes);
-    const graze = Math.max(0.15, (flat / far) * ((flat * flat + (h - FACE_CM) ** 2) / (far * far)));
-    const lux = (luxFrom(l, subject, lit, self)?.lux ?? 0) * graze;
-    keyLux += lux * facing;
-    all += lux;
+  const keyAt = (subject: Vec2, eyes: number) => {
+    const toCam = unit({ x: cam.pos.x - subject.x, y: cam.pos.y - subject.y });
+    // What's metered doesn't stand in its own light.
+    const self = new Set(items.filter((i) => Math.hypot(i.pos.x - subject.x, i.pos.y - subject.y) < 1).map((i) => i.id));
+    let keyLux = 0;
+    let all = 0;
+    for (const l of lit) {
+      if (l.kind !== 'light') continue;
+      const toLight = unit({ x: l.pos.x - subject.x, y: l.pos.y - subject.y });
+      const facing = Math.max(0.08, 0.5 + 0.5 * (toLight.x * toCam.x + toLight.y * toCam.y));
+      // The meter reads at a standing face; here at the subject's own height, and light from
+      // high above only grazes a face.
+      const h = lights.find((x) => x.id === l.id)?.heightCm ?? eyes;
+      const flat = Math.max(5, Math.hypot(l.pos.x - subject.x, l.pos.y - subject.y));
+      const far = Math.hypot(flat, h - eyes);
+      const graze = Math.max(0.15, (flat / far) * ((flat * flat + (h - FACE_CM) ** 2) / (far * far)));
+      const lux = (luxFrom(l, subject, lit, self)?.lux ?? 0) * graze;
+      keyLux += lux * facing;
+      all += lux;
+    }
+    // With nothing lighting the front, don't open up so far that the haze and background burn out.
+    return Math.max(keyLux, all * 0.35);
+  };
+  let keyLux: number;
+  if (aimed || !lights.length) keyLux = keyAt(subject, eyes);
+  else {
+    // Nobody in frame: the frame itself is metered. But the exposure stays within two stops of
+    // the nearest person's, or a camera panning off them would open up until all is white.
+    const away = (q: Person3D) => Math.hypot(q.pos.x - cam.pos.x, q.pos.y - cam.pos.y);
+    const near = people.length ? people.reduce((a, b) => (away(b) < away(a) ? b : a)) : undefined;
+    keyLux = Math.max(frameLux(camera, solids, lights), near ? keyAt(near.pos, near.seated ? near.seated.seatCm + 81 : 168) / 4 : 0);
   }
-  // With nothing lighting the front, don't open up so far that the haze and background burn out.
-  keyLux = Math.max(keyLux, all * 0.35);
-  if (!aimed && lights.length) keyLux = frameLux(camera, solids, lights);
   keyLux = lights.length ? Math.max(5, keyLux) : 20;
 
   return { solids, people, lights, props, camera, keyLux, settings: resolveExposure(cam.camera?.exposure, keyLux) };

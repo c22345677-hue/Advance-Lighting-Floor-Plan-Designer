@@ -45,6 +45,15 @@ export const flownCamera = (c: CameraProps | undefined, p: Pose): CameraProps =>
   pitchDeg: p.pitchDeg,
 });
 
+/**
+ * How much of a turn still to come is made in this frame: the view glides after the hand
+ * instead of jumping with each report from the mouse. The same at any frame rate.
+ */
+export function glide(left: number, dt: number): number {
+  return Math.abs(left) < 0.01 ? left : left * (1 - Math.exp(-dt / GLIDE_S));
+}
+const GLIDE_S = 0.07;
+
 /** Only one camera is flown at a time. */
 let stopOther: (() => void) | null = null;
 
@@ -87,9 +96,12 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
         moving = null;
         return;
       }
-      moving = flyStep(moving ?? opts.current.pose(), new Set([...keys, ...taps]), dt, fast, pan, tilt);
+      const turn = glide(pan, dt);
+      const nod = glide(tilt, dt);
+      moving = flyStep(moving ?? opts.current.pose(), new Set([...keys, ...taps]), dt, fast, turn, nod);
       taps.clear();
-      pan = tilt = 0;
+      pan -= turn;
+      tilt -= nod;
       opts.current.move(moving);
     };
     const look = (dx: number, dy: number) => {
