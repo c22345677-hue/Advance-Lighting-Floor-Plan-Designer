@@ -3,6 +3,7 @@ import Konva from 'konva';
 // Phones have 3× (or more) screens: drawing the plan at 2× looks the same there and is less
 // than half the pixels to fill every frame.
 Konva.pixelRatio = Math.min(2, typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
+import { Art, hasPicture, withShapes } from './Art';
 import { lightColor, rgbCss } from '../model/color';
 import { marksOf, moveMark } from '../model/blocking';
 import { sunRgb, windowLights, type WindowLight } from '../model/sun';
@@ -403,7 +404,7 @@ export function PlanCanvas(p: Props) {
       tr?.nodes([]);
       const uiOnly = stage.find('.ui-only');
       uiOnly.forEach((n) => n.hide());
-      const out = draw(stage);
+      const out = withShapes(() => draw(stage));
       uiOnly.forEach((n) => n.show());
       tr?.nodes(nodes);
       return out;
@@ -1197,7 +1198,11 @@ export function PlanCanvas(p: Props) {
             <OutlineRing item={item} actors={actors} colors={colors} scale={view.scale} color={colors.select} widthPx={3} />
           </Group>
         )}
-        <ItemShape item={item} actors={actors} colors={colors} muted={!active} tone={stackTone.get(item.id)} />
+        {hasPicture(item) ? (
+          <Art item={item} actors={actors} colors={colors} muted={!active} tone={stackTone.get(item.id)} scale={view.scale} />
+        ) : (
+          <ItemShape item={item} actors={actors} colors={colors} muted={!active} tone={stackTone.get(item.id)} />
+        )}
       </Group>
       </Fragment>
     );
@@ -2006,7 +2011,7 @@ function ShapeRing({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shapeKey, scale, color, actors, widthPx]);
   return (
-    <Group ref={ref} name="ui-only" listening={false} filters={[Konva.Filters.RGBA]} red={n >> 16} green={(n >> 8) & 255} blue={n & 255} alpha={1}>
+    <Group ref={ref} name="ui-only" listening={false} filters={TINT} red={n >> 16} green={(n >> 8) & 255} blue={n & 255} alpha={1}>
       {OUTLINE_DIRS.map(([dx, dy], i) => (
         <Group key={i} x={dx * d} y={dy * d}>
           <ItemShape item={item} actors={actors} colors={colors} bodyOnly />
@@ -2842,6 +2847,9 @@ function PlanStand({ x, y, r, color, arm }: { x: number; y: number; r: number; c
 }
 
 /** Simple top-down symbols, drawn at real size facing up (-y). */
+/** Kept: a new list on every render would have the outline's pixels read and coloured again each time. */
+const TINT = [Konva.Filters.RGBA];
+
 export function ItemShape({
   item,
   actors,

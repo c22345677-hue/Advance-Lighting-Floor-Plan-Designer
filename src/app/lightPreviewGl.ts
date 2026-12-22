@@ -24,8 +24,8 @@ export interface Look {
 
 const rad = (d: number) => (d * Math.PI) / 180;
 const PAINT: Partial<Record<Stuff, [number, number, number]>> = {
-  shell: [0.2, 0.21, 0.23], metal: [0.27, 0.28, 0.31], steel: [0.62, 0.64, 0.67], silver: [0.72, 0.74, 0.76], black: [0.12, 0.125, 0.135],
-  fabric: [0.14, 0.14, 0.15], rubber: [0.1, 0.1, 0.105], glass: [0.14, 0.17, 0.21], screen: [0.08, 0.12, 0.18], paleWood: [0.72, 0.58, 0.4], blue: [0.2, 0.28, 0.42],
+  shell: [0.155, 0.16, 0.175], metal: [0.27, 0.28, 0.31], steel: [0.4, 0.42, 0.45], silver: [0.46, 0.475, 0.5], black: [0.085, 0.09, 0.1],
+  fabric: [0.14, 0.14, 0.15], rubber: [0.1, 0.1, 0.105], glass: [0.14, 0.17, 0.21], screen: [0.08, 0.12, 0.18], paleWood: [0.72, 0.58, 0.4], blue: [0.2, 0.28, 0.42], azure: [0.06, 0.24, 0.42], alu: [0.4, 0.415, 0.44], linen: [0.62, 0.64, 0.67],
   white: [0.85, 0.85, 0.84], cream: [0.82, 0.77, 0.64], red: [0.6, 0.14, 0.12], paint: [0.3, 0.35, 0.4],
 };
 
@@ -209,8 +209,8 @@ export class LightPreviewGl {
     gl.uniformMatrix4fv(gl.getUniformLocation(program, 'model'), false, model);
     const [r, g, b] = look.rgb.map((v) => v / 255) as [number, number, number];
     for (const p of pieces) {
-      const glow = p.stuff === 'glow' || p.stuff === 'glowSoft';
-      const k = glow ? (0.25 + 0.75 * look.power) * (p.stuff === 'glow' ? 1 : 0.8) : 1;
+      const glow = p.stuff === 'glow' || p.stuff === 'glowSoft' || p.stuff === 'glowDim';
+      const k = glow ? (0.25 + 0.75 * look.power) * (p.stuff === 'glow' ? 1 : p.stuff === 'glowSoft' ? 0.84 : 0.62) : 1;
       // The face burns nearly white in the middle of its colour.
       const face = [r, g, b].map((v) => (v * 0.75 + 0.25) * k) as [number, number, number];
       const c = own ?? (glow ? [...face, 1] : [...(PAINT[p.stuff] ?? [0.4, 0.42, 0.45]), 1]);
@@ -230,9 +230,9 @@ export class LightPreviewGl {
   render(look: Look) {
     const { gl, canvas } = this;
     const { body, tiltDeg } = look;
-    const { style, w, d, h, upright, mods, doors, gel, rig, poleCm } = body;
+    const { style, w, d, h, upright, mods, doors, gel, rig, poleCm, tone, make } = body;
     this.used.clear();
-    const spec = { style, w, d, h, upright, mods, doors, gel: !!gel };
+    const spec = { style, w, d, h, upright, mods, doors, gel: !!gel, tone, make };
     const key = JSON.stringify(spec);
     const f = fixtureModel(spec);
     this.doors = f.doors ?? null;
@@ -265,10 +265,11 @@ export class LightPreviewGl {
 
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
+    // Clearing the depth only works while it can be written.
+    gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
-    gl.depthMask(true);
     gl.useProgram(this.program);
     gl.uniformMatrix4fv(gl.getUniformLocation(this.program, 'view'), false, this.view);
     gl.uniform3fv(gl.getUniformLocation(this.program, 'eye'), eye);
@@ -307,8 +308,11 @@ export class LightPreviewGl {
         if (rig.weight) this.draw(this.model('bag', sandbag), mul(arm, move(0, fall * (1 + rig.tailCm / 100 / reach), reach + rig.tailCm / 100)), look);
       }
     } else {
-      const kind = f.lamp ? 'lamp' : (body.stand ?? 'light');
-      if (kind !== 'light' || body.stand) this.draw(this.model(`stand ${kind}`, () => standModel(200, kind)), move(0, hold[1] - drop - 2, hold[2]), look);
+      if (f.hung) {
+        this.draw(this.model('lines', () => pipe([0, 0, 0], [0, 3, 0], 0.8)), move(0, hold[1] + drop, hold[2]), look);
+      }
+      const kind = f.hung ? null : f.lamp ? 'lamp' : (body.stand ?? 'light');
+      if (kind && (kind !== 'light' || body.stand)) this.draw(this.model(`stand ${kind}`, () => standModel(200, kind)), move(0, hold[1] - drop - 2, hold[2]), look);
     }
 
     gl.enable(gl.BLEND);

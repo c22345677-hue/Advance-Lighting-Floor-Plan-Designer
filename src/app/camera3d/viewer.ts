@@ -100,6 +100,7 @@ const ROUGH = 3;
 const STUFF: Record<Stuff, [string, number, number?]> = {
   glow: ['#ffffff', 0.5],
   glowSoft: ['#ffffff', 0.5],
+  glowDim: ['#ffffff', 0.5],
   gel: ['#ffffff', 0.2],
   shell: ['#2b2d31', 0.5],
   metal: ['#3d4046', 0.4, 0.6],
@@ -126,6 +127,8 @@ const STUFF: Record<Stuff, [string, number, number?]> = {
   chroma: ['#2456d8', 0.95],
   blue: ['#2c3e5c', 0.9],
   red: ['#a8231e', 0.35],
+  azure: ['#1f6fb0', 0.42],
+  alu: ['#9da2a8', 0.42, 0.7],
   books1: ['#7a3a34', 0.8],
   books2: ['#35506a', 0.8],
   books3: ['#5c6b47', 0.8],
@@ -255,7 +258,30 @@ void main(void) {
 
 // ---- The viewer -------------------------------------------------------------------------
 
+/** One thing of the plan in the 3D scene, kept from one change to the next until it changes itself. */
+interface Piece {
+  key: string;
+  root: TransformNode;
+  /** What stops light, what's only seen, and people's skin and clothes. */
+  solids: Mesh[];
+  looks: Mesh[];
+  skins: Mesh[];
+  /** Names of the shared shapes it uses. */
+  shapes: Set<string>;
+  /** Materials of its own. */
+  mats: PBRMaterial[];
+  /** Sets what may change without it being made again: how bright its lamp looks. */
+  tune?: () => void;
+}
+
+/** Sets how bright something glows; too small a change to see isn't worth going over every shader. */
+const setGlow = (m: PBRMaterial, k: number) => {
+  if (Math.abs(m.emissiveIntensity - k) > 0.02 * k) m.emissiveIntensity = k;
+};
+
 interface LightEntry {
+  /** What its shadow map was drawn from. */
+  drawn?: string;
   light: SpotLight | PointLight;
   shadow?: ShadowGenerator;
   key: string;
@@ -280,19 +306,15 @@ export class CameraViewer {
   private engine: Engine;
   private scene: Scene;
   private camera: FreeCamera;
-  private root: TransformNode | null = null;
   private lights = new Map<string, LightEntry>();
   private ambient: HemisphericLight;
   private mats = new Map<string, PBRMaterial>();
-  private solids: Mesh[] = [];
-  /** People as seen, where a simpler figure casts their shadows. */
-  private skins: Mesh[] = [];
   private desc: Scene3D | null = null;
   private haze = 0.35;
   private dirty = true;
   private camDepth: RenderTargetTexture;
   private camDepthMat: ShaderMaterial;
-  private beams: { rtt: RenderTargetTexture; mat: ShaderMaterial; vp: Matrix; light: Light3D; pos: Vector3; dir: Vector3; far: number }[] = [];
+  private beams: { rtt: RenderTargetTexture; mat: ShaderMaterial; vp: Matrix; light: Light3D; pos: Vector3; dir: Vector3; far: number; drawn: string }[] = [];
   private hazePass: PostProcess;
   private composite: PostProcess;
   private exposure = 1;
@@ -326,7 +348,6 @@ export class CameraViewer {
     ground.material = this.floor;
     ground.receiveShadows = true;
     ground.isPickable = false;
-    this.solids.push(ground);
 
     // Depth of the scene from the camera (for the haze), at the haze's resolution.
     this.camDepthMat = this.depthMaterial('camDepth');
@@ -354,9 +375,12 @@ export class CameraViewer {
     this.engine.runRenderLoop(() => {
       if (!this.dirty && this.scene.isReady()) return;
       this.scene.render();
-      this.dirty = !this.scene.isReady();
+      this.ready = this.scene.isReady();
+      this.dirty = !this.ready;
     });
   }
+  /** The last picture had everything in it. */
+  private ready = false;
 
   /** Grey, with the plan's grid (50 cm, stronger every 1 m and 5 m), fading out far away. */
   private floorMaterial(): PBRMaterial {
@@ -475,13 +499,36 @@ export class CameraViewer {
       master.setEnabled(false);
       this.masters.set(key, master);
     }
-    this.used.add(key);
+    this.piece?.shapes.add(key);
     const m = new Mesh(name, this.scene);
     master.geometry!.applyToMesh(m);
     return m;
   }
-  /** Shapes used since the last rebuild; the others are let go of. */
-  private used = new Set<string>();
+  private pieces = new Map<string, Piece>();
+  /** The one being made. */
+  private piece: Piece | null = null;
+  /** The piece called `name`: as it was if nothing about it (`key`) changed, else made anew. */
+  private keep(name: string, key: string, make: (root: TransformNode) => void): Piece {
+    const had = this.pieces.get(name);
+    if (had?.key === key) return had;
+    if (had) this.drop(name, had);
+    const root = new TransformNode(name, this.scene);
+    const piece: Piece = (this.piece = { key, root, solids: [], looks: [], skins: [], shapes: new Set(), mats: [] });
+    const pending = this.pending;
+    this.pending = false;
+    make(root);
+    this.piece = null;
+    // Still being sculpted: made again next time.
+    if (this.pending) piece.key = '';
+    this.pending ||= pending;
+    this.pieces.set(name, piece);
+    return piece;
+  }
+  private drop(name: string, p: Piece) {
+    p.root.dispose(false, false);
+    p.mats.forEach((m) => m.dispose());
+    this.pieces.delete(name);
+  }
 
   private fromGeometry(name: string, g: Geometry): Mesh {
     const m = new Mesh(name, this.scene);
@@ -548,7 +595,7 @@ export class CameraViewer {
         m.hasVertexAlpha = part.kind === 'hair';
         // The figure that casts the shadows is a simpler one, below.
         add(m, true, !parts);
-        if (parts) this.skins.push(m);
+        if (parts) this.piece!.skins.push(m);
         m.parent = node;
         if (isHead) m.position = new Vector3(at[0] / 100, at[1] / 100, at[2] / 100);
       });
@@ -620,25 +667,34 @@ export class CameraViewer {
   }
 
   /** A light's fixture on its stand, or hung from an arm (see gear3d.ts). */
-  private fixture(l: Light3D, body: NonNullable<Light3D['body']>, c: Color3, glow: number, root: TransformNode, add: (m: Mesh) => void) {
+  private fixture(l: Light3D, body: NonNullable<Light3D['body']>, glow: () => { c: Color3; k: number }, root: TransformNode, add: (m: Mesh) => void) {
+    const piece = this.piece!;
+    const lamps: [PBRMaterial, number][] = [];
+    piece.tune = () => {
+      const g = glow();
+      for (const [m, k] of lamps) setGlow(m, g.k * k);
+    };
+    const { c, k: bright } = glow();
     const lit = (name: string, k: number) => {
       const m = new PBRMaterial(`${l.id}-${name}`, this.scene);
       m.albedoColor = Color3.Black();
       m.emissiveColor = c;
-      m.emissiveIntensity = glow * k;
+      m.emissiveIntensity = bright * k;
+      lamps.push([m, k]);
+      piece.mats.push(m);
       m.environmentIntensity = 0;
       return m;
     };
-    const { style, w, d, h, upright, mods, rig, doors, gel, poleCm } = body;
-    const key = JSON.stringify([style, w, d, h, !!upright, mods, doors, !!gel]);
-    const f = this.model(`fixture ${key}`, () => fixtureModel({ style, w, d, h, upright, mods, doors, gel: !!gel }));
+    const { style, w, d, h, upright, mods, rig, doors, gel, poleCm, tone, make } = body;
+    const key = JSON.stringify([style, w, d, h, !!upright, mods, doors, !!gel, tone, make]);
+    const f = this.model(`fixture ${key}`, () => fixtureModel({ style, w, d, h, upright, mods, doors, gel: !!gel, tone, make }));
     const at = W(body.pos, l.heightCm);
     const yaw = Math.atan2(l.dir[0], -l.dir[1]);
     const round = style === 'lantern' || style === 'balloon' || style === 'bulb' || style === 'practical' || (style === 'tube' && upright);
     const pitch = round ? 0 : -Math.asin(Math.max(-1, Math.min(1, l.dir[2])));
     const head = this.nodeAt(`${l.id}-head`, at, yaw, root);
     head.rotation.x = pitch;
-    this.place(l.id, key, f.head, head, add, { glow: lit('glow', 1), glowSoft: lit('glowSoft', 0.45) });
+    this.place(l.id, key, f.head, head, add, { glow: lit('glow', 1), glowSoft: lit('glowSoft', 0.45), glowDim: lit('glowDim', 0.14) });
     if (f.gel && gel) {
       const tint = lit('gel', 0.25);
       tint.albedoColor = col(gel).toLinearSpace();
@@ -669,6 +725,7 @@ export class CameraViewer {
       return;
     }
     if (rig) return this.arm(l.id, rig, body.stand === 'c' ? 'c' : 'combo', hold.add(new Vector3(0, f.behind ? 0 : f.drop / 100, 0)), f.behind ? (h / 200) * Math.cos(pitch) + 0.06 : 0.04, root, add);
+    if (f.hung) return this.rod(`${l.id}-line`, hold.add(new Vector3(0, f.drop / 100, 0)), hold.add(new Vector3(0, f.drop / 100 + 4, 0)), 0.008, 'steel', add);
     const top = Math.max(5, Math.round(hold.y * 100 - (f.behind ? 0 : f.drop)));
     const kind = f.lamp ? 'lamp' : (body.stand ?? 'light');
     // An upright tube is clamped along its back to the stand, not balanced on it.
@@ -712,7 +769,7 @@ export class CameraViewer {
   }
 
   /** Cameras, stands, frames. */
-  private gear(p: Gear3D, d: Scene3D, root: TransformNode, solid: (m: Mesh) => void, loose: (m: Mesh) => void) {
+  private gear(p: Gear3D, root: TransformNode, solid: (m: Mesh) => void, loose: (m: Mesh) => void) {
     const [w, h0, h1] = [p.w, p.h0, p.h1].map(Math.round) as [number, number, number];
     const key = `${p.model} ${w} ${h0} ${h1} ${p.fabric ?? ''} ${p.stands ?? ''}`;
     const fabric: Stuff | null = p.fabric === 'diffusion' ? 'diffusion' : p.fabric === 'black' ? 'fabric' : p.fabric === 'bounce' ? 'white' : p.fabric === 'green' ? 'green' : p.fabric === 'blue' ? 'chroma' : null;
@@ -726,6 +783,7 @@ export class CameraViewer {
       'flag-stand': () => flagStand(w, h0, h1),
     }[p.model];
     const node = this.nodeAt(p.id, W(p.pos, 0), rad(p.rotationDeg), root);
+    const piece = this.piece!;
     if (p.model === 'camera') this.cameraNodes.set(p.id, node);
     const own: Partial<Record<Stuff, PBRMaterial>> = {};
     if (p.fabric === 'diffusion') {
@@ -736,12 +794,21 @@ export class CameraViewer {
       cloth.metallic = 0;
       cloth.environmentIntensity = 0;
       cloth.maxSimultaneousLights = this.q.maxLights;
+      piece.mats.push(cloth);
       const area = Math.max(0.2, (w * (h1 - h0)) / 10000);
-      for (const l of d.lights)
-        if (l.body && Math.hypot(l.pos.x - p.pos.x, l.pos.y - p.pos.y) < 2 && Math.hypot(l.pos.x - l.body.pos.x, l.pos.y - l.body.pos.y) > 4) {
-          cloth.emissiveColor = new Color3(l.rgb[0] / 255, l.rgb[1] / 255, l.rgb[2] / 255);
-          cloth.emissiveIntensity = Math.max(cloth.emissiveColor.r ? 0.0001 : 0, Math.min((1.5 * d.keyLux) / EXPOSURE_K, l.candela / area));
-        }
+      piece.tune = () => {
+        const d = this.desc!;
+        let lit: Color3 | null = null;
+        let k = 0;
+        for (const l of d.lights)
+          if (l.body && Math.hypot(l.pos.x - p.pos.x, l.pos.y - p.pos.y) < 2 && Math.hypot(l.pos.x - l.body.pos.x, l.pos.y - l.body.pos.y) > 4) {
+            lit = new Color3(l.rgb[0] / 255, l.rgb[1] / 255, l.rgb[2] / 255);
+            k = Math.max(0.0001, Math.min((1.5 * d.keyLux) / EXPOSURE_K, l.candela / area));
+          }
+        lit ??= Color3.Black();
+        if (!cloth.emissiveColor.equals(lit)) cloth.emissiveColor = lit;
+        setGlow(cloth, k);
+      };
       own.diffusion = cloth;
     }
     // Cloth that stops light and the camera itself are solid; pipes and stands aren't worth the shadow.
@@ -781,7 +848,6 @@ export class CameraViewer {
     this.dirty = true;
   }
 
-  /** Builds (or rebuilds) the scene from the plan. */
   /** Shows the scene; when only the exposure changed, nothing is rebuilt. */
   show(d: Scene3D) {
     // Everything but the cameras: where they are and look is quick to change.
@@ -845,9 +911,13 @@ export class CameraViewer {
 
   /** While only the camera moves, the lights' shadow maps are kept instead of drawn every frame. */
   private holdShadows(hold: boolean) {
-    const rate = hold ? RenderTargetTexture.REFRESHRATE_RENDER_ONCE : RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
-    for (const map of [...[...this.lights.values()].map((e) => e.shadow?.getShadowMap()), ...this.beams.map((b) => b.rtt)]) if (map && map.refreshRate !== rate) map.refreshRate = rate;
+    for (const e of this.lights.values()) {
+      const map = e.shadow?.getShadowMap();
+      if (map) redraw(map, !hold);
+    }
+    for (const b of this.beams) redraw(b.rtt, !hold);
   }
+
 
   /** The picture as bright as the camera's iris, ISO and shutter make it. */
   private expose(d: Scene3D) {
@@ -864,60 +934,69 @@ export class CameraViewer {
     clearTimeout(this.later);
     this.later = undefined;
     this.builtLux = d.keyLux;
-    this.holdShadows(false);
-    this.cameraNodes.clear();
     this.desc = d;
     const scene = this.scene;
-    this.root?.dispose(false, false);
-    const root = (this.root = new TransformNode('plan', scene));
-    this.solids = this.solids.slice(0, 1); // keep the floor
-    this.used.clear();
-    this.skins = [];
     this.pending = false;
+    const used = new Set<string>();
+    // Only what changed is made again: while one thing is dragged, the rest stays as it is.
+    const keep = (name: string, key: string, make: (root: TransformNode) => void) => {
+      used.add(name);
+      const p = this.keep(name, key, make);
+      p.tune?.();
+      return p;
+    };
     /** `solid`: blocks light (casts shadows, shows in the depth maps). Fixtures and stands
      *  don't: a light sits inside its own head. */
     const add = (m: Mesh, receive = true, solid = true) => {
-      m.parent = root;
+      m.parent = this.piece!.root;
       m.receiveShadows = receive;
       m.isPickable = false;
       m.alwaysSelectAsActiveMesh = true;
-      if (solid) this.solids.push(m);
+      if (solid) this.piece!.solids.push(m);
       return m;
     };
-
     const solid = (m: Mesh) => void add(m);
     // Casts no shadow, but haze behind it is hidden by it like by anything else (bar a see-through gel).
-    const looks: Mesh[] = [];
     const loose = (m: Mesh) => {
       add(m, true, false);
-      if ((m.material?.alpha ?? 1) === 1) looks.push(m);
+      if ((m.material?.alpha ?? 1) === 1) this.piece!.looks.push(m);
     };
-    for (const s of d.solids) {
-      if (s.unseen || (s.model && this.prop(s.id, s.model, PROP_TOP[s.model.id] ?? s.h1, root, solid))) continue;
-      const m = prism(s.id, s.points, s.h0, s.h1, scene);
-      m.material = s.kind === 'mirror' ? this.mat('#dfe6ee', 0.08, 1) : this.mat(s.color, s.kind === 'board' ? 0.95 : 0.85);
-      add(m);
-    }
+    d.solids.forEach((s, k) => {
+      if (s.unseen) return;
+      // (A wall is several solids with one name.)
+      keep(`solid ${s.id} ${k}`, JSON.stringify(s), (root) => {
+        if (s.model && this.prop(s.id, s.model, PROP_TOP[s.model.id] ?? s.h1, root, solid)) return;
+        const m = prism(s.id, s.points, s.h0, s.h1, scene);
+        m.material = s.kind === 'mirror' ? this.mat('#dfe6ee', 0.08, 1) : this.mat(s.color, s.kind === 'board' ? 0.95 : 0.85);
+        add(m);
+      });
+    });
     for (const p of d.people) {
       const st = p.seated;
-      this.person(p, add, root);
-      if (st) {
-        // The seat: their own chair (set back so they sit on it), or the one from the plan.
-        const r = st.own ? p.rotationDeg : st.rotationDeg;
-        const back = st.own ? 6 : 0;
-        const pos = { x: st.pos.x - Math.sin(rad(r)) * back, y: st.pos.y + Math.cos(rad(r)) * back };
-        this.prop(`${p.id}-seat`, { id: st.model, pos, rotationDeg: r, w: st.w, d: st.d }, PROP_TOP[st.model] ?? st.seatCm, root, solid);
-      }
+      keep(`person ${p.id}`, `${JSON.stringify(p)} ${this.grain(p)}`, (root) => this.person(p, add, root));
+      if (st)
+        keep(`seat ${p.id}`, JSON.stringify([st, p.pos, p.rotationDeg]), (root) => {
+          // The seat: their own chair (set back so they sit on it), or the one from the plan.
+          const r = st.own ? p.rotationDeg : st.rotationDeg;
+          const back = st.own ? 6 : 0;
+          const pos = { x: st.pos.x - Math.sin(rad(r)) * back, y: st.pos.y + Math.cos(rad(r)) * back };
+          this.prop(`${p.id}-seat`, { id: st.model, pos, rotationDeg: r, w: st.w, d: st.d }, PROP_TOP[st.model] ?? st.seatCm, root, solid);
+        });
     }
-    for (const p of d.props) this.gear(p, d, root, solid, loose);
+    let camerasAt = '';
+    for (const p of d.props) {
+      // Cameras are moved, not made again (see `show`).
+      const cam = p.model === 'camera';
+      keep(`gear ${p.id}`, JSON.stringify(cam ? { ...p, pos: 0, rotationDeg: 0 } : p), (root) => this.gear(p, root, solid, loose));
+      const node = cam && this.cameraNodes.get(p.id);
+      if (!node) continue;
+      node.position = W(p.pos, 0);
+      node.rotation.y = rad(p.rotationDeg);
+      camerasAt += JSON.stringify([p.pos, p.rotationDeg]);
+    }
 
     this.stopWaiting?.();
     this.stopWaiting = this.pending ? whenSculpted(() => this.desc && this.update(this.desc)) : null;
-    for (const [key, m] of this.masters)
-      if (!this.used.has(key)) {
-        m.dispose();
-        this.masters.delete(key);
-      }
 
     this.expose(d);
     // With no lights on the frame is nearly black: just a faint light from above, so the set
@@ -926,13 +1005,13 @@ export class CameraViewer {
 
     // Lights: the strongest ones (as seen from the subject's side) get shaded, the strongest of those cast shadows.
     const ranked = [...d.lights].sort((a, b) => b.candela - a.candela).slice(0, this.q.maxLights - 1);
-    const keep = new Set(ranked.map((l) => l.id));
-    for (const [id, e] of this.lights) if (!keep.has(id)) this.dropLight(id, e);
+    const lit = new Set(ranked.map((l) => l.id));
+    for (const [id, e] of this.lights) if (!lit.has(id)) this.dropLight(id, e);
     ranked.forEach((l, k) => {
       const e = this.lightFor(l, k < this.q.shadowLights);
       const c = new Color3(l.rgb[0] / 255, l.rgb[1] / 255, l.rgb[2] / 255);
       // The fixture itself, its face bright, but not so bright that a coloured light burns to white.
-      if (l.body) this.fixture(l, l.body, c, (1.8 * d.keyLux) / EXPOSURE_K, root, loose);
+      if (l.body) keep(`light ${l.id}`, JSON.stringify([l.pos, l.heightCm, l.dir, l.rgb, l.body]), (root) => this.fixture(l, l.body!, () => ({ c, k: (1.8 * this.desc!.keyLux) / EXPOSURE_K }), root, loose));
       e.light.position = W(l.pos, l.heightCm);
       if (e.light instanceof SpotLight) e.light.direction = new Vector3(l.dir[0], l.dir[2], -l.dir[1]);
       e.light.diffuse = c;
@@ -944,8 +1023,8 @@ export class CameraViewer {
     // Dark gear never goes quite black, or a light seen from behind would be a hole in the picture.
     for (const [s, k] of [['shell', 0.05], ['metal', 0.06], ['black', 0.032], ['rubber', 0.03]] as const) {
       const m = this.stuff(s);
-      m.emissiveColor = new Color3(k, k * 1.02, k * 1.08);
-      m.emissiveIntensity = d.keyLux / EXPOSURE_K;
+      if (!m.emissiveColor.r) m.emissiveColor = new Color3(k, k * 1.02, k * 1.08);
+      setGlow(m, d.keyLux / EXPOSURE_K);
     }
 
     let masks = 0;
@@ -954,17 +1033,36 @@ export class CameraViewer {
       if (e) this.maskFor(e, l, !!l.edges && masks++ < MAX_DOOR_MASKS);
     });
 
-    // Everything solid casts shadows and shows in the depth maps.
-    for (const e of this.lights.values()) {
+    // What's gone from the plan goes, and the shapes nothing uses any more.
+    for (const [name, p] of this.pieces) if (!used.has(name)) this.drop(name, p);
+    for (const id of this.cameraNodes.keys()) if (!used.has(`gear ${id}`)) this.cameraNodes.delete(id);
+    const all = [...this.pieces.values()];
+    const shapes = new Set(all.flatMap((p) => [...p.shapes]));
+    for (const [key, m] of this.masters)
+      if (!shapes.has(key)) {
+        m.dispose();
+        this.masters.delete(key);
+      }
+
+    // Everything solid casts shadows and shows in the depth maps. A light's map is only drawn
+    // again when something solid or the light itself changed.
+    const solids = all.flatMap((p) => p.solids);
+    const casts = all.filter((p) => p.solids.length).map((p) => p.key || Math.random()).join('|') + camerasAt;
+    for (const l of ranked) {
+      const e = this.lights.get(l.id)!;
       const map = e.shadow?.getShadowMap();
-      if (map) map.renderList = this.solids.filter((m) => m.name !== 'floor');
+      if (!map) continue;
+      const now = `${casts}|${JSON.stringify([l.pos, l.heightCm, l.dir, l.coneDeg])}`;
+      if (e.drawn !== now) map.renderList = [...solids];
+      redraw(map, e.drawn !== now || !this.ready);
+      e.drawn = now;
     }
     // From the camera people have to be exactly as seen, or the haze would leave an outline.
-    const seen = [...this.solids.filter((m) => m.layerMask), ...this.skins, ...looks];
+    const seen: Mesh[] = [this.ground, ...solids.filter((m) => m.layerMask), ...all.flatMap((p) => [...p.skins, ...p.looks])];
     this.camDepth.renderList = seen;
     for (const m of seen) this.camDepth.setMaterialForRendering(m, this.camDepthMat);
 
-    this.buildBeams(ranked.slice(0, Math.min(this.q.hazeLights, MAX_HAZE_LIGHTS)));
+    this.buildBeams(ranked.slice(0, Math.min(this.q.hazeLights, MAX_HAZE_LIGHTS)), solids, casts);
     this.placeCamera(d);
     this.dirty = true;
   }
@@ -1064,29 +1162,32 @@ export class CameraViewer {
   }
 
   /** Depth maps from the brightest beams, for their shadows in the haze. */
-  private buildBeams(lights: Light3D[]) {
-    for (const b of this.beams) {
+  private buildBeams(lights: Light3D[], solids: Mesh[], casts: string) {
+    for (const b of this.beams.splice(lights.length)) {
       this.scene.customRenderTargets.splice(this.scene.customRenderTargets.indexOf(b.rtt), 1);
       b.rtt.dispose();
       b.mat.dispose();
     }
-    this.beams = lights.map((l, k) => {
+    lights.forEach((l, k) => {
       const pos = W(l.pos, l.heightCm);
       const spot = l.coneDeg < 300;
       const dir = spot ? new Vector3(l.dir[0], l.dir[2], -l.dir[1]).normalize() : new Vector3(0, -1, 0);
       const fov = rad(Math.min(170, l.coneDeg * 1.4));
-      const up = lightUp(dir);
-      const vp = Matrix.LookAtLH(pos, pos.add(dir), up).multiply(Matrix.PerspectiveFovLH(fov, 1, 0.05, 40));
-      const mat = this.depthMaterial(`beamDepth${k}`);
-      mat.setMatrix('vp', vp);
-      mat.setVector3('eye', pos);
-      mat.setFloat('far', 40);
-      const rtt = this.depthTarget(`beamDepthRT${k}`, this.q.depthMap);
-      rtt.renderList = this.solids.filter((m) => m.name !== 'floor');
-      for (const m of rtt.renderList) rtt.setMaterialForRendering(m as Mesh, mat);
-      return { rtt, mat, vp, light: l, pos, dir, far: 40 };
+      const vp = Matrix.LookAtLH(pos, pos.add(dir), lightUp(dir)).multiply(Matrix.PerspectiveFovLH(fov, 1, 0.05, 40));
+      const b = (this.beams[k] ??= { rtt: this.depthTarget(`beamDepthRT${k}`, this.q.depthMap), mat: this.depthMaterial(`beamDepth${k}`), vp, light: l, pos, dir, far: 40, drawn: '' });
+      const now = `${casts}|${JSON.stringify([l.pos, l.heightCm, l.dir, l.coneDeg])}`;
+      if (b.drawn !== now) {
+        b.mat.setMatrix('vp', vp);
+        b.mat.setVector3('eye', pos);
+        b.mat.setFloat('far', 40);
+        b.rtt.renderList = [...solids];
+        for (const m of solids) b.rtt.setMaterialForRendering(m, b.mat);
+      }
+      redraw(b.rtt, b.drawn !== now || !this.ready);
+      Object.assign(b, { vp, light: l, pos, dir, drawn: now });
     });
   }
+
 
   private placeCamera(d: Scene3D) {
     const c = d.camera;
@@ -1199,6 +1300,12 @@ export class CameraViewer {
     this.scene.dispose();
     this.engine.dispose();
   }
+}
+
+/** Draws a map anew with every picture, or keeps it (after once more: Babylon starts over when told). */
+function redraw(map: RenderTargetTexture, again: boolean) {
+  const rate = again ? RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME : RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+  if (map.refreshRate !== rate) map.refreshRate = rate;
 }
 
 /** How soft a light is, 0 (a bare bulb, a fresnel) to 1 (a big softbox, a bounce off a 4×4). */

@@ -112,7 +112,10 @@ export interface Light3D {
     /** How far each barn door is closed, 0–1: top, right, bottom, left. */
     doors?: [number, number, number, number];
     /** The gels in front of it, as one colour. */
-    gel?: string };
+    gel?: string;
+    /** Its maker's colour, and whether it's one of a kind (see gear3d.ts). */
+    tone?: 'red' | 'blue';
+    make?: 'bar' | 'spacelight' | 'leko' };
   /** Barn doors in the beam: where each side of it ends, degrees off its axis. */
   edges?: { up: number; right: number; down: number; left: number };
 }
@@ -291,6 +294,8 @@ export function fixtureBody(l: Item): NonNullable<Light3D['body']> {
     stand: standKind(l),
     doors: doorsOf(l) ?? undefined,
     gel: gelColor(l),
+    tone: /^(aputure|amaran)\./.test(l.catalogId ?? '') ? 'red' : /^generic\.light\.(fresnel|hmi)/.test(l.catalogId ?? '') ? 'blue' : undefined,
+    make: l.catalogId === 'generic.light.spacelight' ? 'spacelight' : l.catalogId === 'generic.light.leko' ? 'leko' : /infinibar/.test(l.catalogId ?? '') ? 'bar' : undefined,
   };
 }
 

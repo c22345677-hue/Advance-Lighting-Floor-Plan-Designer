@@ -69,6 +69,9 @@ export function lightStyle(item: Item): LightStyle {
   switch (item.catalogId) {
     case 'generic.light.cob':
       return 'cob-reflector';
+    case 'generic.light.cob-fresnel':
+      // (Its lens is a modifier that's always on it, see `itemModifiers`.)
+      return 'monolight';
     case 'generic.light.fresnel':
       return 'fresnel';
     case 'generic.light.hmi-par':

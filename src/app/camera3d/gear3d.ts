@@ -19,6 +19,16 @@ export interface FixtureSpec {
   doors?: readonly number[];
   /** A gel in front of it. */
   gel?: boolean;
+  /** Its maker's colour on the housing. */
+  tone?: 'red' | 'blue';
+  /** One of a kind within its style: a square-section tube, a space light. */
+  make?: 'bar' | 'spacelight' | 'leko';
+}
+
+/** The aluminium ring a softbox's rods go into. */
+function speedRing(k: Kit, z: number, ring: number) {
+  const r = ring / 2 + 0.8;
+  k.turned('alu', [0, 0, 0], [[r - 1.6, z - 1.6], [r, z - 1.6], [r, z + 0.8], [r - 1.6, z + 0.8]], 28);
 }
 
 /** A square or rectangular softbox from the ring at z0 to its lit front at z1. */
@@ -37,6 +47,13 @@ function softbox(k: Kit, z0: number, z1: number, w: number, h: number, ring: num
     k.sheet('fabric', [[xa, -ya, za], [xa, ya, za], [xb, yb, zb], [xb, -yb, zb]]);
     k.sheet('fabric', [[-xa, -ya, za], [-xa, ya, za], [-xb, yb, zb], [-xb, -yb, zb]]);
   }
+  // The rods under the fabric show as a welt along each corner, and the white stitching round the front.
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) k.path('black', zs.map((t) => [sx * at(t, w), sy * at(t, h), z0 + (z1 - z0) * t] as P3), 1);
+  for (const s of [-1, 1]) {
+    k.box('linen', [0, (s * at(0.96, h)), z1 - 3.4], [w * 0.95, 0.5, 0.35], 0);
+    k.box('linen', [s * at(0.96, w), 0, z1 - 3.4], [0.5, h * 0.95, 0.35], 0);
+  }
+  speedRing(k, z0, ring);
   // The lit front sits just inside a black lip.
   k.box('glow', [0, 0, z1 - 2], [w - 2.4, h - 2.4, 0.6], 0.2);
   for (const s of [-1, 1]) {
@@ -53,17 +70,60 @@ function dome(k: Kit, z0: number, z1: number, w: number, ring: number) {
     return [ring / 2 + (w / 2 - ring / 2) * Math.sin((t * Math.PI) / 2) ** 0.8, z0 + (z1 - z0) * t] as const;
   });
   k.turned('fabric', [0, 0, 0], [...profile, [w / 2, z1 + 1.5], [w / 2 - 1.2, z1 + 1.5], [w / 2 - 1.4, z1 - 2]], 16);
+  // Its rods, pulling the fabric into sixteen panels, and the stitching round the mouth.
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    k.path('black', profile.filter((_, q) => q % 2 === 0 || q === n).map(([r, z]) => [Math.cos(a) * r, Math.sin(a) * r, z] as P3), 0.9);
+  }
+  k.turned('linen', [0, 0, 0], [[w / 2 + 0.1, z1 - 2.6], [w / 2 + 0.35, z1 - 2.3], [w / 2 + 0.1, z1 - 2]], 16);
+  speedRing(k, z0, ring);
   k.turned('glow', [0, 0, 0], [[w / 2 - 1.3, z1 - 2], [0, z1 - 1.4]], 32);
 }
 
-/** The bowl of a hard reflector, bright inside. */
+/** The bowl of a hard reflector: dark outside with a rolled lip, polished steps inside. */
 function reflector(k: Kit, z0: number, z1: number, w: number, ring: number) {
   const r0 = ring / 2;
   const r1 = w / 2;
-  const curve = [0, 0.15, 0.4, 0.7, 1].map((t) => [r0 + (r1 - r0) * Math.sqrt(t), z0 + (z1 - z0) * t] as const);
-  k.turned('shell', [0, 0, 0], [...curve, [r1 + 0.4, z1]], 32);
-  k.turned('glowSoft', [0, 0, 0], curve.map(([r, z]) => [Math.max(0.1, r - 0.35), z + 0.05] as const), 32, true);
+  const curve = [0, 0.12, 0.35, 0.68, 1].map((t) => [r0 + (r1 - r0) * Math.pow(t, 0.8), z0 + (z1 - z0) * t] as const);
+  k.turned('shell', [0, 0, 0], [[r0 + 1.2, z0], [r0 + 1.2, z0 + 1.6], ...curve.slice(1), [r1 + 0.7, z1 - 0.5], [r1 + 0.7, z1 + 0.3], [r1, z1 + 0.3]], 36);
+  // Brightest round the lamp, darker towards the mouth.
+  const inside = curve.map(([r, z]) => [Math.max(0.1, r - 0.35), z + 0.1] as const);
+  k.turned('glowSoft', [0, 0, 0], inside.slice(0, 3), 36, true);
+  k.turned('glowDim', [0, 0, 0], inside.slice(2), 36, true);
+  k.turned('alu', [0, 0, 0], [[r1 - 0.4, z1], [r1, z1 + 0.35]], 36, true);
   k.turned('glow', [0, 0, 0], [[r0 * 0.75, z0 + 0.4], [r0 * 0.4, z0 + 1.6], [0, z0 + 2]], 20);
+}
+
+/** A hexagonal wire guard over a round lens of radius `r`. */
+function wireGuard(k: Kit, z: number, r: number) {
+  const a = r / 3.2;
+  const seen = new Set<string>();
+  for (let i = -5; i <= 5; i++)
+    for (let j = -5; j <= 5; j++) {
+      const [cx, cy] = [a * 1.5 * i, a * Math.sqrt(3) * (j + (i % 2 ? 0.5 : 0))];
+      for (let q = 0; q < 6; q++) {
+        const p = [q, q + 1].map((e) => [cx + a * Math.cos((e * Math.PI) / 3), cy + a * Math.sin((e * Math.PI) / 3)] as [number, number]);
+        const id = p.map((v) => v.map((u) => Math.round(u * 10)).join()).sort().join(' ');
+        if (seen.has(id) || p.every((v) => Math.hypot(...v) > r)) continue;
+        seen.add(id);
+        // Wires end at the ring.
+        const [b, c] = p.map((v) => {
+          const l = Math.hypot(...v);
+          return (l > r ? [(v[0] / l) * r, (v[1] / l) * r, z] : [v[0], v[1], z]) as P3;
+        }) as [P3, P3];
+        k.rod('steel', b, c, Math.max(0.22, r * 0.018), undefined, 4);
+      }
+    }
+}
+
+/** The stepped glass of a Fresnel lens, `r` across from its middle, its front at `z`. */
+function fresnelLens(k: Kit, z: number, r: number) {
+  const steps = [1, 0.86, 0.72, 0.58, 0.42];
+  steps.forEach((q, i) => {
+    const next = steps[i + 1] ?? 0;
+    const lift = i * 0.12;
+    k.turned(i % 2 ? 'glow' : 'glowSoft', [0, 0, 0], [[r * q, z - 1 + lift], [r * (q * 0.35 + next * 0.65), z - 0.45 + lift], [r * next, z - 0.35 + lift]], 36);
+  });
 }
 
 /** Barn doors round a front `w` × `h` at `z`: how far each is closed, 0–1 (top, right, bottom, left). */
@@ -96,8 +156,15 @@ export function doorCorners({ z, w, h, len }: Doors, n: number, closed: number):
 function barndoors(k: Kit, z: number, w: number, h: number, depth: number, closed: readonly number[] = [0, 0, 0, 0]): Doors {
   const d = { z, w, h, len: Math.max(depth, Math.min(w, h) * 0.45) };
   for (let n = 0; n < 4; n++) k.sheet('black', doorCorners(d, n, closed[n] ?? 0));
-  k.box('black', [0, h / 2, z], [w, 0.8, 1.4]);
-  k.box('black', [0, -h / 2, z], [w, 0.8, 1.4]);
+  // The frame, with a hinge along each door.
+  for (const s of [-1, 1]) {
+    k.box('black', [0, (s * h) / 2, z], [w, 1, 1.4]);
+    k.box('black', [(s * w) / 2, 0, z], [1, h, 1.4]);
+    for (const q of [-0.3, 0.3]) {
+      k.rod('steel', [w * q - 1.6, (s * h) / 2 + s * 0.3, z + 0.5], [w * q + 1.6, (s * h) / 2 + s * 0.3, z + 0.5], 1, 1, 8);
+      k.rod('steel', [(s * w) / 2 + s * 0.3, h * q - 1.6, z + 0.5], [(s * w) / 2 + s * 0.3, h * q + 1.6, z + 0.5], 1, 1, 8);
+    }
+  }
   return d;
 }
 
@@ -109,14 +176,48 @@ function eggcrate(k: Kit, z: number, w: number, h: number, depth: number) {
   for (let i = 0; i <= ny; i++) k.box('fabric', [0, -h / 2 + (h * i) / ny, z + depth / 2], [w, 0.35, depth], 0);
 }
 
-/** The U a fixture tilts in, down to the spigot of its stand. */
-function yoke(k: Kit, half: number, drop: number, z = 0, stuff: Stuff = 'metal') {
-  const x = half + 1.6;
-  k.box(stuff, [-x, -drop / 2, z], [0.7, drop + 3, 3.2], 0.3);
-  k.box(stuff, [x, -drop / 2, z], [0.7, drop + 3, 3.2], 0.3);
-  k.box(stuff, [0, -drop - 1.5, z], [x * 2 + 0.7, 0.8, 3.2], 0.3);
-  k.rod('metal', [0, -drop - 7, z], [0, -drop - 1, z], 3.4);
-  for (const s of [-1, 1]) k.rod('rubber', [s * (x + 0.3), 0, z], [s * (x + 2.6), 0, z], 4.6, 4);
+/** The socket under a yoke that goes over the stand's pin, with its T-screw. */
+function receiver(k: Kit, y0: number, z: number) {
+  k.rod('metal', [0, y0 - 7, z], [0, y0, z], 3.8);
+  k.rod('steel', [0, y0 - 4, z], [4.6, y0 - 4, z], 1);
+  k.rod('rubber', [4.6, y0 - 5.8, z], [4.6, y0 - 2.2, z], 1.3);
+}
+
+/** The U a fixture tilts in, down to the socket for its stand: flat bar, or bent from round tube. */
+function yoke(k: Kit, half: number, drop: number, z = 0, tube = false, accent: Stuff = 'metal') {
+  const x = half + (tube ? 2.2 : 1.6);
+  const bend = Math.min(x * 0.55, drop * 0.45, 9);
+  // Small lights hang in a thinner one.
+  const t = Math.max(0.6, Math.min(1, x / 11));
+  const corner = [0, 0.25, 0.5, 0.75, 1].map((q) => (q * Math.PI) / 2);
+  if (tube) {
+    const right = corner.map((a) => [x - bend + Math.cos(a) * bend, -drop + bend - Math.sin(a) * bend, z] as P3);
+    k.path('black', [[x, 1.5, z], ...right, ...right.map(([u, v, w]) => [-u, v, w] as P3).reverse(), [-x, 1.5, z]], 2.5);
+  } else {
+    for (const s of [-1, 1]) {
+      k.box('metal', [s * x, (bend - drop) / 2 - 0.2, z], [0.9 * t, drop - bend + 3.6, 3.6 * t], 0.3);
+      // The bar bends in towards the base.
+      k.side('metal', [[z - 1.8 * t, 0], [z + 1.8 * t, 0], [z + 1.8 * t, -0.9], [z - 1.8 * t, -0.9]], 0.1, s * x);
+      k.path('metal', corner.map((a) => [s * (x - bend + Math.cos(a) * bend), -drop + bend - Math.sin(a) * bend, z] as P3), 1.5 * t);
+    }
+    k.box('metal', [0, -drop, z], [(x - bend) * 2, 1.1 * t, 3.8 * t], 0.3);
+  }
+  receiver(k, -drop, z);
+  // Hubs it tilts on: a disc each side, and the lever that locks it.
+  for (const s of [-1, 1]) {
+    k.rod('black', [s * (x - 1), 0, z], [s * (x + 1.4 * t), 0, z], 5.4 * t, 5 * t, 20);
+    k.rod(accent, [s * (x + 1.4 * t), 0, z], [s * (x + 1.7 * t), 0, z], 3.6 * t, 3.4 * t, 20);
+  }
+  k.path('black', [[x + 1.8 * t, 0, z], [x + 3.4 * t, 0, z], [x + 4.4 * t, -7 * t, z + 0.6]], 1.6 * t);
+}
+
+/** The housing of a Fresnel or open-face head from behind: a round lens tube on a box. */
+function lampOutline(r: number, low: number): [number, number][] {
+  const arc = Array.from({ length: 21 }, (_, i) => {
+    const a = ((-38 + (i / 20) * 256) * Math.PI) / 180;
+    return [Math.cos(a) * r, Math.sin(a) * r] as [number, number];
+  });
+  return [...arc, [-r * 0.76, -low + r * 0.1], [-r * 0.66, -low], [r * 0.66, -low], [r * 0.76, -low + r * 0.1]];
 }
 
 export interface Fixture {
@@ -130,6 +231,8 @@ export interface Fixture {
   drop: number;
   /** Held by the middle of its back, with the stand behind it. */
   behind?: boolean;
+  /** Hung from the ceiling or a grid: lines up instead of a stand. */
+  hung?: boolean;
   /** Stands on a lamp foot of its own. */
   lamp?: boolean;
   /** The gel over its front (see-through, so drawn by itself). */
@@ -144,10 +247,11 @@ export function fixtureModel(f: FixtureSpec): Fixture {
   const y = new Kit();
   let pivot = 0;
   let drop = 0;
+  const accent: Stuff = f.tone === 'red' ? 'red' : 'metal';
   let behind = false;
   let doors: Doors | undefined;
-  const hang = (half: number, down: number, z: number) => {
-    yoke(y, half, down);
+  const hang = (half: number, down: number, z: number, tube = false) => {
+    yoke(y, half, down, 0, tube, f.tone === 'blue' ? 'azure' : accent);
     pivot = z;
     drop = down + 7;
   };
@@ -157,19 +261,36 @@ export function fixtureModel(f: FixtureSpec): Fixture {
   let faceH = f.h;
   const main = f.mods.some((m) => ['softbox', 'lantern', 'dome', 'reflector', 'fresnel', 'projection', 'parallel-beam'].includes(m.type));
 
-  /** The head of a COB light: housing, cooling fins, handle, control panel and mount. */
+  /** The head of a COB light: a wedge that rises to the handle at its back, vents along its sides,
+   *  the back panel in its maker's colour, and the bayonet mount in front. */
   const cobHead = (hw: number, len: number, back: number) => {
-    const hh = hw * 1.02;
-    const r = Math.min(3, hw * 0.12);
-    k.box('shell', [0, 0, back + len / 2], [hw, hh, len], r);
-    for (let i = 0; i < 7; i++) k.box('black', [0, 0, back + len * (0.1 + i * 0.055)], [hw + 0.5, hh * 0.72, len * 0.022], 0.1);
-    k.box('black', [0, 0, back - 0.1], [hw * 0.76, hh * 0.5, 0.6], 0.2);
-    k.box('screen', [0, hh * 0.08, back - 0.35], [hw * 0.34, hh * 0.2, 0.3], 0.1);
-    if (hw > 12) {
-      k.path('black', [[0, hh / 2, back + len * 0.18], [0, hh / 2 + 4, back + len * 0.24], [0, hh / 2 + 4, back + len * 0.66], [0, hh / 2, back + len * 0.72]], 1.9);
-      k.box('red', [hw * 0.36, hh / 2 + 0.05, back + len * 0.84], [hw * 0.12, 0.3, len * 0.08], 0.1);
+    const hh = hw * 1.05;
+    const z = (t: number) => back + len * t;
+    const big = hw > 13;
+    k.side('shell', [[z(1), hh * 0.46], [z(0.96), hh * 0.5], [z(0.42), hh * 0.46], [z(0.06), hh * 0.56], [z(0), hh * 0.5], [z(0.07), -hh * 0.3], [z(0.12), -hh * 0.36], [z(0.6), -hh * 0.5], [z(0.96), -hh * 0.5], [z(1), -hh * 0.46]], hw * 0.94);
+    // The shoulders: a slimmer strip down each side takes the hard edge off the block.
+    k.side('shell', [[z(0.98), hh * 0.38], [z(0.42), hh * 0.36], [z(0.08), hh * 0.42], [z(0.12), -hh * 0.26], [z(0.6), -hh * 0.4], [z(0.98), -hh * 0.4]], hw);
+    // Vents, slanted along both sides and across the top.
+    for (let i = 0; i < 7; i++) {
+      const t = 0.16 + i * 0.045;
+      k.side('black', [[z(t + 0.05), hh * 0.3], [z(t + 0.072), hh * 0.3], [z(t + 0.012), -hh * 0.22], [z(t - 0.01), -hh * 0.22]], hw + 0.5);
+      k.box('black', [0, hh * (0.485 - i * 0.004), z(0.5 + i * 0.05)], [hw * 0.6, 0.7, len * 0.02], 0.1);
     }
-    hang(hw / 2, hh / 2 + 6, back + len * 0.52);
+    // The back: coloured panel, screen, dial and sockets.
+    k.side(accent === 'red' ? 'red' : 'black', [[z(0.02) - 0.5, hh * 0.4], [z(0.02), hh * 0.4], [z(0.07), -hh * 0.27], [z(0.07) - 0.5, -hh * 0.27]], hw * 0.84);
+    k.group([0, hh * 0.12, z(0.036) - 0.6], [-3, 0, 0], () => {
+      k.box('black', [0, 0, 0], [hw * 0.62, hh * 0.34, 0.5], 0.2);
+      k.box('screen', [-hw * 0.08, 0, -0.3], [hw * 0.36, hh * 0.22, 0.2], 0.1);
+      k.rod('steel', [hw * 0.2, 0, 0], [hw * 0.2, 0, -1], hw * 0.1);
+    });
+    k.rod('rubber', [-hw * 0.2, -hh * 0.18, z(0.07) - 0.8], [-hw * 0.2, -hh * 0.18, z(0.07)], hw * 0.12);
+    if (big) {
+      // The handle carries on from the top of the back.
+      const lift = hh * 0.56 + Math.min(4, hw * 0.24);
+      for (const s of [-1, 1]) k.path('shell', [[s * hw * 0.3, hh * 0.5, z(0.04)], [s * hw * 0.3, lift, z(0.02)], [s * hw * 0.27, lift, z(0.3)], [s * hw * 0.24, hh * 0.46, z(0.42)]], Math.min(2, hw * 0.12));
+      k.rod('rubber', [-hw * 0.3, lift, z(0.02)], [hw * 0.3, lift, z(0.02)], Math.min(2.2, hw * 0.13));
+    }
+    hang(hw / 2, hh / 2 + (big ? 7 : 3.5), back + len * 0.55);
   };
 
   switch (f.style) {
@@ -180,12 +301,19 @@ export function fixtureModel(f: FixtureSpec): Fixture {
       cobHead(w, d - refl - 2.5, -d / 2);
       const ring = Math.min(w * 0.92, 16);
       const z = d / 2 - refl - 2.5;
-      k.turned('metal', [0, 0, 0], [[0, z], [ring / 2 + 0.6, z], [ring / 2 + 0.6, z + 2.5], [ring / 2 - 0.4, z + 2.5], [ring / 2 - 0.8, z + 1.4], [0, z + 1.4]], 28);
+      // The mount: a bare aluminium ring with the locking lever on it.
+      k.turned('alu', [0, 0, 0], [[0, z], [ring / 2 + 0.6, z], [ring / 2 + 0.6, z + 2.5], [ring / 2 - 0.4, z + 2.5], [ring / 2 - 0.8, z + 1.4], [0, z + 1.4]], 32);
+      for (const a of [30, 150, 270]) k.group([0, 0, z + 1.2], [0, 0, a], () => k.box('metal', [ring / 2 + 0.7, 0, 0], [0.8, ring * 0.16, 1.4], 0.2));
+      k.rod(accent, [ring / 2 + 0.4, ring * 0.24, z + 1.2], [ring / 2 + 2.2, ring * 0.3, z + 1.2], 1.1);
       if (refl) {
         reflector(k, z + 2, d / 2, w * 1.5, ring * 0.86);
         faceW = faceH = w * 1.5;
       } else {
-        if (!main) k.ball('glow', [0, 0, z + 1.4], [ring * 0.3, ring * 0.3, ring * 0.2], 16);
+        // The bare emitter under its glass.
+        if (!main) {
+          k.turned('silver', [0, 0, 0], [[ring * 0.38, z + 1.5], [ring * 0.38, z + 1.7], [0, z + 1.7]], 28);
+          k.ball('glow', [0, 0, z + 1.4], [ring * 0.28, ring * 0.28, ring * 0.2], 16);
+        }
         faceW = faceH = ring;
       }
       break;
@@ -199,29 +327,102 @@ export function fixtureModel(f: FixtureSpec): Fixture {
     }
     case 'fresnel':
     case 'par': {
-      const r = w / 2;
-      const z1 = d / 2 - (f.style === 'fresnel' ? d * 0.12 : 0);
-      k.turned('shell', [0, 0, 0], [[0, -d / 2], [r * 0.72, -d / 2], [r * 0.9, -d / 2 + d * 0.08], [r * 0.94, z1 - d * 0.2], [r, z1 - d * 0.18], [r, z1], [r * 0.86, z1], [r * 0.86, z1 - 2.5]], 32);
-      // Vents along the top, the lens in its ring.
-      for (let i = 0; i < 6; i++) k.box('black', [0, r * 0.9, -d * 0.3 + i * d * 0.075], [r * 0.9, 1.6, d * 0.03], 0.2);
-      k.turned('glow', [0, 0, 0], [[r * 0.86, z1 - 2.4], [r * 0.6, z1 - 1.2], [0, z1 - 0.3]], 32);
-      if (f.style === 'fresnel') for (const q of [0.78, 0.62, 0.46, 0.3]) k.turned('glowSoft', [0, 0, 0], [[r * q, z1 - 1.4], [r * q + 0.25, z1 - 0.35 - q], [r * q - 0.25, z1 - 0.25 - q]], 32);
-      hang(r, r + 6, -d * 0.02);
-      k.rod('rubber', [0, -r * 0.4, -d / 2 - 2.5], [0, -r * 0.4, -d / 2], 4);
-      faceW = faceH = w * 0.92;
-      if (f.style === 'fresnel' && !f.mods.some((m) => m.type === 'barndoors')) doors = barndoors(k, z1, w * 0.94, w * 0.94, w * 0.5, f.doors);
+      // Painted end plates on an aluminium housing: the round lens over the box with the electrics.
+      const open = f.style === 'par';
+      const [paint, housing]: [Stuff, Stuff] = f.tone === 'blue' ? ['azure', 'alu'] : ['shell', 'shell'];
+      const r = w * 0.47;
+      const low = r * 1.34;
+      const z0 = -d / 2;
+      const z1 = d / 2 - (open ? 0 : d * 0.12);
+      const [zf, zb] = [z1 - (z1 - z0) * 0.16, z0 + (z1 - z0) * 0.14];
+      const out = lampOutline(r, low);
+      const small = (q: number) => out.map(([x, y]) => [x * q, y * q] as const);
+      k.extrude(housing, small(0.95), zb, zf, 1, 0, open);
+      k.extrude(paint, out, zf, z1 - 1.6, 1, 0, open);
+      // An open face looks in on its reflector: only the box below it is closed.
+      if (open) k.box(paint, [0, -(r * 0.86 + low) / 2, z1 - 2.6], [r * 1.36, low - r * 0.86, 2], 0.2);
+      k.extrude(paint, out, zb, zb + (z1 - z0) * 0.05);
+      k.extrude(paint, small(0.97), zb, z0, 0.84);
+      // Cooling slots down the sides, a groove along each edge of the extrusion.
+      for (const s of [-1, 1]) {
+        for (const yy of [0.25, -0.12, -0.5]) k.box('metal', [s * r * (yy > -0.4 ? 0.95 - Math.abs(yy) * 0.1 : 0.79), r * yy, (zf + zb) / 2 + 1], [0.7, 0.7, (zf - zb) * 0.86], 0.1);
+        for (let i = 0; i < 4; i++) k.box('black', [s * r * 0.735, -low * (0.62 + i * 0.09), z1 - (z1 - z0) * 0.55], [1, 0.8, (zf - zb) * 0.5], 0.1);
+      }
+      // Along the top: the vent that keeps light in, and the latch of the lens door.
+      for (let i = 0; i < 5; i++) k.box('black', [0, r * 0.95, zb + (zf - zb) * (0.2 + i * 0.15)], [r * 0.9, 1.4, (zf - zb) * 0.06], 0.2);
+      k.box('black', [0, r * 1.02, z1 - 2.4], [r * 0.22, r * 0.14, 3.4], 0.3);
+      // Front panel under the lens: vents and the focus knob; at the back ribs, knob and cable.
+      for (let i = 0; i < 3; i++) k.box('black', [-r * 0.12, -low * (0.83 + i * 0.05), z1 - 1.5], [r * 0.66, r * 0.035, 0.5], 0.1);
+      k.rod('black', [r * 0.46, -low * 0.86, z1 - 1.8], [r * 0.46, -low * 0.86, z1 - 0.2], r * 0.26, r * 0.22, 20);
+      for (let i = 0; i < 6; i++) {
+        const yy = r * (0.5 - i * 0.18);
+        k.box(paint, [0, yy, z0 - 0.1], [Math.sqrt(Math.max(0.1, 0.62 - (yy / r) ** 2)) * r * 1.7, r * 0.07, 1.1], 0.4);
+      }
+      k.rod('black', [r * 0.38, -low * 0.74, z0 - 1.6], [r * 0.38, -low * 0.74, z0 + 1], r * 0.3, r * 0.34, 20);
+      k.path('rubber', [[-r * 0.32, -low * 0.72, z0 + 0.5], [-r * 0.32, -low * 0.74, z0 - 3], [-r * 0.34, -low - 6, z0 - 4.5]], 1.7);
+      // The lens in its black ring, with the ears that hold barn doors and scrims.
+      const lens = r * 0.86;
+      k.turned('black', [0, 0, 0], [[r * 0.99, z1 - 2], [r * 0.99, z1], [lens, z1], [lens, z1 - 2.6]], 40);
+      for (const a of [45, 135, 225, 315]) k.group([0, 0, 0], [0, 0, a], () => k.box('black', [r * 1.03, 0, z1 + 0.4], [r * 0.12, r * 0.2, 3], 0.3));
+      if (open) {
+        // No lens: the ribbed reflector, and the lamp in its middle.
+        const rows = [1, 0.84, 0.68, 0.52, 0.36, 0.2].map((q) => [lens * q, z1 - 1.4 - (1 - q * q) * d * 0.3] as const);
+        rows.slice(1).forEach((q, i) => k.turned(i > 2 ? 'glow' : i % 2 ? 'glowDim' : 'glowSoft', [0, 0, 0], [rows[i]!, q], 36, true));
+        k.rod('glow', [0, 0, z1 - 1.4 - d * 0.29], [0, 0, z1 - d * 0.16], lens * 0.26, lens * 0.2);
+        k.turned('glow', [0, 0, 0], [[lens * 0.22, z1 - 1.4 - d * 0.288], [0, z1 - 1.4 - d * 0.288]], 24);
+      } else fresnelLens(k, z1 - 0.8, lens);
+      if (!open || w > 40) wireGuard(k, z1 - 0.3, lens);
+      const heavy = w >= 50;
+      if (heavy)
+        // Big heads sit on tube skids.
+        for (const s of [-1, 1]) k.path('black', [[s * r * 0.8, -low * 0.8, z1 - 3], [s * r * 0.86, -low - 1.5, z1 - 1], [s * r * 0.86, -low - 1.5, z0 + 1], [s * r * 0.8, -low * 0.8, z0 + 3]], 2);
+      hang(r, low + (heavy ? 9 : 6), -d * 0.02, true);
+      faceW = faceH = lens * 2;
+      if (!open && !f.mods.some((m) => m.type === 'barndoors')) doors = barndoors(k, z1 + 1, w * 0.94, w * 0.94, w * 0.5, f.doors);
       front = z1;
       break;
     }
     case 'spot': {
+      if (f.make !== 'leko') {
+        // A focusing LED spot: an ordinary head with a lens barrel on it, its zoom ring ribbed.
+        const r = w * 0.38;
+        cobHead(w, d * 0.5, -d / 2);
+        k.turned('shell', [0, 0, 0], [[r * 0.9, 0], [r, d * 0.02], [r, d * 0.46], [r * 1.12, d * 0.47], [r * 1.12, d / 2], [r * 0.84, d / 2], [r * 0.84, d / 2 - 2]], 32);
+        for (let i = 0; i < 24; i++) k.group([0, 0, 0], [0, 0, i * 15], () => k.box('black', [r * 1.02, 0, d * 0.28], [r * 0.08, r * 0.12, d * 0.14], 0.1));
+        k.turned('alu', [0, 0, 0], [[r, d * 0.12], [r * 1.04, d * 0.125], [r * 1.04, d * 0.14], [r, d * 0.145]], 32);
+        k.turned('glow', [0, 0, 0], [[r * 0.84, d / 2 - 2], [r * 0.5, d / 2 - 1.2], [0, d / 2 - 0.8]], 32);
+        faceW = faceH = r * 1.7;
+        break;
+      }
+      // An ellipsoidal: the lamp cap, the egg of the reflector housing, the shutter barrel with its
+      // handles, the lens tube and the gel frame holder.
       const r = w * 0.36;
-      k.box('shell', [0, r * 0.15, -d * 0.34], [r * 2.1, r * 2.3, d * 0.3], 2);
-      for (let i = 0; i < 5; i++) k.box('black', [0, r * 0.15, -d * 0.45 + i * d * 0.05], [r * 2.2, r * 1.6, d * 0.014], 0.1);
-      k.turned('shell', [0, 0, 0], [[r * 0.95, -d * 0.2], [r * 0.95, -d * 0.02], [r * 0.7, 0], [r * 0.7, d * 0.42], [r * 0.86, d * 0.43], [r * 0.86, d / 2], [r * 0.62, d / 2], [r * 0.62, d / 2 - 3]], 28);
-      k.turned('glow', [0, 0, 0], [[r * 0.62, d / 2 - 3], [0, d / 2 - 1.5]], 28);
-      for (const a of [0, 90, 180, 270]) k.group([0, 0, -d * 0.1], [0, 0, a], () => k.box('steel', [0, r * 1.15, 0], [r * 0.7, r * 0.6, 0.2], 0));
-      hang(r * 1.05, w / 2 + 6, -d * 0.05);
-      faceW = faceH = r * 1.5;
+      k.turned('shell', [0, 0, 0], [[0, -d / 2], [r * 0.4, -d / 2], [r * 0.46, -d * 0.47], [r * 0.46, -d * 0.39], [r * 0.7, -d * 0.37], [r * 1.02, -d * 0.31], [r * 1.14, -d * 0.24], [r * 1.1, -d * 0.16], [r * 0.95, -d * 0.13]], 32);
+      for (let i = 0; i < 5; i++) k.turned('black', [0, 0, 0], [[r * 0.98, -d * (0.3 - i * 0.03) - 0.3], [r * (1.1 + (i < 3 ? i * 0.04 : 0.08)), -d * (0.3 - i * 0.03)], [r * 0.98, -d * (0.3 - i * 0.03) + 0.3]], 32);
+      k.rod('rubber', [0, 0, -d / 2 - 1.6], [0, 0, -d / 2], r * 0.34, r * 0.4);
+      k.path('rubber', [[r * 0.3, -r * 0.2, -d * 0.46], [r * 0.5, -r * 0.9, -d * 0.5], [r * 0.5, -r * 2.4, -d * 0.48]], 1.4);
+      k.turned('shell', [0, 0, 0], [[r * 0.98, -d * 0.13], [r * 0.98, d * 0.02], [r * 0.8, d * 0.03], [r * 0.8, d * 0.4], [r * 0.92, d * 0.41], [r * 0.92, d * 0.44], [r * 0.8, d * 0.44]], 32);
+      // Ribs along the lens tube, and the focus knob on top of it.
+      for (let i = 0; i < 12; i++) k.group([0, 0, 0], [0, 0, i * 30 + 15], () => k.box('shell', [r * 0.82, 0, d * 0.21], [r * 0.08, r * 0.07, d * 0.34], 0.1));
+      k.rod('black', [0, r * 0.8, d * 0.18], [0, r * 1.12, d * 0.18], r * 0.3);
+      // The holder in front: eight-sided, with its clips.
+      const eight = (q: number) => Array.from({ length: 8 }, (_, i) => [Math.cos(((i + 0.5) * Math.PI) / 4) * q, Math.sin(((i + 0.5) * Math.PI) / 4) * q] as const);
+      for (let i = 0; i < 8; i++) {
+        const [a, b] = [eight(r * 1.12)[i]!, eight(r * 1.12)[(i + 1) % 8]!];
+        const [c, e] = [eight(r * 0.8)[i]!, eight(r * 0.8)[(i + 1) % 8]!];
+        for (const z of [d * 0.45, d * 0.49]) k.sheet('black', [[a[0], a[1], z], [b[0], b[1], z], [e[0], e[1], z], [c[0], c[1], z]]);
+        if (i !== 1) k.sheet('black', [[a[0], a[1], d * 0.45], [b[0], b[1], d * 0.45], [b[0], b[1], d * 0.49], [a[0], a[1], d * 0.49]]);
+      }
+      k.turned('glow', [0, 0, 0], [[r * 0.78, d * 0.42], [r * 0.5, d * 0.44], [0, d * 0.45]], 32);
+      // Shutter handles in their slot.
+      k.turned('steel', [0, 0, 0], [[r, -d * 0.075], [r * 1.03, -d * 0.07], [r * 1.03, -d * 0.05], [r, -d * 0.045]], 32);
+      for (const a of [0, 90, 180, 270])
+        k.group([0, 0, -d * 0.06], [0, 0, a + 4], () => {
+          k.box('steel', [0, r * 1.25, 0], [r * 0.5, r * 0.5, 0.2], 0);
+          k.box('rubber', [0, r * 1.55, 0], [r * 0.56, r * 0.16, 0.8], 0.2);
+        });
+      hang(r * 1.08, w / 2 + 7, -d * 0.02);
+      faceW = faceH = r * 1.6;
       break;
     }
     case 'panel':
@@ -236,20 +437,56 @@ export function fixtureModel(f: FixtureSpec): Fixture {
       } else {
         const t = f.style === 'mat' ? 1.6 : Math.max(2, d);
         const lip = f.style === 'pocket' ? 0.5 : Math.min(2.2, w * 0.05);
-        k.box('shell', [0, 0, 0], [w, h, t], Math.min(1.2, t * 0.4));
+        const bare = !f.mods.some((m) => m.type === 'softbox');
         front = t / 2;
-        if (!f.mods.some((m) => m.type === 'softbox')) k.box('glow', [0, 0, t / 2], [w - lip * 2, h - lip * 2, 0.7], 0.2);
         if (f.style === 'mat') {
-          // The spring frame behind it.
-          for (const s of [-1, 1]) k.rod('steel', [-w / 2 + 1, (-s * h) / 2 + s, -1.6], [w / 2 - 1, (s * h) / 2 - s, -1.6], 1.4);
-          k.box('black', [0, 0, -2.4], [12, 12, 2.4], 0.6);
-        } else if (f.style === 'panel') {
-          for (let i = 0; i < Math.floor(w / 6); i++) k.box('black', [-w / 2 + 4 + i * 6, h * 0.12, -t / 2 - 0.4], [1, h * 0.52, 1.6], 0.1);
-          k.box('shell', [0, -h * 0.28, -t / 2 - 2], [Math.min(w * 0.6, 26), h * 0.26, 4], 0.8);
-          k.box('screen', [0, -h * 0.28, -t / 2 - 4.1], [Math.min(w * 0.2, 9), h * 0.13, 0.2], 0);
+          // Fabric with a black hem, held flat by a sprung cross behind it.
+          k.box('fabric', [0, 0, 0], [w, h, t], 0.6);
+          if (bare) k.box('glow', [0, 0, t / 2], [w - lip * 2, h - lip * 2, 0.5], 0.2);
+          for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+            k.rod('alu', [sx * 3, sy * 3, -3.6], [(sx * w) / 2 - sx * 1.5, (sy * h) / 2 - sy * 1.5, -1.2], 1.3);
+            k.box('black', [(sx * w) / 2 - sx * 1.6, (sy * h) / 2 - sy * 1.6, -0.6], [3.4, 3.4, 2.4], 0.4);
+          }
+          k.rod('black', [0, 0, -5.4], [0, 0, -2.4], 9, 9, 24);
+          k.rod('steel', [0, 0, -6], [0, 0, -5.4], 4);
+          k.path('rubber', [[-w * 0.12, -h / 2 + 2, -1], [-w * 0.1, -h / 2 - 6, -4], [-1.5, -h / 2 - 16, -7]], 0.9);
+        } else if (f.style === 'pocket') {
+          k.box('shell', [0, 0, 0], [w, h, t], Math.min(1.2, t * 0.4));
+          k.box(accent, [0, 0, t / 2 - 0.35], [w + 0.15, h + 0.15, 0.3], 0.1);
+          if (bare) k.box('glow', [0, 0, t / 2], [w - lip * 2, h - lip * 2, 0.5], 0.2);
+          k.box('screen', [-w * 0.18, h * 0.12, -t / 2 - 0.05], [w * 0.36, h * 0.36, 0.1], 0);
+          for (let i = 0; i < 3; i++) k.rod('black', [w * (0.12 + i * 0.13), h / 2, 0], [w * (0.12 + i * 0.13), h / 2 + 0.3, 0], 0.9);
+          k.rod('steel', [0, 0, -t / 2 - 1], [0, 0, -t / 2], 1.6);
+        } else {
+          // A deep frame round the lit front, the back drawn in to its cooling fins and controls.
+          const deep = t >= 5;
+          const zb = deep ? t * 0.06 : -t / 2;
+          k.box('shell', [0, 0, (t / 2 + zb) / 2], [w, h, t / 2 - zb], Math.min(0.8, t * 0.3));
+          for (const s of [-1, 1]) {
+            k.box('black', [0, (s * (h - lip)) / 2, t / 2 + 0.3], [w, lip, 0.8], 0.2);
+            k.box('black', [(s * (w - lip)) / 2, 0, t / 2 + 0.3], [lip, h, 0.8], 0.2);
+          }
+          if (bare) k.box('glow', [0, 0, t / 2], [w - lip * 2, h - lip * 2, 0.5], 0);
+          const corners = [[w / 2, h / 2], [-w / 2, h / 2], [-w / 2, -h / 2], [w / 2, -h / 2]] as const;
+          if (deep) {
+            k.extrude('shell', corners.map(([x, yy]) => [x * 0.99, yy * 0.99] as const), zb, -t * 0.42, 0.84);
+            const n = Math.min(26, Math.floor((w * 0.8) / 2.6));
+            for (let i = 0; i < n; i++) {
+              const x = w * 0.8 * ((i + 0.5) / n - 0.5);
+              if (Math.abs(x) > Math.min(w * 0.18, 13)) k.box('black', [x, 0, -t * 0.42 - 0.6], [0.6, h * 0.66, 2], 0.1);
+            }
+          }
+          const bz = deep ? -t * 0.42 : -t / 2;
+          const [mw, mh] = [Math.min(w * 0.34, 24), Math.min(h * 0.62, 24)];
+          const md = deep ? 3.2 : 1.6;
+          k.box('metal', [0, 0, bz - md / 2], [mw, mh, md], 0.6);
+          k.box('screen', [0, mh * 0.24, bz - md - 0.05], [mw * 0.56, mh * 0.3, 0.2], 0);
+          for (const i of [-1, 0, 1]) k.rod('rubber', [i * mw * 0.28, -mh * 0.12, bz - md - 0.9], [i * mw * 0.28, -mh * 0.12, bz - md], mw * 0.13);
+          for (const i of [-1, 1]) k.rod('black', [i * mw * 0.2, -mh * 0.36, bz - md - 0.6], [i * mw * 0.2, -mh * 0.36, bz - md], mw * 0.15);
+          if (deep && h > 24) k.path('black', [[-w * 0.13, h * 0.42, -t * 0.2], [-w * 0.13, h / 2 + 4, -t * 0.26], [w * 0.13, h / 2 + 4, -t * 0.26], [w * 0.13, h * 0.42, -t * 0.2]], 1.8);
         }
       }
-      if (f.style === 'panel') hang(w / 2, h / 2 + 3, 0);
+      if (f.style === 'panel') hang(w / 2, h / 2 + 4, 0, true);
       else {
         behind = true;
         pivot = f.style === 'mat' ? -4 : -front - 1;
@@ -257,12 +494,16 @@ export function fixtureModel(f: FixtureSpec): Fixture {
       break;
     }
     case 'ring': {
+      // A flat ring: the diffuser in front, ribs round the back, a bar across it to the stand.
       const r = w / 2;
-      const t = r * 0.16;
-      const pts = (rr: number) => Array.from({ length: 13 }, (_, i) => [r - t + Math.cos((i / 12) * Math.PI * 2) * rr, Math.sin((i / 12) * Math.PI * 2) * rr] as const);
-      k.turned('glow', [0, 0, 1.2], pts(t * 0.86).reverse(), 48);
-      k.turned('shell', [0, 0, -0.6], pts(t).reverse(), 48);
-      k.box('black', [0, 0, -t - 0.6], [3, r * 2 - t, 1.4], 0.4);
+      const inner = r * 0.68;
+      const t = Math.min(2.2, r * 0.12);
+      k.turned('shell', [0, 0, 0], [[inner, t], [inner, -t * 0.7], [inner + 0.8, -t], [r - 0.8, -t], [r, -t * 0.7], [r, t]].map(([a, b]) => [a!, b!] as const).reverse(), 56);
+      k.turned('shell', [0, 0, 0], [[inner, -t], [inner, t]], 56, true);
+      k.turned('glow', [0, 0, 0], [[r - 0.5, t * 0.8], [r - 0.9, t * 1.15], [inner + 0.9, t * 1.15], [inner + 0.5, t * 0.8]], 56);
+      for (let i = 0; i < 40; i++) k.group([0, 0, -t], [0, 0, i * 9], () => k.group([(r + inner) / 2, 0, 0], [0, 0, 28], () => k.box('black', [0, 0, 0], [(r - inner) * 0.72, 0.5, 0.5], 0.1)));
+      k.box('black', [0, 0, -t - 0.7], [2.6, r * 2 - 1, 1.2], 0.4);
+      k.box('black', [0, -r * 0.4, -t - 1.6], [6, 9, 1.8], 0.5);
       behind = true;
       pivot = -t - 1.4;
       front = t;
@@ -273,9 +514,25 @@ export function fixtureModel(f: FixtureSpec): Fixture {
       const r = f.style === 'air-tube' ? Math.max(4, d / 2) : Math.max(1.8, d / 2);
       k.group([0, 0, 0], f.upright ? [0, 0, 90] : [0, 0, 0], () => {
         const cap = Math.min(4, w * 0.05);
-        k.rod('glow', [-w / 2 + cap, 0, 0], [w / 2 - cap, 0, 0], r * 2, r * 2, 20);
-        k.box('shell', [0, 0, -r * 0.55], [w - cap, r * 1.5, r * 0.95], 0.3);
-        for (const s of [-1, 1]) k.rod('black', [s * (w / 2 - cap), 0, 0], [(s * w) / 2, 0, 0], r * 2.15, r * 2.15, 20);
+        if (f.make === 'bar') {
+          // A square extrusion with a flat lit face.
+          k.box('glow', [0, 0, r * 0.35], [w - cap * 2, r * 1.9, r * 1.2], 0.5);
+          k.box('shell', [0, 0, -r * 0.4], [w - cap, r * 2, r * 1.2], 0.25);
+          for (const s of [-1, 1]) k.box('black', [s * (w / 2 - cap / 2), 0, 0], [cap, r * 2.06, r * 2.06], 0.3);
+        } else {
+          k.rod('glow', [-w / 2 + cap, 0, 0], [w / 2 - cap, 0, 0], r * 2, r * 2, 24);
+          // The spine down its back, with a rail to clip onto and the controls near one end.
+          k.box('shell', [0, 0, -r * 0.62], [w - cap, r * 1.45, r * 0.85], 0.3);
+          k.box('alu', [0, 0, -r * 1.08], [w * 0.9, r * 0.5, 0.25], 0);
+          for (const s of [-1, 1]) {
+            k.rod('black', [s * (w / 2 - cap), 0, 0], [s * (w / 2 - 0.3), 0, 0], r * 2.12, r * 2.12, 24);
+            k.rod('metal', [s * (w / 2 - 0.3), 0, 0], [(s * w) / 2, 0, 0], r * 1.7, r * 1.6, 24);
+          }
+        }
+        k.box('screen', [w / 2 - cap - 6, 0, -r * 1.08], [4, r * 0.8, 0.35], 0);
+        // An eye at the top end for a safety line.
+        k.path('steel', [[-w / 2, r * 0.4, 0], [-w / 2 - 1.2, r * 0.25, 0], [-w / 2 - 1.2, -r * 0.25, 0], [-w / 2, -r * 0.4, 0]], 0.4);
+        if (f.style === 'air-tube') for (let i = 1; i < Math.round(w / 22); i++) k.rod('linen', [-w / 2 + (i * w) / Math.round(w / 22) - 0.3, 0, 0], [-w / 2 + (i * w) / Math.round(w / 22) + 0.3, 0, 0], r * 2.02, r * 2.02, 24);
       });
       if (!f.upright) {
         k.box('black', [0, -1, -r * 0.4], [3, r * 2 + 3, r * 2 + 1.5], 0.5);
@@ -288,20 +545,57 @@ export function fixtureModel(f: FixtureSpec): Fixture {
     case 'lantern':
     case 'balloon': {
       const r = w / 2;
-      drop = r * 0.92;
-      const ry = f.style === 'balloon' ? r * 0.86 : r * 0.92;
-      k.ball('glow', [0, 0, 0], [r, ry, r], 36);
-      if (f.style === 'lantern') {
-        // Bamboo hoops, and the rings top and bottom.
-        for (let i = 1; i < 12; i++) {
-          const a = (i / 12) * Math.PI;
-          const rr = Math.sin(a) * r + 0.12;
-          const y = Math.cos(a) * ry;
-          k.group([0, y, 0], [90, 0, 0], () => k.turned('glowSoft', [0, 0, 0], [[rr, -0.22], [rr + 0.18, 0], [rr, 0.22]], 36));
+      if (f.make === 'spacelight') {
+        // A silk skirt on a round frame, black round the top, the lamps inside showing through.
+        const tall = r * 2.1;
+        k.group([0, 0, 0], [-90, 0, 0], () => {
+          k.turned('glowSoft', [0, 0, 0], [[r * 0.96, tall * 0.44], [r, tall * 0.1]], 40);
+          k.turned('glow', [0, 0, 0], [[r, tall * 0.1], [r, -tall * 0.36]].reverse() as [number, number][], 40);
+          k.turned('glowSoft', [0, 0, 0], [[r * 0.98, -tall * 0.5], [r, -tall * 0.36]], 40);
+          k.turned('glow', [0, 0, 0], [[0, -tall * 0.5], [r * 0.98, -tall * 0.5]], 40);
+          k.turned('fabric', [0, 0, 0], [[r * 1.01, tall * 0.4], [r * 1.01, tall * 0.5], [0, tall * 0.5]], 40);
+          for (const z of [-0.5, -0.03, 0.4]) k.turned('alu', [0, 0, 0], [[r, tall * z - 0.7], [r + 0.7, tall * z], [r, tall * z + 0.7]], 40);
+        });
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3;
+          k.path('black', [[Math.cos(a) * r * 0.9, tall * 0.5, Math.sin(a) * r * 0.9], [0, tall * 0.5 + 9, 0]], 0.7);
+          k.rod('black', [Math.cos(a) * r * 0.5, tall * 0.5, Math.sin(a) * r * 0.5], [Math.cos(a) * r * 0.5, tall * 0.5 + 4, Math.sin(a) * r * 0.5], 6);
         }
-        for (const s of [-1, 1]) k.group([0, s * (ry - 0.6), 0], [90, 0, 0], () => k.turned('black', [0, 0, 0], [[r * 0.2, -0.8], [r * 0.24, 0], [r * 0.2, 0.8]], 24));
+        drop = tall / 2 + 9;
+        break;
+      }
+      const ry = f.style === 'balloon' ? r * 0.9 : r * 0.88;
+      k.ball('glow', [0, 0, 0], [r, ry, r], 40);
+      // The seams between its panels, from pole to pole.
+      const panels = f.style === 'balloon' ? 12 : 8;
+      for (let i = 0; i < panels; i++) {
+        const a = (i / panels) * Math.PI * 2;
+        const arc = Array.from({ length: 13 }, (_, q) => {
+          const t = ((q + 0.6) / 13.2) * Math.PI;
+          return [Math.sin(t) * Math.cos(a) * (r + 0.05), Math.cos(t) * (ry + 0.05), Math.sin(t) * Math.sin(a) * (r + 0.05)] as P3;
+        });
+        k.path('glowSoft', arc, Math.max(0.5, r * 0.018));
+      }
+      if (f.style === 'lantern') {
+        // What it hangs from (upside down on a stand): the head with its mount, and the black skirt round it.
+        const hw = Math.min(13, r * 0.4);
+        y.group([0, -ry + 2, 0], [90, 0, 0], () => {
+          y.turned('fabric', [0, 0, 0], [[r * 0.5, -r * 0.13], [r * 0.34, -0.5], [hw * 0.55, 1.6], [0, 1.6]], 32);
+          y.turned('alu', [0, 0, 0], [[hw * 0.62, 1], [hw * 0.62, 3.6], [0, 3.6]], 28);
+        });
+        y.box('shell', [0, -ry - 3 - hw * 0.85, 0], [hw, hw * 1.8, hw], 1.4);
+        for (let i = 0; i < 6; i++) y.box('black', [0, -ry - 4 - hw * (0.9 + i * 0.12), 0], [hw + 0.4, hw * 0.05, hw * 0.7], 0.1);
+        for (const s of [-1, 1]) y.box('metal', [s * (hw / 2 + 1), -ry - 3 - hw * 1.35, 0], [0.7, hw * 1.5, 3], 0.3);
+        y.box('metal', [0, -ry - 3 - hw * 2.1, 0], [hw + 2.7, 0.9, 3], 0.3);
+        receiver(y, -ry - 3 - hw * 2.1, 0);
+        drop = ry + 3 + hw * 2.1 + 7;
       } else {
-        for (const s of [-1, 1]) k.group([0, s * (ry - 0.6), 0], [90, 0, 0], () => k.turned('fabric', [0, 0, 0], [[0, -1.5], [r * 0.3, -1.5], [r * 0.3, 1.5], [0, 1.5]], 24));
+        for (const s of [-1, 1]) k.group([0, s * (ry - 0.6), 0], [90, 0, 0], () => k.turned('fabric', [0, 0, 0], [[0, -1.5], [r * 0.24, -1.5], [r * 0.24, 1.5], [0, 1.5]], 24));
+        for (let i = 0; i < 3; i++) {
+          const a = ((i * 120 + 90) * Math.PI) / 180;
+          k.rod('steel', [Math.cos(a) * r * 0.24, -ry, Math.sin(a) * r * 0.24], [0, -ry - r * 0.22, 0], 0.7);
+        }
+        drop = ry + r * 0.22;
       }
       break;
     }
@@ -350,8 +644,21 @@ export function fixtureModel(f: FixtureSpec): Fixture {
         break;
       case 'lantern':
       case 'dome':
-        k.ball('glow', [0, 0, front + m.w * 0.45], [m.w / 2, m.w / 2, m.w / 2], 32);
-        k.turned('black', [0, 0, 0], [[ring / 2 + 1, front - 0.5], [ring / 2 + 1, front + 1.5], [0, front + 1.5]], 24);
+        k.ball('glow', [0, 0, front + m.w * 0.45], [m.w / 2, m.w / 2, m.w / 2], 36);
+        if (m.type === 'lantern') {
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2;
+            const R = m.w / 2 + 0.05;
+            k.path('glowSoft', Array.from({ length: 11 }, (_, q) => {
+              const t = ((q + 0.8) / 11.6) * Math.PI;
+              return [Math.sin(t) * Math.cos(a) * R, Math.sin(t) * Math.sin(a) * R, front + m.w * 0.45 - Math.cos(t) * R] as P3;
+            }), Math.max(0.5, m.w * 0.009));
+          }
+          // The black skirt round the back.
+          const R = m.w / 2 + 0.4;
+          k.turned('fabric', [0, 0, 0], [0.12, 0.35, 0.6, 0.8].map((t) => [Math.sin(t) * R, front + m.w * 0.45 - Math.cos(t) * R] as const), 24);
+        }
+        k.turned('alu', [0, 0, 0], [[ring / 2 + 1, front - 0.5], [ring / 2 + 1, front + 1.5], [0, front + 1.5]], 24);
         front += m.w * 0.95;
         faceW = faceH = m.w;
         break;
@@ -359,9 +666,16 @@ export function fixtureModel(f: FixtureSpec): Fixture {
       case 'projection':
       case 'adapter': {
         const r = m.w / 2;
-        k.turned('shell', [0, 0, 0], [[r * 0.7, front], [r * 0.95, front + depth * 0.2], [r * 0.95, front + depth * 0.8], [r, front + depth * 0.82], [r, front + depth], [r * 0.84, front + depth], [r * 0.84, front + depth - 2]], 32);
-        k.turned('black', [0, 0, 0], [[r * 0.97, front + depth * 0.4], [r * 1.02, front + depth * 0.42], [r * 1.02, front + depth * 0.58], [r * 0.97, front + depth * 0.6]], 32);
-        if (m.type !== 'adapter') k.turned('glow', [0, 0, 0], [[r * 0.84, front + depth - 2], [r * 0.5, front + depth - 1], [0, front + depth - 0.4]], 32);
+        const lens = r * 0.84;
+        k.turned('shell', [0, 0, 0], [[0, front], [r * 0.66, front], [r * 0.9, front + depth * 0.2], [r * 0.92, front + depth * 0.8], [r, front + depth * 0.84], [r, front + depth], [lens, front + depth], [lens, front + depth - 2]], 36);
+        // The ribbed zoom ring round it, a smooth band, and the ears for barn doors.
+        for (let i = 0; i < 28; i++) k.group([0, 0, 0], [0, 0, (i * 360) / 28], () => k.box('black', [r * 0.93, 0, front + depth * 0.5], [r * 0.05, r * 0.09, depth * 0.36], 0.1));
+        k.turned('metal', [0, 0, 0], [[r * 0.91, front + depth * 0.72], [r * 0.95, front + depth * 0.74], [r * 0.95, front + depth * 0.78], [r * 0.91, front + depth * 0.8]], 36);
+        if (m.type !== 'adapter') {
+          for (const a of [45, 135, 225, 315]) k.group([0, 0, 0], [0, 0, a], () => k.box('black', [r * 1.03, 0, front + depth - 0.4], [r * 0.12, r * 0.22, 2], 0.3));
+          if (m.type === 'fresnel') fresnelLens(k, front + depth - 0.8, lens);
+          else k.turned('glow', [0, 0, 0], [[lens, front + depth - 2], [lens * 0.6, front + depth - 1], [0, front + depth - 0.4]], 32);
+        }
         front += depth;
         faceW = faceH = m.w;
         round = true;
@@ -400,7 +714,7 @@ export function fixtureModel(f: FixtureSpec): Fixture {
     }
     gel = g.done();
   }
-  return { head: k.done(), yoke: y.done(), pivot, drop, behind, lamp: f.style === 'practical', gel, face, doors };
+  return { head: k.done(), yoke: y.done(), pivot, drop, behind, hung: f.make === 'spacelight', lamp: f.style === 'practical', gel, face, doors };
 }
 
 /** A light stand up to `h` cm: tripod legs with braces, three sections with their collars. */
@@ -411,45 +725,61 @@ export function standModel(h: number, kind: 'light' | 'c' | 'combo' | 'lamp' = '
     return k.done();
   }
   const c = kind === 'c';
-  const fat = kind === 'combo' ? 1.35 : 1;
-  const stuff: Stuff = c ? 'silver' : 'metal';
-  const collar = Math.min(h * 0.5, c ? 28 : 52 * fat);
+  const combo = kind === 'combo';
+  const fat = combo ? 1.35 : 1;
+  // C-stands and combos are chromed steel, light stands black aluminium.
+  const stuff: Stuff = kind === 'light' ? 'metal' : 'silver';
+  const collar = Math.min(h * 0.5, c ? 24 : combo ? 74 : 56);
+  const low = c ? 0 : collar * (combo ? 0.46 : 0.34);
   for (const [i, a] of [90, 210, 330].entries()) {
     const x = Math.cos((a * Math.PI) / 180);
     const z = Math.sin((a * Math.PI) / 180);
     if (c) {
-      // A turtle base: each leg bends out, at its own height.
-      const y = collar - i * 5;
-      k.path(stuff, [[x * 2, y, z * 2], [x * 12, y + 1, z * 12], [x * 34, 4, z * 34], [x * 42, 1.6, z * 42]], 2.5);
+      // A turtle base: each leg runs out level at its own height, then bends down to the floor.
+      const y = collar - i * 4.6;
+      const foot = 45 - i * 1.2;
+      const knee = foot - 2.5 - y * 0.42;
+      k.path(stuff, [[x * 2, y, z * 2], [x * (knee - 3), y, z * (knee - 3)], [x * knee, y - 1.6, z * knee], [x * foot, 1.6, z * foot]], 2.6);
+      k.rod('rubber', [x * (foot - 0.5), 2.4, z * (foot - 0.5)], [x * (foot + 0.4), 0, z * (foot + 0.4)], 3);
     } else {
-      const R = 48 * fat;
-      k.rod(stuff, [x * 3, collar, z * 3], [x * R, 1.5, z * R], 2.1 * fat);
-      k.rod(stuff, [x * 3, collar * 0.3, z * 3], [x * R * 0.52, collar * 0.5, z * R * 0.52], 1.4 * fat);
-      k.ball('rubber', [x * R, 1.6, z * R], [1.8, 1.6, 1.8], 10);
+      // Straight legs from the upper collar, each held by a brace from the lower one.
+      const R = combo ? 62 : 48;
+      k.rod(stuff, [x * 3, collar, z * 3], [x * R, 1.8, z * R], 2 * fat);
+      const t = combo ? 0.56 : 0.5;
+      k.rod(combo ? 'metal' : stuff, [x * 3, low, z * 3], [x * (3 + (R - 3) * t), collar + (1.8 - collar) * t, z * (3 + (R - 3) * t)], 1.5 * fat);
+      k.rod('rubber', [x * (R - 1), 3, z * (R - 1)], [x * (R + 0.6), 0, z * (R + 0.6)], 2.8 * fat);
     }
   }
   const s = [0.42, 0.72, 1].map((t) => Math.max(collar + 4, h * t));
-  let y = c ? collar - 14 : collar * 0.25;
-  [3.6, 2.9, 2.2].forEach((d, i) => {
-    k.rod(stuff, [0, y, 0], [0, s[i]!, 0], d * fat);
+  let y = c ? collar - 12 : low - 6;
+  [c ? 3.2 : 3.5, c ? 2.6 : 2.9, c ? 2 : 2.3].forEach((d, i) => {
+    k.rod(stuff, [0, y, 0], [0, s[i]!, 0], d * fat, d * fat, 16);
     if (i < 2 && s[i]! < h - 1) {
-      k.rod('black', [0, s[i]! - 5, 0], [0, s[i]!, 0], (d + 1.6) * fat);
-      k.rod('black', [0, s[i]! - 2.5, 0], [4.4 * fat, s[i]! - 2.5, 0], 1.3);
-      k.box('black', [5 * fat, s[i]! - 2.5, 0], [1.4, 4, 1.4], 0.5);
+      // Where each riser locks: a collar with its T-handle.
+      k.rod(c || combo ? 'steel' : 'black', [0, s[i]! - 6, 0], [0, s[i]!, 0], (d + 1.5) * fat, (d + 1.5) * fat, 16);
+      const turn = i ? -1 : 1;
+      k.rod('steel', [0, s[i]! - 3, 0], [turn * 4.6 * fat, s[i]! - 3, 0], 1.1);
+      k.rod('black', [turn * 4.8 * fat, s[i]! - 5.4, 0], [turn * 4.8 * fat, s[i]! - 0.6, 0], 1.5);
     }
     y = s[i]! - 4;
   });
-  k.rod('black', [0, collar - 2, 0], [0, collar + 2.5, 0], 6 * fat);
+  if (c) k.rod('steel', [0, collar - 12, 0], [0, collar + 2, 0], 4.4, 4.4, 16);
+  else for (const v of [collar, low]) k.rod(combo ? 'steel' : 'black', [0, v - 2, 0], [0, v + 2.5, 0], 6 * fat, 6 * fat, 16);
   return k.done();
 }
 
 /** A grip head: the two discs that clamp an arm, with the T-handle. */
 export function gripHead(): Model {
   const k = new Kit();
-  k.rod('silver', [0, 0, -2.6], [0, 0, 2.6], 6.4);
-  k.rod('steel', [0, 0, 2.6], [0, 0, 5], 2);
-  k.rod('steel', [-4, 0, 5], [4, 0, 5], 1.3);
-  k.rod('silver', [0, -6, 0], [0, 0, 0], 3.6);
+  // Two discs with teeth between them, the grooves arms go in, and a T-handle.
+  k.rod('silver', [0, 0, -2.6], [0, 0, -0.3], 6.4, 6.4, 24);
+  k.rod('silver', [0, 0, 0.3], [0, 0, 2.6], 6.4, 6.4, 24);
+  k.rod('black', [0, 0, -0.4], [0, 0, 0.4], 5.4, 5.4, 24);
+  for (const v of [-1, 1]) k.rod('steel', [0, 0, v * 2.6], [0, 0, v * 3.1], 4, 3.6, 24);
+  k.rod('steel', [0, 0, 2.6], [0, 0, 5.6], 1.6);
+  k.path('silver', [[-3.8, 0.8, 5.8], [0, 0, 5.6], [3.8, -0.8, 5.8]], 1.6);
+  k.rod('silver', [0, -6, 0], [0, -2, 0], 3.6);
+  k.rod('black', [0, -4.6, 0], [3.4, -4.6, 0], 1.1);
   return k.done();
 }
 

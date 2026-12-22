@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { bestBatteryOutputPct, isFullyWeatherSealed, isWeatherSealed, sizeClass } from '../catalog/classify';
 import { modifiersFor } from '../catalog/modifiers';
 import { standInModifiers } from '../catalog/standIns';
-import { COB_HEADS, isCobStandIn, isMainModifier, withAccessory, withCobHead, withMainModifier } from '../model/standInModifiers';
+import { COB_HEADS, isCobStandIn, doorsOnLens, isMainModifier, withAccessory, withCobHead, withMainModifier } from '../model/standInModifiers';
 import { MODIFIERS } from '../catalog/data';
 import type { Fixture, Modifier, ModifierType } from '../catalog/schema';
 import { FABRIC_KIND_LABEL, FABRICS, takesFabric, type FabricKind } from '../library/fabrics';
@@ -1391,7 +1391,7 @@ function ModifierSection({
   const mains = fits.filter(isMainModifier);
   if (main && !mains.includes(main)) mains.push(main);
   const extras = attached.filter((m) => m !== main);
-  const addable = fits.filter((m) => !isMainModifier(m) && !ids.includes(m.id));
+  const addable = doorsOnLens(item, fits).filter((m) => !isMainModifier(m) && !ids.includes(m.id));
   const rig = itemRigWeightKg(item);
   // Stand-ins that take nothing (a practical lamp, a balloon) have nothing to show here.
   if (!fixture && !cob && !fits.length && !attached.length) return null;
@@ -1426,7 +1426,7 @@ function ModifierSection({
       ))}
       {addable.length > 0 && (
         <select id="light-accessory" value="" onChange={(e) => e.target.value && setLight(withAccessory(item, e.target.value, true))} aria-label="Add grid, barn doors or other accessory">
-          <option value="">+ Add {addable.every((m) => m.type === 'grid') ? 'a grid' : 'grid, barn doors…'}</option>
+          <option value="">+ Add {addable.every((m) => m.type === 'grid') ? 'a grid' : addable.some((m) => m.type === 'barndoors') ? (addable.every((m) => m.type === 'barndoors') ? 'barn doors' : 'grid, barn doors…') : 'a grid or other accessory'}</option>
           <ModifierOptions list={addable} />
         </select>
       )}

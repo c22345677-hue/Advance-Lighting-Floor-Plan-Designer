@@ -41,6 +41,7 @@ const STAND_IN: Record<string, { w: number; tech: 'led' | 'tungsten' | 'hmi' }> 
   'generic.light.practical': { w: 10, tech: 'led' },
   'generic.light.balloon': { w: 400, tech: 'led' },
   'generic.light.spacelight': { w: 1000, tech: 'tungsten' },
+  'generic.light.cob-fresnel': { w: 300, tech: 'led' },
   'generic.light.cob-softbox': { w: 600, tech: 'led' },
   'generic.light.cob-stripbox': { w: 300, tech: 'led' },
   'generic.light.cob-lantern': { w: 300, tech: 'led' },

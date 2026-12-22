@@ -5,8 +5,8 @@ import type { Geometry, P3 } from './sculpt';
 
 /** What a piece is made of (see `viewer.ts` for how each looks). */
 export type Stuff =
-  | 'glow' | 'glowSoft' | 'gel' | 'shell' | 'metal' | 'steel' | 'silver' | 'black' | 'fabric' | 'rubber' | 'glass' | 'screen'
-  | 'wood' | 'darkWood' | 'paleWood' | 'white' | 'cream' | 'upholstery' | 'linen' | 'leaf' | 'bark' | 'pot' | 'paint' | 'diffusion' | 'green' | 'chroma' | 'blue' | 'red' | 'books1' | 'books2' | 'books3';
+  | 'glow' | 'glowSoft' | 'glowDim' | 'gel' | 'shell' | 'metal' | 'steel' | 'silver' | 'black' | 'fabric' | 'rubber' | 'glass' | 'screen'
+  | 'wood' | 'darkWood' | 'paleWood' | 'white' | 'cream' | 'upholstery' | 'linen' | 'leaf' | 'bark' | 'pot' | 'paint' | 'diffusion' | 'green' | 'chroma' | 'blue' | 'red' | 'azure' | 'alu' | 'books1' | 'books2' | 'books3';
 
 interface Bucket {
   p: number[];
@@ -151,6 +151,67 @@ export class Kit {
       }
     }
     this.raw(s, p, n, idx);
+  }
+
+  /**
+   * A shape cut along z from `z0` to `z1`: its outline is [x, y] in order round (0, `cy`), which
+   * every corner must be in sight of. Shallow bends are smoothed. `end`: the size of the far
+   * end; `open`: no lids.
+   */
+  extrude(s: Stuff, outline: readonly (readonly [number, number])[], z0: number, z1: number, end = 1, cy = 0, open = false) {
+    const p: number[] = [];
+    const n: number[] = [];
+    const idx: number[] = [];
+    const tri = (a: number, b: number, c: number) => {
+      const at = (k: number, j: number) => p[k * 3 + j]!;
+      const u = [0, 1, 2].map((j) => at(b, j) - at(a, j)) as [number, number, number];
+      const v = [0, 1, 2].map((j) => at(c, j) - at(a, j)) as [number, number, number];
+      const out = (u[1] * v[2] - u[2] * v[1]) * n[a * 3]! + (u[2] * v[0] - u[0] * v[2]) * n[a * 3 + 1]! + (u[0] * v[1] - u[1] * v[0]) * n[a * 3 + 2]!;
+      if (out < 0) idx.push(a, b, c);
+      else idx.push(a, c, b);
+    };
+    const N = outline.length;
+    const far = outline.map(([x, y]) => [x * end, cy + (y - cy) * end] as const);
+    // Which way each side faces.
+    const faces = outline.map(([x, y], k) => {
+      const [x2, y2] = outline[(k + 1) % N]!;
+      const [fx, fy] = far[k]!;
+      const [u, v] = [[x2 - x, y2 - y, 0], [fx - x, fy - y, z1 - z0]] as const;
+      let m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const l = Math.hypot(m[0]!, m[1]!, m[2]!) || 1;
+      const sign = m[0]! * ((x + x2) / 2) + m[1]! * ((y + y2) / 2 - cy) < 0 ? -1 : 1;
+      m = m.map((q) => (q / l) * sign);
+      return m as unknown as P3;
+    });
+    const soft = (a: P3, b: P3): P3 => {
+      if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0.8) return a;
+      const m = [a[0] + b[0], a[1] + b[1], a[2] + b[2]] as const;
+      const l = Math.hypot(...m);
+      return [m[0] / l, m[1] / l, m[2] / l];
+    };
+    for (let k = 0; k < N; k++) {
+      const j = (k + 1) % N;
+      const [na, nb] = [soft(faces[k]!, faces[(k + N - 1) % N]!), soft(faces[k]!, faces[j]!)];
+      const base = p.length / 3;
+      p.push(...outline[k]!, z0, ...outline[j]!, z0, ...far[k]!, z1, ...far[j]!, z1);
+      n.push(...na, ...nb, ...na, ...nb);
+      tri(base, base + 1, base + 3);
+      tri(base, base + 3, base + 2);
+    }
+    for (const [pts, z, nz] of open ? [] : [[outline, z0, z1 > z0 ? -1 : 1], [far, z1, z1 > z0 ? 1 : -1]] as const) {
+      const base = p.length / 3;
+      p.push(0, cy, z, ...pts.flatMap(([x, y]) => [x, y, z]));
+      for (let k = 0; k <= N; k++) n.push(0, 0, nz);
+      for (let k = 0; k < N; k++) tri(base, base + 1 + k, base + 1 + ((k + 1) % N));
+    }
+    this.raw(s, p, n, idx);
+  }
+
+  /** A shape by its outline from the side, as [z, y] round (`cz`, 0), `w` wide about x = `x`. */
+  side(s: Stuff, zy: readonly (readonly [number, number])[], w: number, x = 0) {
+    const cz = zy.reduce((v, q) => v + q[0], 0) / zy.length;
+    const cy = zy.reduce((v, q) => v + q[1], 0) / zy.length;
+    this.group([x - w / 2, 0, cz], [0, 90, 0], () => this.extrude(s, zy.map(([z, y]) => [cz - z, y] as const), 0, w, 1, cy));
   }
 
   /** A round bar between two points. */

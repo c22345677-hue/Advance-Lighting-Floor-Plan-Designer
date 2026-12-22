@@ -1,7 +1,7 @@
 // Links placed items to the gear catalogue: fixture lookup, power totals, rig weight, stands.
 import { FIXTURES, MODIFIERS, STANDS } from '../catalog/data';
 import { isWeatherSealed, riggingPicks, sizeClass, type SizeClass } from '../catalog/classify';
-import { STAND_IN_MODIFIERS } from '../catalog/standIns';
+import { COB_FRESNEL_LENS, STAND_IN_MODIFIERS } from '../catalog/standIns';
 import { rigWeightKg } from '../catalog/modifiers';
 import type { Fixture, Modifier, Stand } from '../catalog/schema';
 import { libraryItem, type Shape } from '../library/items';
@@ -20,8 +20,13 @@ export const standById = (id: string | undefined): Stand | undefined => (id ? ST
 export const itemFixture = (item: Item): Fixture | undefined =>
   item.kind === 'light' ? fixtureById(item.catalogId) : undefined;
 
-export const itemModifiers = (item: Item): Modifier[] =>
-  (item.light?.modifierIds ?? []).map(modifierById).filter((m): m is Modifier => !!m);
+/** Stand-ins that are a head with a lens on it: the lens is there without being picked. */
+const BUILT_IN: Record<string, string> = { 'generic.light.cob-fresnel': COB_FRESNEL_LENS };
+
+export const itemModifiers = (item: Item): Modifier[] => {
+  const own = BUILT_IN[item.catalogId ?? ''];
+  return [...(own ? [own] : []), ...(item.light?.modifierIds ?? [])].map(modifierById).filter((m): m is Modifier => !!m);
+};
 
 /** Head + modifiers, kg. Null when no fixture is picked or a weight is unknown. */
 export function itemRigWeightKg(item: Item): number | null {

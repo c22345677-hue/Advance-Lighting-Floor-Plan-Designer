@@ -438,22 +438,43 @@ export const LightLayer = memo(function LightLayer({
     return () => cancelAnimationFrame(ease.current);
   }, [targets]);
 
-  /** This gesture: when it was last drawn, the usual time between drawings, and whether that's too long. */
+  /** While things or the view move: when it was last drawn, the usual time between drawings, and
+   *  whether that's too long. A device that was slow once starts the next move that way. */
   const speed = useRef({ at: 0, gap: 16, slow: false });
+  /** How the plan last sat on screen, and what sharpens the drawing once it stays put. */
+  const sight = useRef({ at: '', until: 0, timer: 0 });
+  useEffect(() => () => window.clearTimeout(sight.current.timer), []);
   const draw = useCallback(
     (ctx: Konva.Context) => {
       const v = speed.current;
-      if (!moving) speed.current = { at: 0, gap: 16, slow: false };
-      else {
-        const now = performance.now();
+      const now = performance.now();
+      // Panning and zooming (not an export, which draws on a canvas of its own).
+      const n = nativeOf(ctx);
+      const own = shapeRef.current?.getLayer()?.getNativeCanvasElement() === n.canvas;
+      const eye = sight.current;
+      if (own) {
+        const { a, e, f } = n.getTransform();
+        const at = `${a} ${e} ${f}`;
+        if (eye.at && eye.at !== at) {
+          eye.until = now + 160;
+          window.clearTimeout(eye.timer);
+          eye.timer = window.setTimeout(() => {
+            eye.until = 0;
+            if (speed.current.slow) shapeRef.current?.getLayer()?.batchDraw();
+          }, 160);
+        }
+        eye.at = at;
+      }
+      const busy = own && (moving || now < eye.until);
+      if (own && !busy) Object.assign(v, { at: 0, gap: 16 });
+      else if (busy) {
         if (v.at && now - v.at < 400) v.gap += (now - v.at - v.gap) * 0.4;
         v.at = now;
         // Stays that way until it's let go, or it would flicker between the two.
         v.slow ||= v.gap > 26;
       }
-      RES = moving && v.slow ? QUICK_RES : FULL_RES;
+      RES = busy && v.slow ? QUICK_RES : FULL_RES;
       const throwOf = (id: string, fallback: number) => shown.current.get(id) ?? fallback;
-      const n = nativeOf(ctx);
       // Each light's beam and shadows drawn at its eased length.
       const eased = lights.map((l) => ({ ...l, source: { ...l.source, throwCm: throwOf(l.source.lightId, l.source.throwCm) } }));
       if (showShadows) {

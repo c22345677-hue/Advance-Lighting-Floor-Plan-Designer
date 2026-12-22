@@ -93,6 +93,7 @@ const P = (id: string, name: string, style: string, w: number, d: number): Libra
 
 export const LIBRARY: LibraryItem[] = [
   L('cob', 'COB + reflector', 'cob', 30, 45, 55),
+  L('cob-fresnel', 'COB + fresnel lens', 'cob', 22, 38, 45),
   L('cob-softbox', 'COB + softbox', 'cob', 90, 95, 100),
   L('cob-stripbox', 'COB + strip box', 'cob', 35, 75, 90),
   L('cob-lantern', 'COB + lantern', 'inflatable', 65, 65, 360),

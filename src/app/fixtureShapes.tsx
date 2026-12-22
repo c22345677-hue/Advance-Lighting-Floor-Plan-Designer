@@ -48,11 +48,12 @@ function grey(s: string): string {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** Housing finishes. */
-const FINISH = {
-  black: { base: '#2b2e33', hi: '#545a63', lo: '#141518' },
-  // Tungsten fresnels: the classic blue.
-  blue: { base: '#2c5c8f', hi: '#6a9bcd', lo: '#173556' },
+/** Black housings, as nearly all are. */
+const BODY = { base: '#2b2e33', hi: '#545a63', lo: '#141518' };
+/** What else is painted: the end plates of tungsten and HMI heads, the back of some LED lights. */
+const PAINT = {
+  blue: { base: '#2470ad', hi: '#6db0e2', lo: '#123f66' },
+  red: { base: '#b3271f', hi: '#e06a5e', lo: '#6b1510' },
 } as const;
 const ALU = { base: '#9ba2ab', hi: '#eef1f4', lo: '#555b63' };
 const FABRIC = { base: '#202226', hi: '#3a3e45', lo: '#121315' };
@@ -62,6 +63,8 @@ interface Look {
   shell: string;
   shellHi: string;
   shellLo: string;
+  /** The painted parts; null when it's black all over. */
+  paint: { base: string; hi: string; lo: string } | null;
   metal: string;
   metalHi: string;
   metalLo: string;
@@ -87,8 +90,8 @@ interface Look {
 }
 
 function look(item: Item, c: CanvasColors, muted: boolean, glowOn: boolean): Look {
-  const tone: keyof typeof FINISH = TONE[item.catalogId ?? ''] ?? 'black';
-  const f = FINISH[tone];
+  const f = BODY;
+  const tone = paintOf(item.catalogId ?? '');
   const [r, g, b] = lightColor(item).rgb;
   const on = clamp((item.light?.intensityPct ?? 100) / 100, 0, 1);
   // Dimmed down, the face goes back towards dark glass.
@@ -106,6 +109,7 @@ function look(item: Item, c: CanvasColors, muted: boolean, glowOn: boolean): Loo
     shell: fade(f.base),
     shellHi: fade(f.hi),
     shellLo: fade(f.lo),
+    paint: tone && { base: fade(PAINT[tone].base), hi: fade(PAINT[tone].hi), lo: fade(PAINT[tone].lo) },
     metal: fade(ALU.base),
     metalHi: fade(ALU.hi),
     metalLo: fade(ALU.lo),
@@ -123,12 +127,8 @@ function look(item: Item, c: CanvasColors, muted: boolean, glowOn: boolean): Loo
   };
 }
 
-/** Housing colour by fixture, where it isn't black. */
-const TONE: Record<string, keyof typeof FINISH> = {
-  'generic.light.fresnel': 'blue',
-  'generic.light.fresnel-2k': 'blue',
-  'generic.light.hmi-fresnel': 'blue',
-};
+/** The colour a fixture is known by, where it has one. */
+const paintOf = (id: string): keyof typeof PAINT | null => (/^generic\.light\.(fresnel|hmi)/.test(id) ? 'blue' : /^(aputure|amaran)\./.test(id) ? 'red' : null);
 
 // ---- Drawing helpers ---------------------------------------------------------------------
 
@@ -154,6 +154,8 @@ const dome = (r: number, stops: Stops) => ({
 
 /** A box-section housing: highlight on the left shoulder, shade on the right. */
 const shellStops = (L: Look): Stops => [0, L.shellLo, 0.1, L.shellHi, 0.3, L.shell, 0.82, L.shell, 1, L.shellLo];
+/** …in the light's own paint. */
+const paintStops = (L: Look): Stops => (L.paint ? [0, L.paint.lo, 0.12, L.paint.hi, 0.34, L.paint.base, 0.8, L.paint.base, 1, L.paint.lo] : shellStops(L));
 /** A cylinder seen from above: bright down its top. */
 const tubeStops = (lo: string, hi: string, base: string): Stops => [0, lo, 0.28, base, 0.42, hi, 0.58, base, 1, lo];
 const aluStops = (L: Look): Stops => tubeStops(L.metalLo, L.metalHi, L.metal);
@@ -189,7 +191,10 @@ function SideYoke({ hw, y, len, size, L }: { hw: number; y: number; len: number;
         return (
           <Group key={s}>
             <Rect x={x} y={y - len / 2} width={arm} height={len} cornerRadius={arm / 2} {...gx(arm, tubeStops(L.shellLo, L.shellHi, L.shell))} {...hair(L.edge, 0.6)} />
-            <Knob x={s * (hw + arm + knob * 0.75)} y={y} r={knob} L={L} />
+            {/* The hub it tilts on, edge on; one side has the lever that locks it. */}
+            <Rect x={s < 0 ? -hw - arm - knob * 0.8 : hw + arm + 0.1} y={y - knob} width={knob * 0.7} height={knob * 2} cornerRadius={knob * 0.25} {...gy(knob * 2, tubeStops(L.shellLo, L.shellHi, L.shell))} {...hair(L.edge, 0.6)} />
+            {L.paint && <Rect x={s < 0 ? -hw - arm - knob * 1.05 : hw + arm + knob * 0.8} y={y - knob * 0.65} width={knob * 0.25} height={knob * 1.3} fill={L.paint.base} />}
+            {s > 0 && <Line points={[hw + arm + knob, y, hw + arm + knob * 1.6, y + knob * 0.3, hw + arm + knob * 1.9, y + knob * 2.2]} stroke={L.shell} strokeWidth={knob * 0.5} lineCap="round" lineJoin="round" />}
           </Group>
         );
       })}
@@ -219,15 +224,15 @@ function Grille({ x0, x1, y0, y1, L, glowing = 0 }: { x0: number; x1: number; y0
   );
 }
 
-/** A carry handle along the top: a round bar on two feet. */
-function TopHandle({ y0, y1, w, L }: { y0: number; y1: number; w: number; L: Look }) {
-  const foot = w * 1.3;
+/** The handle at the back of a COB light: two rails back to a bar across, the body showing between them. */
+function LoopHandle({ x, y0, y1, t, L }: { x: number; y0: number; y1: number; t: number; L: Look }) {
+  const pts = [-x * 0.82, y0, -x, y1 - t / 2, x, y1 - t / 2, x * 0.82, y0];
   return (
     <>
-      {[y0, y1].map((y) => (
-        <Rect key={y} x={-foot / 2} y={y - w * 0.3} width={foot} height={w * 0.6} cornerRadius={w * 0.25} fill={L.shellLo} opacity={0.8} />
-      ))}
-      <Rect x={-w / 2} y={y0} width={w} height={y1 - y0} cornerRadius={w / 2} {...gx(w, tubeStops(L.shellLo, L.shellHi, L.shell))} {...hair(L.edge, 0.6)} />
+      <Line points={pts} closed fill={L.shellLo} opacity={0.7} />
+      <Line points={pts} stroke={L.edge} strokeWidth={t * 1.25} lineCap="round" lineJoin="round" />
+      <Line points={pts} stroke={L.shell} strokeWidth={t} lineCap="round" lineJoin="round" />
+      <Line points={pts} stroke={L.shellHi} strokeWidth={t * 0.35} lineCap="round" lineJoin="round" />
     </>
   );
 }
@@ -236,7 +241,7 @@ function TopHandle({ y0, y1, w, L }: { y0: number; y1: number; w: number; L: Loo
 function MountRing({ y, w, depth, L }: { y: number; w: number; depth: number; L: Look }) {
   return (
     <>
-      <Rect x={w / 2 - depth * 0.4} y={y + depth * 0.15} width={depth * 1.6} height={depth * 0.7} cornerRadius={depth * 0.3} fill={L.shell} {...hair(L.edge, 0.6)} />
+      <Rect x={w / 2 - depth * 0.4} y={y + depth * 0.15} width={depth * 1.6} height={depth * 0.7} cornerRadius={depth * 0.3} fill={L.paint?.base ?? L.shell} {...hair(L.edge, 0.6)} />
       <Rect x={-w / 2} y={y} width={w} height={depth} cornerRadius={Math.min(1.5, depth * 0.35)} {...gx(w, aluStops(L))} {...hair(L.edge, 0.7)} />
       {[-0.28, 0.28].map((k) => (
         <Rect key={k} x={w * k - depth * 0.45} y={y + depth * 0.2} width={depth * 0.9} height={depth * 0.6} fill={L.metalLo} opacity={0.8} />
@@ -336,7 +341,7 @@ function Softbox({ y, ringW, w, depth, curved, L }: { y: number; ringW: number; 
   const outline: number[] = [];
   for (let k = 0; k <= 10; k++) outline.push(-sideAt(k / 10), y - (depth * k) / 10);
   for (let k = 10; k >= 0; k--) outline.push(sideAt(k / 10), y - (depth * k) / 10);
-  const rods = curved ? [-0.72, -0.36, 0, 0.36, 0.72] : [-0.5, 0.5];
+  const rods = curved ? [-0.92, -0.7, -0.38, 0, 0.38, 0.7, 0.92] : [-0.97, 0.97];
   const band = clamp(depth * 0.035, 0.8, 3);
   return (
     <>
@@ -346,6 +351,8 @@ function Softbox({ y, ringW, w, depth, curved, L }: { y: number; ringW: number; 
         for (let i = 0; i <= 8; i++) pts.push(k * sideAt(i / 8) * 0.96, y - (depth * i) / 8);
         return <Line key={k} points={pts} stroke={L.fabricHi} strokeWidth={clamp(w * 0.006, 0.25, 0.8)} opacity={0.9} />;
       })}
+      {/* White stitching a little further back, as on most of them. */}
+      <Line points={[-sideAt(0.9), front + depth * 0.1, sideAt(0.9), front + depth * 0.1]} stroke={L.metal} strokeWidth={clamp(w * 0.004, 0.2, 0.6)} dash={[1.6, 0.8]} opacity={0.6} />
       {/* Seam just behind the front, where the diffusion's velcro edge sits. */}
       <Line points={[-sideAt(0.94), front + depth * 0.06, sideAt(0.94), front + depth * 0.06]} stroke={L.fabricLo} strokeWidth={band * 0.5} />
       <LitBand x0={-hw} x1={hw} y={front + band / 2} t={band} L={L} blur={Math.max(3, w * 0.05)} />
@@ -360,9 +367,13 @@ function Reflector({ y, ringW, w, depth, L }: { y: number; ringW: number; w: num
   const rw = ringW / 2;
   return (
     <>
-      <Line points={[-rw, y, rw, y, hw, y - depth, -hw, y - depth]} closed {...gAt(-hw, 0, hw, 0, [0, L.metalLo, 0.22, L.metalHi, 0.4, L.metal, 0.7, L.metalLo, 0.88, L.metal, 1, L.metalLo])} {...rim(L)} />
+      <Line points={[-rw, y, rw, y, hw, y - depth, -hw, y - depth]} closed {...gAt(-hw, 0, hw, 0, [0, L.shellLo, 0.2, L.shellHi, 0.42, L.shell, 0.8, L.shellLo, 0.92, L.shell, 1, L.shellLo])} {...rim(L)} />
+      {/* Slots round its neck let the heat out. */}
+      {[-0.6, -0.3, 0, 0.3, 0.6].map((k) => (
+        <Line key={k} points={[k * rw * 1.15, y - depth * 0.12, k * (rw + (hw - rw) * 0.24), y - depth * 0.24]} stroke={L.edge} strokeWidth={clamp(rw * 0.12, 0.3, 1)} lineCap="round" />
+      ))}
       {[0.35, 0.7].map((k) => (
-        <Line key={k} points={[-(rw + (hw - rw) * k), y - depth * k, rw + (hw - rw) * k, y - depth * k]} stroke={L.metalLo} strokeWidth={clamp(depth * 0.02, 0.2, 0.6)} opacity={0.7} />
+        <Line key={k} points={[-(rw + (hw - rw) * k), y - depth * k, rw + (hw - rw) * k, y - depth * k]} stroke={L.shellHi} strokeWidth={clamp(depth * 0.02, 0.2, 0.6)} opacity={0.35} />
       ))}
       <Line points={[-hw, y - depth, hw, y - depth]} stroke={L.metalHi} strokeWidth={clamp(depth * 0.05, 0.5, 1.6)} lineCap="round" />
       <LitBand x0={-hw * 0.94} x1={hw * 0.94} y={y - depth + clamp(depth * 0.06, 0.6, 2)} t={clamp(depth * 0.04, 0.4, 1.4)} L={L} />
@@ -370,17 +381,45 @@ function Reflector({ y, ringW, w, depth, L }: { y: number; ringW: number; w: num
   );
 }
 
-/** A paper lantern from above: glowing paper, its wire ribs, the opening and socket on top. */
+/** A lantern from above: glowing fabric in eight panels, the black collar where its light goes in. */
 function Lantern({ r, L, item }: { r: number; L: Look; item: Item }) {
+  const spoke = (k: number, n: number, from: number, to: number) => {
+    const a = ((k + 0.5) * 2 * Math.PI) / n;
+    return [Math.cos(a) * r * from, Math.sin(a) * r * from, Math.cos(a) * r * to, Math.sin(a) * r * to];
+  };
+  if (item.catalogId === 'generic.light.spacelight') {
+    // A space light: the silk skirt round a black top with six lamps in it, hung by its middle.
+    const cup = r * 0.17;
+    return (
+      <>
+        <Circle radius={r} fill={L.glow} opacity={L.glowOn ? 0.4 : 0} {...glowOf(L, r * 0.5)} />
+        <Circle radius={r} {...dome(r, [0, L.lit, 0.8, L.hot, 1, L.shade])} {...rim(L)} />
+        <Circle radius={r * 0.88} {...dome(r * 0.88, [0, L.fabricHi, 0.7, L.fabric, 1, L.fabricLo])} {...hair(L.edge, 0.6)} />
+        {Array.from({ length: 6 }, (_, k) => {
+          const [, , x, y] = spoke(k, 6, 0, 0.55) as [number, number, number, number];
+          return (
+            <Group key={k}>
+              <Line points={spoke(k, 6, 0.1, 0.92)} stroke={L.metalLo} strokeWidth={clamp(r * 0.03, 0.3, 1.2)} />
+              <Circle x={x} y={y} radius={cup} {...dome(cup, [0, L.shellHi, 0.6, L.shell, 1, L.shellLo])} {...hair(L.edge, 0.6)} />
+              <Circle x={x} y={y} radius={cup * 0.5} fill={L.glow} opacity={0.55} />
+            </Group>
+          );
+        })}
+        <Circle radius={r * 0.12} {...dome(r * 0.12, [0, L.metalHi, 0.6, L.metal, 1, L.metalLo])} {...hair(L.edge, 0.6)} />
+        <SkirtArcs r={r} down={skirtDown(item)} L={L} />
+      </>
+    );
+  }
   return (
     <>
       <Circle radius={r} fill={L.glow} opacity={L.glowOn ? 0.35 : 0} {...glowOf(L, r * 0.5)} />
       <Circle radius={r} {...dome(r, [0, L.hot, 0.45, L.lit, 0.9, L.shade, 1, mix(L.shade, L.seam, 0.4)])} {...rim(L)} />
-      {[0.32, 0.56, 0.76, 0.91].map((k) => (
-        <Circle key={k} radius={r * k} stroke={L.seam} strokeWidth={clamp(r * 0.014, 0.15, 0.6)} opacity={0.4} />
+      {Array.from({ length: 8 }, (_, k) => (
+        <Line key={k} points={spoke(k, 8, 0.24, 1)} stroke={L.seam} strokeWidth={clamp(r * 0.018, 0.15, 0.8)} opacity={0.4} />
       ))}
-      <Circle radius={r * 0.15} stroke={L.metalLo} strokeWidth={clamp(r * 0.02, 0.2, 0.8)} />
-      <Circle radius={Math.max(0.8, r * 0.07)} {...dome(r * 0.07, [0, L.shellHi, 1, L.shellLo])} />
+      <Circle radius={r * 0.26} {...dome(r * 0.26, [0, L.fabricHi, 0.7, L.fabric, 1, L.fabricLo])} {...hair(L.edge, 0.6)} />
+      <Circle radius={r * 0.15} {...dome(r * 0.15, [0, L.metalHi, 0.55, L.metal, 1, L.metalLo])} />
+      <Rect x={-r * 0.09} y={-r * 0.09} width={r * 0.18} height={r * 0.18} cornerRadius={r * 0.03} fill={L.shell} {...hair(L.edge, 0.6)} />
       <SkirtArcs r={r} down={skirtDown(item)} L={L} />
     </>
   );
@@ -443,10 +482,12 @@ export function FixtureShape({ item, w, d, c, muted = false, glow = true }: { it
         <>
           <SideYoke hw={hw} y={pivot} len={bodyLen * 0.42} size={w} L={L} />
           <Rect x={-hw} y={bodyTop} width={w} height={bodyLen} cornerRadius={corner} {...gx(w, shellStops(L))} {...rim(L)} />
+          {/* The painted back, sloping in under the handle. */}
+          {L.paint && <Rect x={-hw * 0.84} y={hd - bodyLen * 0.07} width={w * 0.84} height={bodyLen * 0.07} cornerRadius={[0, 0, corner * 0.7, corner * 0.7]} {...gx(w * 0.84, paintStops(L))} />}
           {/* The flat top panel, a touch lighter than the shoulders. */}
           <Rect x={-hw * 0.78} y={bodyTop + bodyLen * 0.05} width={w * 0.78} height={bodyLen * 0.88} cornerRadius={corner * 0.7} fill={L.shellHi} opacity={0.12} />
-          <Grille x0={-hw * 0.74} x1={hw * 0.74} y0={bodyTop + bodyLen * (compact ? 0.38 : 0.56)} y1={hd - bodyLen * 0.07} L={L} />
-          {!compact && <TopHandle y0={bodyTop + bodyLen * 0.1} y1={bodyTop + bodyLen * 0.46} w={clamp(w * 0.13, 1.2, 4)} L={L} />}
+          <Grille x0={-hw * 0.74} x1={hw * 0.74} y0={bodyTop + bodyLen * (compact ? 0.38 : 0.14)} y1={compact || w <= 13 ? hd - bodyLen * 0.1 : bodyTop + bodyLen * 0.52} L={L} />
+          {!compact && w > 13 && <LoopHandle x={hw * 0.6} y0={bodyTop + bodyLen * 0.58} y1={hd - bodyLen * 0.05} t={clamp(w * 0.11, 1, 3)} L={L} />}
           {compact && <Circle y={bodyTop + bodyLen * 0.2} radius={clamp(w * 0.07, 0.5, 1.5)} fill={L.glow} opacity={0.85} />}
           <MountRing y={top} w={ringW} depth={ringD} L={L} />
           {refl > 0 ? <Reflector y={top} ringW={ringW * 0.86} w={w * 1.6} depth={refl} L={L} /> : <EmitterDome y={top} rx={ringW * 0.24} ry={Math.max(ringD * 0.8, 1)} L={L} />}
@@ -463,64 +504,51 @@ export function FixtureShape({ item, w, d, c, muted = false, glow = true }: { it
         <>
           <SideYoke hw={headW / 2} y={top + headLen * 0.5} len={headLen * 0.4} size={headW} L={L} />
           <Rect x={-headW / 2} y={top + 1.5} width={headW} height={headLen - 1.5} cornerRadius={headW * 0.12} {...gx(headW, shellStops(L))} {...rim(L)} />
-          <Grille x0={-headW * 0.37} x1={headW * 0.37} y0={top + headLen * 0.52} y1={hd - headLen * 0.08} L={L} />
-          <TopHandle y0={top + headLen * 0.12} y1={top + headLen * 0.42} w={clamp(headW * 0.13, 1.2, 3.5)} L={L} />
+          <Grille x0={-headW * 0.37} x1={headW * 0.37} y0={top + headLen * 0.16} y1={top + headLen * 0.5} L={L} />
+          <LoopHandle x={headW * 0.3} y0={top + headLen * 0.58} y1={hd - headLen * 0.05} t={clamp(headW * 0.11, 1, 3)} L={L} />
           <Softbox y={top} ringW={ring} w={w} depth={d - headLen} curved={false} L={L} />
         </>
       );
     }
-    case 'fresnel': {
-      // Barn doors, the lens ring with the stepped glass showing, a body with a louvred lamp
-      // house on top (a little light leaks through), the focus knob behind and the yoke.
-      const doors = d * 0.2;
-      const lensD = clamp(d * 0.075, 1.5, 4.5);
+    case 'fresnel':
+    case 'par': {
+      // A tungsten or HMI head: painted end plates on an aluminium housing with cooling slots, the
+      // black vent along its top, the lens in its black ring with the ears that hold the barn
+      // doors, the focus knob and cable behind, in a yoke of black tube.
+      const open = style === 'par';
+      const doors = open ? 0 : d * 0.2;
+      const lensD = clamp(d * 0.06, 1.3, 4);
       const ringTop = -hd + doors;
       const bodyTop = ringTop + lensD;
-      const bodyLen = hd - bodyTop - clamp(d * 0.04, 0.8, 2.5);
-      const knob = clamp(w * 0.08, 1.2, 3.5);
+      const knob = clamp(w * 0.075, 1.1, 3.4);
+      const bodyLen = hd - bodyTop - knob * 0.9;
+      const plate = bodyLen * 0.15;
+      const [bw, back] = [w * 0.95, bodyTop + bodyLen];
+      const slot = clamp(bodyLen * 0.045, 0.4, 1.4);
       return (
         <>
-          <SideYoke hw={hw} y={bodyTop + bodyLen * 0.42} len={bodyLen * 0.5} size={w} L={L} />
-          <Rect x={-knob * 0.45} y={bodyTop + bodyLen - 1} width={knob * 0.9} height={knob * 1.4} fill={L.shellLo} />
-          <Knob x={0} y={bodyTop + bodyLen + knob * 0.9} r={knob} L={L} />
-          <Rect x={-hw} y={bodyTop} width={w} height={bodyLen} cornerRadius={[1, 1, w * 0.16, w * 0.16]} {...gx(w, shellStops(L))} {...rim(L)} />
-          {/* Lamp house: a raised, louvred chimney. */}
-          <Rect x={-hw * 0.62} y={bodyTop + bodyLen * 0.22} width={w * 0.62} height={bodyLen * 0.56} cornerRadius={w * 0.05} {...gx(w * 0.62, shellStops(L))} {...hair(L.edge, 0.7)} />
-          <Grille x0={-hw * 0.52} x1={hw * 0.52} y0={bodyTop + bodyLen * 0.27} y1={bodyTop + bodyLen * 0.73} L={L} glowing={0.5} />
-          {/* Accessory clips each side of the lens ring. */}
-          {[-1, 1].map((s) => (
-            <Rect key={s} x={s < 0 ? -hw * 1.12 : hw * 1.02} y={ringTop + lensD * 0.15} width={w * 0.1} height={lensD * 0.7} cornerRadius={0.4} fill={L.metalLo} />
+          <SideYoke hw={hw} y={bodyTop + bodyLen * 0.48} len={clamp(w * 0.12, 2, 6)} size={w} L={L} />
+          <Line points={[-w * 0.17, back - 1, -w * 0.18, back + knob * 0.8, -w * 0.24, back + knob * 1.3]} stroke={L.shellLo} strokeWidth={knob * 0.4} lineCap="round" lineJoin="round" />
+          <Rect x={w * 0.18 - knob} y={back - 0.5} width={knob * 2} height={knob * 0.9} cornerRadius={knob * 0.2} {...gx(knob * 2, tubeStops(L.shellLo, L.shellHi, L.shell))} {...hair(L.edge, 0.6)} />
+          <Rect x={-bw / 2} y={bodyTop} width={bw} height={bodyLen} cornerRadius={[1, 1, w * 0.1, w * 0.1]} {...gx(bw, L.paint ? [0, L.metalLo, 0.14, L.metal, 0.4, L.metalHi, 0.6, L.metalHi, 0.86, L.metal, 1, L.metalLo] : shellStops(L))} />
+          {/* The grooves of the extrusion. */}
+          {[-0.82, -0.64, 0.64, 0.82].map((k) => (
+            <Line key={k} points={[(bw / 2) * k, bodyTop + plate, (bw / 2) * k, back - plate * 0.8]} stroke={L.paint ? L.metalLo : L.edge} strokeWidth={clamp(w * 0.012, 0.2, 0.7)} />
           ))}
-          <Rect x={-hw * 1.04} y={ringTop} width={w * 1.08} height={lensD} cornerRadius={lensD / 3} {...gx(w * 1.08, shellStops(L))} {...hair(L.edge, 0.7)} />
+          <Rect x={-w * 0.23} y={bodyTop + plate * 1.25} width={w * 0.46} height={bodyLen - plate * 2.4} cornerRadius={w * 0.025} fill={L.shell} {...hair(L.edge, 0.7)} />
+          <Grille x0={-w * 0.2} x1={w * 0.2} y0={bodyTop + plate * 1.5} y1={back - plate * 1.4} L={L} glowing={open ? 0 : 0.45} />
+          {/* End plates. */}
+          <Rect x={-hw * 1.02} y={bodyTop - 0.2} width={w * 1.02} height={plate} cornerRadius={0.6} {...gx(w * 1.02, paintStops(L))} {...hair(L.edge, 0.6)} />
+          <Rect x={-hw} y={back - plate * 0.8} width={w} height={plate * 0.8} cornerRadius={[0, 0, w * 0.12, w * 0.12]} {...gx(w, paintStops(L))} {...hair(L.edge, 0.6)} />
+          <Rect x={-hw * 1.01} y={bodyTop - 0.2} width={w * 1.01} height={bodyLen + 0.2} cornerRadius={[1, 1, w * 0.12, w * 0.12]} {...rim(L)} />
+          {/* The latch of the lens door on top, and the ears each side of the ring. */}
+          <Rect x={-w * 0.05} y={ringTop + lensD * 0.2} width={w * 0.1} height={lensD + plate * 0.5} cornerRadius={0.5} fill={L.shellHi} {...hair(L.edge, 0.6)} />
+          {[-1, 1].map((k) => (
+            <Rect key={k} x={k < 0 ? -hw * 1.1 : hw * 0.98} y={ringTop - slot} width={w * 0.06} height={lensD + slot} cornerRadius={0.4} fill={L.shell} {...hair(L.edge, 0.6)} />
+          ))}
+          <Rect x={-hw * 0.98} y={ringTop} width={w * 0.98} height={lensD} cornerRadius={lensD / 4} {...gx(w * 0.98, shellStops(L))} {...hair(L.edge, 0.7)} />
           <LitBand x0={-hw * 0.82} x1={hw * 0.82} y={ringTop - 0.2} t={clamp(lensD * 0.45, 0.6, 1.8)} L={L} />
-          <BarnDoors y={ringTop - 0.4} w={w * 0.98} depth={doors * 0.92} L={L} doors={doorsOf(item)} />
-        </>
-      );
-    }
-    case 'par': {
-      // An HMI PAR: the wide lens ring at the front, a can rounding off at the back with its
-      // cooling fins following the curve, a handle along the top, the yoke at the sides.
-      const ring = clamp(d * 0.1, 2, 6);
-      const bodyTop = -hd + ring;
-      const bodyLen = hd - bodyTop - d * 0.06;
-      const bw = w * 0.94;
-      const fins = clamp(Math.floor(bodyLen * 0.45 / 1.8), 3, 10);
-      return (
-        <>
-          <SideYoke hw={bw / 2} y={bodyTop + bodyLen * 0.38} len={bodyLen * 0.45} size={w} L={L} />
-          <Rect x={-w * 0.13} y={hd - d * 0.09} width={w * 0.26} height={d * 0.09} cornerRadius={1} {...gx(w * 0.26, shellStops(L))} />
-          <Rect x={-bw / 2} y={bodyTop} width={bw} height={bodyLen} cornerRadius={[1, 1, bw * 0.45, bw * 0.45]} {...gx(bw, shellStops(L))} {...rim(L)} />
-          {Array.from({ length: fins }, (_, k) => {
-            const t = (k + 0.5) / fins;
-            const y = bodyTop + bodyLen * (0.5 + t * 0.44);
-            // How wide the can is here, as it rounds off.
-            const across = (bw / 2) * Math.sqrt(Math.max(0, 1 - ((y - (hd - d * 0.06 - bw * 0.45)) / (bw * 0.45)) ** 2));
-            const half = Math.min(bw / 2, across) * 0.8;
-            return half > 0.5 ? <Line key={k} points={[-half, y, half, y]} stroke={L.edge} strokeWidth={clamp(bodyLen * 0.012, 0.25, 0.8)} lineCap="round" /> : null;
-          })}
-          <TopHandle y0={bodyTop + bodyLen * 0.08} y1={bodyTop + bodyLen * 0.42} w={clamp(w * 0.08, 1.2, 3.5)} L={L} />
-          <Rect x={-hw * 1.03} y={-hd} width={w * 1.03} height={ring} cornerRadius={ring / 3} {...gx(w * 1.03, shellStops(L))} {...hair(L.edge, 0.7)} />
-          <LitBand x0={-hw * 0.86} x1={hw * 0.86} y={-hd + 0.2} t={clamp(ring * 0.4, 0.6, 2)} L={L} />
+          {!open && <BarnDoors y={ringTop - 0.4} w={w * 0.98} depth={doors * 0.92} L={L} doors={doorsOf(item)} />}
         </>
       );
     }
@@ -556,6 +584,10 @@ export function FixtureShape({ item, w, d, c, muted = false, glow = true }: { it
             <Rect x={-barrelW * 0.18} y={barrel0 + d * 0.04} width={barrelW * 0.36} height={d * 0.035} cornerRadius={0.4} {...gx(barrelW * 0.36, aluStops(L))} />
             <Rect x={-barrelW / 2 - 0.3} y={barrel1 - d * 0.04} width={barrelW + 0.6} height={d * 0.03} {...gx(barrelW + 0.6, aluStops(L))} />
             <Rect x={-tubeW / 2} y={-hd + d * 0.05} width={tubeW} height={barrel0 - (-hd + d * 0.05) + 0.5} {...gx(tubeW, tubeStops(L.shellLo, L.shellHi, L.shell))} {...rim(L)} />
+            {/* Ribs along the tube. */}
+            {[-0.62, -0.32, 0, 0.32, 0.62].map((k) => (
+              <Line key={k} points={[(tubeW / 2) * k, -hd + d * 0.09, (tubeW / 2) * k, barrel0 - d * 0.02]} stroke={L.edge} strokeWidth={clamp(w * 0.014, 0.2, 0.6)} opacity={0.7} />
+            ))}
             <Knob x={tubeW / 2 + handle * 0.7} y={-hd + d * 0.24} r={handle * 0.65} L={L} />
             <Rect x={-w * 0.3} y={-hd + d * 0.02} width={w * 0.6} height={d * 0.045} cornerRadius={0.5} {...gx(w * 0.6, shellStops(L))} {...hair(L.edge, 0.7)} />
             <LitBand x0={-tubeW * 0.42} x1={tubeW * 0.42} y={-hd + d * 0.02} t={clamp(d * 0.012, 0.4, 1)} L={L} />
@@ -593,9 +625,11 @@ export function FixtureShape({ item, w, d, c, muted = false, glow = true }: { it
       const fins = finsBack ? Math.floor((w - 4) / pitch) : 0;
       return (
         <>
-          {style !== 'pocket' && <UYoke hw={hw} back={ht} L={L} size={w} />}
+          {style === 'panel' && <UYoke hw={hw} back={ht} L={L} size={w} />}
           {style === 'panel' && w >= 25 && t >= 5 && (
             <Group>
+              {/* The carry handle along the top edge. */}
+              <Rect x={-w * 0.15} y={ht - t * 0.28} width={w * 0.3} height={clamp(t * 0.16, 0.8, 2)} cornerRadius={0.8} {...gx(w * 0.3, tubeStops(L.shellLo, L.shellHi, L.shell))} {...hair(L.edge, 0.6)} />
               <Rect x={-w * 0.12} y={ht - 0.5} width={w * 0.24} height={t * 0.55} cornerRadius={0.8} {...gx(w * 0.24, shellStops(L))} {...hair(L.edge, 0.6)} />
               <Rect x={-w * 0.07} y={ht + t * 0.12} width={w * 0.1} height={t * 0.2} cornerRadius={0.3} fill="#8fd6ff" opacity={L.glowOn ? 0.9 : 0.4} />
             </Group>
@@ -606,6 +640,7 @@ export function FixtureShape({ item, w, d, c, muted = false, glow = true }: { it
             const x = -hw + 2 + pitch * (k + 0.5);
             return <Line key={k} points={[x, -ht + face + t * 0.12, x, ht - t * 0.06]} stroke={L.edge} strokeWidth={pitch * 0.35} opacity={0.75} />;
           })}
+          {style === 'pocket' && L.paint && <Rect x={-hw} y={-ht + face} width={w} height={clamp(t * 0.12, 0.2, 0.6)} fill={L.paint.base} />}
           {style === 'pocket' &&
             [-0.25, 0, 0.25].map((k) => <Circle key={k} x={w * k} y={ht * 0.25} radius={Math.min(0.5, t * 0.16)} fill={L.shellHi} />)}
           <LitBand x0={-hw + Math.min(1.5, w * 0.05)} x1={hw - Math.min(1.5, w * 0.05)} y={-ht + face / 2 + 0.1} t={face} L={L} blur={Math.max(2, w * 0.06)} />
@@ -627,9 +662,15 @@ export function FixtureShape({ item, w, d, c, muted = false, glow = true }: { it
               return <Line key={a} points={[0, 0, Math.cos(q) * 24, Math.sin(q) * 24]} stroke={L.metalLo} strokeWidth={1.6} lineCap="round" opacity={0.8} />;
             })}
             <Rect x={-1.6} y={r - 0.4} width={3.2} height={2.4} cornerRadius={0.6} {...gx(3.2, aluStops(L))} />
-            <Circle radius={r} {...gy(r * 2, [0, L.hot, 0.35, L.lit, 0.5, L.glow, 0.55, L.shellHi, 1, L.shellLo])} {...glowOf(L, Math.max(2.5, r * 1.6))} />
+            {/infinibar/.test(item.catalogId ?? '') ? (
+              <Rect x={-r} y={-r} width={r * 2} height={r * 2} cornerRadius={r * 0.15} {...gy(r * 2, [0, L.hot, 0.35, L.lit, 0.5, L.glow, 0.55, L.shellHi, 1, L.shellLo])} {...glowOf(L, Math.max(2.5, r * 1.6))} {...rim(L)} />
+            ) : (
+              <>
+                <Circle radius={r} {...gy(r * 2, [0, L.hot, 0.35, L.lit, 0.5, L.glow, 0.55, L.shellHi, 1, L.shellLo])} {...glowOf(L, Math.max(2.5, r * 1.6))} />
             <Circle radius={r * 0.45} fill={L.shell} opacity={0.85} />
             <Circle radius={r} {...rim(L)} />
+              </>
+            )}
           </>
         );
       }
@@ -892,7 +933,7 @@ export function ModifierShapes({ item, front, lightW, c, muted = false, glow = t
         break;
       }
       case 'barndoors':
-        out.push(<BarnDoors key={m.id} y={y} w={w} depth={depth} L={L} />);
+        out.push(<BarnDoors key={m.id} y={y} w={w} depth={depth} L={L} doors={doorsOf(item)} />);
         y -= depth;
         break;
       case 'grid': {

@@ -18,6 +18,7 @@ const BIG_CM = 120;
 /** Typical weight of the stand-in lights, with the modifier that's part of them, kg. */
 const STAND_IN_KG: Record<string, number> = {
   cob: 3.5,
+  'cob-fresnel': 5.8,
   'cob-softbox': 7,
   'cob-stripbox': 5,
   'cob-lantern': 5,
@@ -54,13 +55,13 @@ export function lightWeightKg(item: Item): { kg: number; estimated: boolean } {
   return { kg: Math.round(kg * 10) / 10, estimated };
 }
 
-/** Lights that sit on a table or set, not a stand: practicals, bulbs and pocket lights. */
+/** Lights that sit on a table or set, not a stand: practicals, bulbs and pocket lights; a space light hangs from the ceiling. */
 export function needsStand(item: Item): boolean {
   if (item.light?.onPole) return false;
   if (rigOf(item)) return true;
   const f = itemFixture(item);
   if (f) return f.family !== 'bulb' && f.family !== 'pocket';
-  return item.catalogId !== 'generic.light.practical';
+  return item.catalogId !== 'generic.light.practical' && item.catalogId !== 'generic.light.spacelight';
 }
 
 /** Deep, wide lights: big softboxes, domes and inflatables (a mat is wide but weighs and catches next to nothing). */
