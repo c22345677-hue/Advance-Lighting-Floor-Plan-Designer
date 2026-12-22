@@ -372,7 +372,7 @@ export class CameraViewer {
     const c = this.desc!.camera;
     const dist = Math.max(40, Math.hypot(p.pos.x - c.pos.x, p.pos.y - c.pos.y));
     const pxPerCm = this.engine.getRenderWidth() / (2 * dist * Math.tan(rad(c.hfovDeg) / 2));
-    return pxPerCm > 6 && !this.q.coarse ? 1 : pxPerCm > 2.4 ? 1.55 : ROUGH;
+    return pxPerCm > 6 ? (this.q.coarse ? 1.2 : 1) : pxPerCm > 2.4 ? 1.55 : ROUGH;
   }
 
   /** A person, sculpted (see human.ts): parts under one node, copied from shared shapes. */

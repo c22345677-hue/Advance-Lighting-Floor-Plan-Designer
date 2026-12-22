@@ -510,7 +510,7 @@ function* bodyParts(o: Look): Generator<Part> {
       d = Math.max(d, z > 0 ? 0.5 + (1.3 - s) * 0.42 - x : -9);
       return d * 0.8;
     };
-    yield { kind: 'top', geometry: sculpt(leaf, [-11, 140 + up, -13, 11, 158 + up, 10], cell * 0.36, 0.01) };
+    yield { kind: 'top', geometry: sculpt(leaf, [-11, 140 + up, -13, 11, 158 + up, 10], Math.min(0.36, cell * 0.36), 0.01) };
   }
 
   // Bare arms under short sleeves.
