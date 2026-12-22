@@ -136,10 +136,10 @@ export function interviewLights(items: readonly DraftItem[]): DraftItem[] {
   ];
 }
 
-/** Every camera locked on one of the first `subjects` people in turn, on `focalMm`. */
+/** Every camera locked on one of the first `subjects` people in turn, centred, on `focalMm`. */
 export function lockCameras(items: DraftItem[], subjects: number, focalMm: number): DraftItem[] {
   let k = 0;
-  return items.map((i) => (i.kind === 'camera' ? { ...i, camera: { focalMm, focusActorId: `@${k++ % subjects}` } } : i));
+  return items.map((i) => (i.kind === 'camera' ? { ...i, camera: { focalMm, centered: true, focusActorId: `@${k++ % subjects}` } } : i));
 }
 
 /** Starter lights for people in a row facing the cameras: soft key, weaker fill, hair light on an arm. */

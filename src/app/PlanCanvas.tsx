@@ -21,6 +21,7 @@ import { Arc, Arrow, Circle, Ellipse, Group, Layer, Line, Rect, Stage, Text, Tra
 import { FABRIC_FILL, fabricById } from '../library/fabrics';
 import { isOpening, libraryItem } from '../library/items';
 import { itemFixture, itemLook, standById } from '../model/gear';
+import { frameAimDeg } from '../model/framing';
 import { aimAt, normDeg, rotate } from '../model/geometry';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from '../model/lens';
 import { followsActorId, inMode, modeOf, sceneItems, twoShotTargets, type Category, type EditMode, type SceneDoc } from '../model/project';
@@ -458,18 +459,23 @@ export function PlanCanvas(p: Props) {
       const [a, b] = ids.map((id) => all.find((x) => x.actorId === id)!);
       return { x: (at(a!).x + at(b!).x) / 2, y: (at(a!).y + at(b!).y) / 2 };
     };
+    const aimed = (f: Item, t: Item) => (f.kind === 'camera' && f.camera?.focusActorId ? frameAimDeg(f, t, all, at) : aimAt(at(f), at(t)));
     // Everything that faces the moved item (or a two shot it's in) turns as it goes…
     for (const f of all) {
       if (f.id === moved.id) continue;
       const mid = midOf(f);
       if (mid && moved.actorId && f.camera?.twoShot?.includes(moved.actorId)) turn(f.id, aimAt(at(f), mid));
-      else if (targetOf(f)?.id === moved.id) turn(f.id, aimAt(at(f), pos));
+      else {
+        // A camera also minds which way its person looks, so it turns when who they look at moves.
+        const t = targetOf(f);
+        if (t && (t.id === moved.id || (f.kind === 'camera' && targetOf(t)?.id === moved.id))) turn(f.id, aimed(f, t));
+      }
     }
     // …and the moved item turns to what it faces.
     const mid = midOf(moved);
     const target = targetOf(moved);
     if (mid) turn(moved.id, aimAt(pos, mid));
-    else if (target) turn(moved.id, aimAt(pos, at(target)));
+    else if (target) turn(moved.id, aimed(moved, target));
   };
 
   /**

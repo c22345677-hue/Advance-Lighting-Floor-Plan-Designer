@@ -140,6 +140,8 @@ export interface CameraProps {
   focalMm?: number;
   /** When set, the camera always turns to face this actor (project actor id). */
   focusActorId?: string;
+  /** Keep that actor in the middle of the frame instead of on a third (see framing.ts). */
+  centered?: boolean;
   /** Or a thing in the scene (a product, a prop): it keeps facing that. */
   focusItemId?: string;
   /** Zoom lens: the range it can use (focalMm is then where it's set). Missing = prime. */

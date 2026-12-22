@@ -565,7 +565,19 @@ function CameraSection({ item, sceneItems, actors, onUpdate }: Pick<Props, 'item
         {framing === 'one' && (
           <>
             {who(cam?.focusActorId, (focusActorId) => setCam({ focusActorId }), 'Camera focus on')}
-            <p className="hint-text">The camera turns to face this person whenever either of them moves.</p>
+            <div className="segmented" role="radiogroup" aria-label="Place in frame">
+              <button role="radio" aria-checked={!cam?.centered} onClick={() => setCam({ centered: undefined })}>
+                Rule of thirds
+              </button>
+              <button role="radio" aria-checked={!!cam?.centered} onClick={() => setCam({ centered: true })}>
+                Centered
+              </button>
+            </div>
+            <p className="hint-text">
+              {cam?.centered
+                ? 'The camera keeps this person in the middle of the frame.'
+                : 'The camera keeps this person a third of the way in, with the open side where they look. Facing the camera, or with a green screen, they are centered.'}
+            </p>
           </>
         )}
         {framing === 'two' && cam?.twoShot && (

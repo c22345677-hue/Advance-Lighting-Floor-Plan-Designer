@@ -8,7 +8,7 @@ const item = (id: string, extra: Partial<Item>): Item => ({ id, kind: 'prop', po
 
 describe('camera focus', () => {
   it('turns a focused camera to face its actor', () => {
-    const actor = item('a', { kind: 'person', actorId: 'act1', pos: { x: 100, y: 0 } });
+    const actor = item('a', { kind: 'person', actorId: 'act1', pos: { x: 100, y: 0 }, rotationDeg: 270 }); // facing the lens
     const cam = item('c', { kind: 'camera', camera: { focusActorId: 'act1' } });
     const [, c] = applyCameraFocus([actor, cam]);
     expect(c!.rotationDeg).toBeCloseTo(90); // actor is to the right

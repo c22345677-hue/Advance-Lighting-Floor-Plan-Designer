@@ -160,6 +160,9 @@ function nextSceneName(p: Project): string {
   return `Scene ${n}`;
 }
 
+/** A project just opened: its cameras framed as they would be now, whenever it was saved. */
+export const aimed = (p: Project): Project => ({ ...p, scenes: p.scenes.map(focusScene) });
+
 function edit(p: Project, a: Action): Project {
   switch (a.type) {
     case 'scene':
@@ -232,7 +235,7 @@ export function reducer(h: History, action: Action): History {
     const [next, ...rest] = h.future;
     return next ? { past: [...h.past, h.present], present: next, future: rest } : h;
   }
-  if (action.type === 'load') return { past: [], present: action.project, future: [] };
+  if (action.type === 'load') return { past: [], present: aimed(action.project), future: [] };
   const present = edit(h.present, action);
   if (present === h.present) return h;
   // The rest of a slide joins its first step, so undo takes the whole slide back.

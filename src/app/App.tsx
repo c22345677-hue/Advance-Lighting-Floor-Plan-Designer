@@ -45,7 +45,7 @@ import { GroupDock } from './GroupDock';
 import { useConfirm } from './confirm';
 import { Dialog } from './Dialog';
 import { EquipmentPanel } from './EquipmentPanel';
-import { liveScene, reducer, type SceneAction } from './doc';
+import { aimed, liveScene, reducer, type SceneAction } from './doc';
 import { GearListPanel } from './GearListPanel';
 import type { GearScope } from './gearScope';
 import {
@@ -280,7 +280,7 @@ type DialogKind = 'templates' | 'gear' | 'equipment' | 'help' | 'power' | 'sched
 export function App() {
   const [history, dispatch] = useReducer(reducer, undefined, () => ({
     past: [],
-    present: loadStartProject() ?? sampleProject(),
+    present: aimed(loadStartProject() ?? sampleProject()),
     future: [],
   }));
   const project = history.present;

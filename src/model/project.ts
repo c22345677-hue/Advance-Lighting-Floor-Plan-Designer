@@ -1,5 +1,6 @@
 // A project: several scenes, one cast (actors) shared by all of them, and the gear list in use.
 import { libraryItem } from '../library/items';
+import { frameAimDeg } from './framing';
 import { aimAt } from './geometry';
 import { attachOpenings } from './walls';
 import { settleAttachments } from './attach';
@@ -193,7 +194,7 @@ export function applyCameraFocus(items: Item[], all: readonly Item[] = items): I
     const aimItem = !who ? (i.kind === 'light' ? i.light?.aimItemId : i.kind === 'camera' ? i.camera?.focusItemId : undefined) : undefined;
     const target = who ? all.find((a) => a.actorId === who) : aimItem ? all.find((a) => a.id === aimItem && a.id !== i.id) : undefined;
     if (!target) return i;
-    const rotationDeg = aimAt(i.pos, target.pos);
+    const rotationDeg = i.kind === 'camera' && who ? frameAimDeg(i, target, all) : aimAt(i.pos, target.pos);
     if (Math.abs(rotationDeg - i.rotationDeg) < 1e-6) return i;
     changed = true;
     return { ...i, rotationDeg };
