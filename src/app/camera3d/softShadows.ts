@@ -1,19 +1,30 @@
 /**
- * Babylon's soft shadows first look for what's in the way at a few points spread evenly over an
- * area as wide as the light. That can be far wider than a head, so all of them can miss it and the
- * far side of a face comes out lit. Here the points reach only as far as the blur itself can (about
- * a tenth, for things a few metres apart) and crowd towards the middle, the first right on it.
+ * Soft shadows as wide as they'd really be. Babylon's own look for what's in the way at a few points
+ * spread evenly over an area that can be far wider than a head, so all of them can miss it and the
+ * far side of a face comes out lit; and their edges don't soften with the light's real size. Here
+ * the edge comes from the size of the light and the distances to what's in the way and what's
+ * shaded, and the points crowd towards the middle, the first right on it.
  */
 import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
 import '@babylonjs/core/Shaders/ShadersInclude/shadowsFragmentFunctions';
 
-const SEARCH = 'lightSizeUV*shadowMapSizeInverse*PoissonSamplers32[i].xy';
+/** The stretch shadows are drawn over, metres from the light. */
+export const SHADOW_NEAR = 0.2;
+export const SHADOW_FAR = 40;
 
-export function steadySoftShadows(): boolean {
+/** What the engine is told is the light's size: half its width across a picture 1 m from it. */
+export const lightSpread = (sizeCm: number, coneRad: number) => sizeCm / 100 / (4 * Math.tan(coneRad / 2));
+
+const SEARCH = 'lightSizeUV*shadowMapSizeInverse*PoissonSamplers32[i].xy';
+const RADIUS = 'float filterRadius=penumbraRatio*lightSizeUV*shadowMapSizeInverse;';
+const metres = (depth: string) => `(${depth}*${(SHADOW_NEAR + SHADOW_FAR).toFixed(2)}+${SHADOW_NEAR.toFixed(2)})`;
+const NEW_SEARCH = `(float(i)/float(searchTapCount))*min(0.06,lightSizeUV*shadowMapSizeInverse/${metres('depthMetric')})*PoissonSamplers32[i].xy`;
+const NEW_RADIUS = `float filterRadius=clamp(lightSizeUV*shadowMapSizeInverse*(1.0/${metres('avgBlockerDepth')}-1.0/${metres('depthMetric')}),1.2*shadowMapSizeInverse,0.04);`;
+
+export function trueSoftShadows(): boolean {
   const store = ShaderStore.IncludesShadersStore;
   const src = store.shadowsFragmentFunctions ?? '';
-  const crowded = `(0.12*float(i)/float(searchTapCount))*${SEARCH}`;
-  if (src.includes(crowded)) return true;
-  store.shadowsFragmentFunctions = src.split(SEARCH).join(crowded);
-  return src.includes(SEARCH);
+  if (src.includes(NEW_SEARCH) && src.includes(NEW_RADIUS)) return true;
+  store.shadowsFragmentFunctions = src.replace(SEARCH, NEW_SEARCH).replace(RADIUS, NEW_RADIUS);
+  return src.includes(SEARCH) && src.includes(RADIUS);
 }

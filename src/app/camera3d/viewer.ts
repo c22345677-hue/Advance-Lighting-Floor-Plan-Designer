@@ -44,7 +44,8 @@ import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import { PassPostProcess } from '@babylonjs/core/PostProcesses/passPostProcess';
 import { FLOOR, type Gear3D, type Light3D, type Person3D, type Scene3D } from '../../model/scene3d';
 import { headAt, humanParts, lookOf, partKey, whenSculpted, type Look, type Part } from './human';
-import { steadySoftShadows } from './softShadows';
+import type { HairStyle } from './hair';
+import { lightSpread, SHADOW_FAR, SHADOW_NEAR, trueSoftShadows } from './softShadows';
 import { hairMaterial } from './hairMaterial';
 import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
@@ -287,7 +288,7 @@ export class CameraViewer {
   ) {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: false, powerPreference: 'high-performance' }, false);
     this.engine.setHardwareScalingLevel(1 / (Math.min(2, window.devicePixelRatio || 1) * q.scale));
-    steadySoftShadows();
+    trueSoftShadows();
     const scene = (this.scene = new Scene(this.engine));
     scene.skipPointerMovePicking = true;
     scene.imageProcessingConfiguration.toneMappingEnabled = true;
@@ -431,11 +432,11 @@ export class CameraViewer {
     return m;
   }
 
-  private hair({ hair: style, hairColor }: Look): PBRMaterial {
-    const key = `hair ${style} ${hairColor.join()}`;
+  private hair(style: HairStyle): PBRMaterial {
+    const key = `hair ${style}`;
     let m = this.mats.get(key);
     if (!m) {
-      m = hairMaterial(this.scene, style, hairColor);
+      m = hairMaterial(this.scene, style);
       m.maxSimultaneousLights = this.q.maxLights;
       this.mats.set(key, m);
     }
@@ -523,7 +524,7 @@ export class CameraViewer {
         const key = partKey(part);
         const m = this.copy(`${p.id}-${part.kind}`, key, part.geometry);
         const [hex, rough, shine] = mats[part.kind];
-        m.material = part.kind === 'hair' ? this.hair(shown.look) : this.mat(hex, rough, 0, shine);
+        m.material = part.kind === 'hair' ? this.hair(shown.look.hair) : this.mat(hex, rough, 0, shine);
         m.hasVertexAlpha = part.kind === 'hair';
         // The figure that casts the shadows is a simpler one, below.
         add(m, true, !parts);
@@ -893,6 +894,7 @@ export class CameraViewer {
       e.light.diffuse = c;
       e.light.specular = c;
       e.light.intensity = l.candela;
+      if (e.shadow?.useContactHardeningShadow && e.light instanceof SpotLight) e.shadow.contactHardeningLightSizeUVRatio = lightSpread(l.sizeCm, e.light.angle);
     });
 
     // Everything solid casts shadows and shows in the depth maps.
@@ -930,8 +932,8 @@ export class CameraViewer {
     } else light = new PointLight(l.id, Vector3.Zero(), this.scene);
     light.range = 60;
     // Nearer than this and the slack at a few metres is wide enough for light to leak through a nose.
-    light.shadowMinZ = 0.2;
-    light.shadowMaxZ = 40;
+    light.shadowMinZ = SHADOW_NEAR;
+    light.shadowMaxZ = SHADOW_FAR;
     let shadow: ShadowGenerator | undefined;
     if (shadows && (spot || this.q.softShadows)) {
       shadow = new ShadowGenerator(this.q.shadowMap, light);
@@ -946,7 +948,6 @@ export class CameraViewer {
         // Big sources: the shadow is sharp where it touches and softens with distance (PCSS),
         // more so the bigger the source.
         shadow.useContactHardeningShadow = true;
-        shadow.contactHardeningLightSizeUVRatio = 0.03 + soft * 0.3;
         shadow.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
       } else {
         // Phones: a blurred shadow map, wider for softer light.
