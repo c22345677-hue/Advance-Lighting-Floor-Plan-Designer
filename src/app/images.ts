@@ -9,6 +9,12 @@ interface Kept {
 }
 const DB = 'lfpd.images';
 const memory = new Map<string, string>();
+const waiting = new Set<(id: string, data: string) => void>();
+/** Told of every picture as it's kept; returns how to stop. */
+export const onImage = (fn: (id: string, data: string) => void) => {
+  waiting.add(fn);
+  return () => void waiting.delete(fn);
+};
 
 let opened: Promise<IDBDatabase> | undefined;
 const db = () =>
@@ -31,6 +37,7 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
 /** Keeps a picture (a data: address). False when it's only kept until the page closes. */
 export async function putImage(id: string, data: string): Promise<boolean> {
   memory.set(id, data);
+  waiting.forEach((fn) => fn(id, data));
   try {
     await run('readwrite', (s) => s.put({ data, at: Date.now() } satisfies Kept, id));
     return true;

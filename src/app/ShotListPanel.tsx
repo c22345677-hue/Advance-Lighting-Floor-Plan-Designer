@@ -5,7 +5,7 @@ import { DEFAULT_LENS_MM } from '../model/lens';
 import type { Project } from '../model/project';
 import { shotCode, type SceneShot } from '../model/shots';
 import { settingsLabel, type Settings } from '../model/cameraExposure';
-import { getImage } from './images';
+import { getImage, onImage } from './images';
 import { small } from './units';
 
 interface Props {
@@ -22,8 +22,11 @@ function Still({ id, alt }: { id?: string; alt: string }) {
     let alive = true;
     setSrc(null);
     if (id) void getImage(id).then((d) => alive && setSrc(d));
+    // A shot just kept: its picture may still be on the way.
+    const stop = onImage((got, data) => got === id && setSrc(data));
     return () => {
       alive = false;
+      stop();
     };
   }, [id]);
   return src ? <img className="shot-still" src={src} alt={alt} /> : <div className="shot-still none">No picture</div>;

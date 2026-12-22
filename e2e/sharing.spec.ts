@@ -89,10 +89,11 @@ test('looks switch the lights, and a shot goes in the shot list', async ({ page 
   await expect(page.locator('.look-row .row')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /^Keep .* as a shot$/ }).first().click();
-  await page.locator('#open-reports-menu, #open-reports').first().click();
+  await page.locator('#open-reports').click();
   await page.locator('#open-shots').click();
   await expect(page.locator('.shot')).toHaveCount(1);
   await expect(page.locator('.shot-code')).toHaveText('1A');
+  await expect(page.locator('img.shot-still')).toBeVisible({ timeout: 30_000 }); // its picture waits for the 3D view
   await page.getByLabel('Name of shot 1A').fill('Opening');
   await page.getByRole('button', { name: 'Go to shot' }).click();
   await expect(page.locator('.shot')).toHaveCount(0);

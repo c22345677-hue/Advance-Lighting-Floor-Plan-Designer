@@ -1087,12 +1087,10 @@ export function App() {
   };
 
   // ---- Shot list ----
-  const keepShot = async (cam: Item, picture: HTMLCanvasElement | null) => {
-    let stillId: string | undefined;
-    if (picture) {
-      stillId = uid();
-      await putImage(stillId, toJpeg(picture, picture.width, picture.height, 640, 0.82).data);
-    }
+  const keepShot = (cam: Item, picture: Promise<HTMLCanvasElement | null>) => {
+    // On the list at once; its picture follows when the view has finished loading.
+    const stillId = uid();
+    void picture.then((c) => c && putImage(stillId, toJpeg(c, c.width, c.height, 640, 0.82).data));
     const shots = scene.shots ?? [];
     const label = displayLabel(cam, project.actors) || itemName(cam);
     const heightCm = cam.camera?.heightCm;
@@ -1236,7 +1234,7 @@ export function App() {
       setExposure: (id: string, exposure: CameraExposure) => dispatch({ type: 'scene', sceneId: scene.id, action: { type: 'exposure', id, exposure } }),
       fly: (id: string, patch: Partial<Omit<Item, 'id'>>) => dispatch({ type: 'scene', sceneId: scene.id, action: { type: 'fly', id, patch } }),
       slideEnd: () => dispatch({ type: 'slideEnd' }),
-      keepShot: viewOnly ? null : (cam: Item, picture: HTMLCanvasElement | null) => void keepShotNow.current(cam, picture),
+      keepShot: viewOnly ? null : (cam: Item, picture: Promise<HTMLCanvasElement | null>) => keepShotNow.current(cam, picture),
       docked: dockedKey ? dockedKey.split(',') : [],
       dock: (id: string) => {
         // Phones: the views take the top of the plan, so the sheet makes way.

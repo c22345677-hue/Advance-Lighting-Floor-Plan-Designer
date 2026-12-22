@@ -20,7 +20,7 @@ export const Camera3DSettings = createContext<{
   /** A slider was let go: what follows is a new undo step. */
   slideEnd: () => void;
   /** Keeps a camera's set-up in the shot list, with its picture (null when just looking at a shared plan). */
-  keepShot: ((cam: Item, picture: HTMLCanvasElement | null) => void) | null;
+  keepShot: ((cam: Item, picture: Promise<HTMLCanvasElement | null>) => void) | null;
   /** Cameras whose views are kept open in the dock beside the plan (all live). */
   docked: string[];
   dock: (id: string) => void;

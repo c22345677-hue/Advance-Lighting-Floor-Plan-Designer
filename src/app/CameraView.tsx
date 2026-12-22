@@ -341,7 +341,7 @@ function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: 
   const { undock, fly, slideEnd, keepShot } = useCamera3D();
   const [falseColor, setFalseColor] = useState(false);
   const [keeping, setKeeping] = useState(false);
-  const keep = async () => {
+  const still = async () => {
     // People and gear may still be loading: the still waits for them.
     setKeeping(true);
     const until = Date.now() + 8000;
@@ -357,7 +357,7 @@ function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: 
     }
     v?.setFalseColor(falseColor);
     setKeeping(false);
-    keepShot?.(cam, picture);
+    return picture;
   };
   const picture = useRef<HTMLDivElement>(null);
   const seen = sceneFor(cam, items, actors).camera;
@@ -393,7 +393,7 @@ function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: 
           <button
             className="icon-btn"
             disabled={keeping}
-            onClick={() => void keep()}
+            onClick={() => keepShot(cam, still())}
             aria-label={`Keep ${name} as a shot`}
             title="Keep this set-up in the shot list"
           >
