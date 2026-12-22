@@ -22,6 +22,21 @@ describe('groups', () => {
     expect(g.find((x) => x.slot === 2)!.ids).toEqual(['a', 'b', 'c']);
   });
 
+  it('undoes a whole slide of the haze at once, and the next slide separately', () => {
+    let h = start();
+    const haze = (v: number) => (h = act(h, { type: 'haze', haze: v }));
+    haze(0.1);
+    haze(0.2);
+    haze(0.3);
+    h = reducer(h, { type: 'slideEnd' });
+    haze(0.6);
+    haze(0.7);
+    h = reducer(h, { type: 'undo' });
+    expect(h.present.scenes[0]!.haze).toBe(0.3);
+    h = reducer(h, { type: 'undo' });
+    expect(h.present.scenes[0]!.haze).toBeUndefined();
+  });
+
   it('keeps the name and colour of a remade group', () => {
     let h = act(start(), { type: 'setGroup', slot: 3, ids: ['a'] });
     h = act(h, { type: 'renameGroup', slot: 3, name: 'Key side' });

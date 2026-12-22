@@ -15,6 +15,8 @@ export interface SceneDoc {
   /** Walls, screens and other set pieces. */
   setItems: Item[];
   items: Item[];
+  /** Haze in the air for the camera views, 0–1. */
+  haze?: number;
   /** Daylight through the windows (see sun.ts). */
   sun?: Sun;
   /** Layout right after the last template was added; Reset returns to it (none = empty). */

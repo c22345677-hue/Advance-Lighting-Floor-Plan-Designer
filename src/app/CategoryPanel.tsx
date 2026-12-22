@@ -12,6 +12,8 @@ import { SUN_PRESETS, sunKelvin, type Sun } from '../model/sun';
 import { FixtureSearch } from './FixtureSearch';
 import { GripSearch } from './GripSearch';
 import { isMeter } from '../model/attach';
+import { useCamera3D } from './camera3d/View3D';
+import { HazeSlider } from './CameraView';
 import { ItemThumb } from './ItemThumb';
 import { IconTemplates } from './icons';
 import { useCanvasColors } from './theme';
@@ -169,6 +171,17 @@ function DaylightSection({ sun, onSun, hasWindows }: { sun?: Sun; onSun: (s: Sun
   );
 }
 
+/** What belongs to the scene as a whole (only of use with the 3D camera views). */
+function SceneSettings() {
+  if (!useCamera3D().on) return null;
+  return (
+    <Section title="Scene settings">
+      <HazeSlider />
+      <p className="hint-text">Haze in the air, seen in every camera's view.</p>
+    </Section>
+  );
+}
+
 function AddGrid({ category, onPlace, disabled }: { category: LibraryCategory; onPlace: Props['onPlace']; disabled?: boolean }) {
   const entries = LIBRARY.filter((i) => i.category === category && !i.unlisted && !i.noQuick && i.kind !== 'person');
   const colors = useCanvasColors();
@@ -214,6 +227,7 @@ export function CategoryPanel(props: Props) {
               <IconTemplates /> Start from a template…
             </button>
           </Section>
+          <SceneSettings />
           <Section title="In this scene" count={items.filter((i) => !i.inWall).length}>
             {items.length === 0 && <p className="hint-text">Nothing on the plan yet. Start from a template, or pick a category below to add gear.</p>}
             {CATEGORIES.map((c) => {
@@ -338,6 +352,7 @@ export function CategoryPanel(props: Props) {
       const others = mine.filter((i) => !i.actorId);
       return (
         <>
+          <SceneSettings />
           <Section title="Props">
             <AddGrid category="props" onPlace={onPlace} />
           </Section>

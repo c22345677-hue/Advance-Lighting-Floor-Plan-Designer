@@ -20,7 +20,7 @@ import {
   type ProjectKind,
   type SceneDoc,
 } from '../model/project';
-import type { Actor, CastRole, Item, Vec2 } from '../model/types';
+import type { Actor, CameraExposure, CastRole, Item, Vec2 } from '../model/types';
 import { DEFAULT_CAMERA, type CameraSettings } from '../model/exposure';
 import { circuitLoads, defaultBreakerA } from '../model/power';
 import { PowerPanel } from './PowerPanel';
@@ -29,7 +29,7 @@ import { ArrangeTools } from './ArrangeTools';
 import { makeSetup, placeSetup } from '../model/setups';
 import { LayersMenu } from './LayersMenu';
 import { MenuButton } from './MenuButton';
-import { clampInto, placeBar, type Box } from './barPlacement';
+import { clampInto, clearOf, placeBar, type Box } from './barPlacement';
 import { standPos } from '../model/rig';
 import { itemLocalBox, turnedCorners } from './fixtureShapes';
 import { isScalable, scaleItem } from '../model/scale';
@@ -242,7 +242,7 @@ interface Prefs {
   beams?: boolean;
   /** Light or dark, or follow the device; dark until chosen. */
   theme?: 'auto' | 'light' | 'dark';
-  /** The 3D camera view (on unless turned off), and its haze, 0–1. */
+  /** The 3D camera view (on unless turned off), and the haze of scenes that haven't set their own, 0–1. */
   camera3d?: boolean;
   haze?: number;
   /** Cameras whose live view was closed (every other camera's view is open). */
@@ -435,10 +435,11 @@ export function App() {
       });
     // Name tags and light meter screens (the selection's own too), as last drawn.
     obstacles.push(...labelBoxes.current.map((b) => ({ ...b, weight: 3 })));
-    // The camera views window: the bar stays off it whenever there's room.
+    // The camera views window lies over the bar: it stays off it whenever there's room.
     const cams = cameraWindowBox();
     if (cams) obstacles.push({ ...cams, weight: 3 });
-    const p = placeBar(selBox, barSize, obstacles, barBounds);
+    const best = placeBar(selBox, barSize, obstacles, barBounds);
+    const p = cams ? clearOf(best, barSize, cams, barBounds) : best;
     return { left: p.x, top: p.y };
   })();
   /** Dragging the bar by one of its ends. */
@@ -990,7 +991,11 @@ export function App() {
   const openCams = (all: Item[]) => all.filter((i) => i.kind === 'camera' && !i.hidden && !closedViews.includes(i.id)).slice(0, dockMax);
   const dockedKey = openCams(items).map((c) => c.id).join(',');
   const camera3d = useMemo(
-    () => ({ on: prefs.camera3d !== false, haze: prefs.haze ?? 0.35, setHaze: (h: number) => setPrefs((p) => ({ ...p, haze: h })), docked: dockedKey ? dockedKey.split(',') : [],
+    () => ({ on: prefs.camera3d !== false, haze: scene.haze ?? prefs.haze ?? 0.35,
+      setHaze: (haze: number) => dispatch({ type: 'scene', sceneId: scene.id, action: { type: 'haze', haze } }),
+      setExposure: (id: string, exposure: CameraExposure) => dispatch({ type: 'scene', sceneId: scene.id, action: { type: 'exposure', id, exposure } }),
+      slideEnd: () => dispatch({ type: 'slideEnd' }),
+      docked: dockedKey ? dockedKey.split(',') : [],
       dock: (id: string) => {
         // Phones: the views take the top of the plan, so the sheet makes way.
         if (window.matchMedia?.('(max-width: 520px)').matches) setSheetOpen(false);
@@ -1012,7 +1017,7 @@ export function App() {
           return { ...p, closedViews: [...new Set([...closed, ...sceneCams.filter((x) => !closed.includes(x)).slice(dockMax), id])] };
         }),
     }),
-    [prefs.camera3d, prefs.haze, dockedKey, sceneCams.join(','), dockMax],
+    [prefs.camera3d, prefs.haze, scene.id, scene.haze, dockedKey, sceneCams.join(','), dockMax],
   );
 
   /** "Open project file…" from the File menu picks a file through this hidden input. */

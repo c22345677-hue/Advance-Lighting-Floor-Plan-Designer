@@ -8,12 +8,13 @@ import { GENERIC } from '../catalog/generic';
 import { rotate } from './geometry';
 import { rigOf, RIGS, standPos } from './rig';
 import { isDome, isUprightTube, lightBeamDeg, lightStyle, modSize, type LightStyle } from './emitter';
+import { resolveExposure, type Settings } from './cameraExposure';
 import { fabricById } from '../library/fabrics';
 import type { ModifierType } from '../catalog/schema';
 import { luxFrom, withBounces } from './exposure';
 import { itemFixture, itemLook, itemModifiers } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
-import { lightSource, occluders } from './shadows';
+import { lightSource, occluders, pointInPolygon } from './shadows';
 import { isSeated } from './project';
 import type { Actor, Item, Vec2 } from './types';
 
@@ -116,7 +117,9 @@ export interface Scene3D {
   /** Other cameras, stands and frames. */
   props: Gear3D[];
   camera: Camera3D;
-  /** Light falling on the main subject, lux: the picture is exposed for it. */
+  /** The camera's exposure settings: its own, or worked out from `keyLux` when on auto. */
+  settings: Settings & { auto: boolean };
+  /** What the camera meters, lux: the light on its subject, or (with nobody in front of it) the frame's average. */
   keyLux: number;
 }
 
@@ -128,7 +131,7 @@ const unit = (v: Vec2): Vec2 => {
 const dirOf = (deg: number): Vec2 => ({ x: Math.sin(toRad(deg)), y: -Math.cos(toRad(deg)) });
 
 /** Who the camera is on: its framing target if it has one, else the person nearest the middle of the frame. */
-function subjectOf(cam: Item, items: readonly Item[], hfovDeg: number): Vec2 {
+function subjectOf(cam: Item, items: readonly Item[], hfovDeg: number): Vec2 | null {
   const c = cam.camera;
   const byActor = c?.focusActorId ? items.find((i) => i.actorId === c.focusActorId) : undefined;
   const target = byActor ?? items.find((i) => i.id === (c?.focusItemId ?? c?.twoShot?.[0]));
@@ -144,7 +147,85 @@ function subjectOf(cam: Item, items: readonly Item[], hfovDeg: number): Vec2 {
     if (off > hfovDeg / 2) continue;
     if (!best || off < best.off) best = { p: i.pos, off };
   }
-  return best?.p ?? { x: cam.pos.x + f.x * 300, y: cam.pos.y + f.y * 300 };
+  return best?.p ?? null;
+}
+
+const FLOOR = '#6e6a64';
+const luminance = (hex: string) => {
+  const c = (k: number) => (parseInt(hex.slice(k, k + 2), 16) / 255) ** 2.2;
+  return 0.2126 * c(1) + 0.7152 * c(3) + 0.0722 * c(5);
+};
+type V3 = [number, number, number];
+
+/** What a ray (plan x, y and height, cm) meets first within `max`: how far, which way it faces, its colour. */
+function hit(from: V3, d: V3, solids: readonly Solid[], max: number): { t: number; n: V3; color: string } | null {
+  let best: { t: number; n: V3; color: string } | null = null;
+  const take = (t: number, n: V3, color: string) => {
+    if (t > 1 && t < max && (!best || t < best.t)) best = { t, n, color };
+  };
+  if (d[2] < 0) take(-from[2] / d[2], [0, 0, 1], FLOOR);
+  for (const s of solids) {
+    for (let k = 0; k < s.points.length; k++) {
+      const a = s.points[k]!;
+      const b = s.points[(k + 1) % s.points.length]!;
+      const e = { x: b.x - a.x, y: b.y - a.y };
+      const det = d[0] * e.y - d[1] * e.x;
+      if (Math.abs(det) < 1e-9) continue;
+      const w = { x: a.x - from[0], y: a.y - from[1] };
+      const t = (w.x * e.y - w.y * e.x) / det;
+      const u = (w.x * d[1] - w.y * d[0]) / det;
+      const h = from[2] + d[2] * t;
+      if (u < 0 || u > 1 || h < s.h0 || h > s.h1) continue;
+      const l = Math.hypot(e.x, e.y) || 1;
+      const side = det > 0 ? -1 : 1;
+      take(t, [(side * e.y) / l, (-side * e.x) / l, 0], s.color);
+    }
+    if (d[2] < 0) {
+      const t = (s.h1 - from[2]) / d[2];
+      if (t > 0 && pointInPolygon({ x: from[0] + d[0] * t, y: from[1] + d[1] * t }, s.points)) take(t, [0, 0, 1], s.color);
+    }
+  }
+  return best;
+}
+
+/**
+ * The camera's own meter, for when nobody is in front of it: the brightness of what the frame
+ * shows, sampled across it, the middle counting most; as the lux that would light mid grey so.
+ */
+function frameLux(c: Camera3D, solids: readonly Solid[], lights: readonly Light3D[]): number {
+  const f = dirOf(c.rotationDeg);
+  const r = { x: -f.y, y: f.x };
+  const [cp, sp] = [Math.cos(toRad(c.pitchDeg)), Math.sin(toRad(c.pitchDeg))];
+  const half = Math.tan(toRad(c.hfovDeg) / 2);
+  const eye: V3 = [c.pos.x, c.pos.y, c.heightCm];
+  let sum = 0;
+  let weight = 0;
+  for (let i = -4; i <= 4; i++)
+    for (let j = -2; j <= 2; j++) {
+      const [u, v] = [i / 4.5, j / 2.5];
+      const w = Math.exp(-(u * u + v * v) * 2.5);
+      weight += w;
+      const [x, y] = [u * half, (v * half * 9) / 16];
+      const along = cp - y * sp;
+      const l = Math.hypot(1, x, y);
+      const d: V3 = [(f.x * along + r.x * x) / l, (f.y * along + r.y * x) / l, (sp + y * cp) / l];
+      const at = hit(eye, d, solids, 6000);
+      if (!at) continue;
+      const p: V3 = [eye[0] + d[0] * at.t + at.n[0], eye[1] + d[1] * at.t + at.n[1], eye[2] + d[2] * at.t + at.n[2]];
+      let lux = 0;
+      for (const q of lights) {
+        const to: V3 = [q.pos.x - p[0], q.pos.y - p[1], q.heightCm - p[2]];
+        const far = Math.hypot(...to);
+        const cos = (to[0] * at.n[0] + to[1] * at.n[1] + to[2] * at.n[2]) / far;
+        if (far < 5 || cos <= 0) continue;
+        const off = q.coneDeg >= 300 ? 0 : (Math.acos(Math.max(-1, Math.min(1, -(to[0] * q.dir[0] + to[1] * q.dir[1] + to[2] * q.dir[2]) / far))) * 180) / Math.PI;
+        if (off > q.coneDeg / 2) continue;
+        if (hit(p, [to[0] / far, to[1] / far, to[2] / far], solids, far)) continue;
+        lux += (q.candela * cos * (q.coneDeg >= 300 ? 1 : 1 - 0.5 * (off / (q.coneDeg / 2)) ** 2)) / (far / 100) ** 2;
+      }
+      sum += w * lux * luminance(at.color);
+    }
+  return sum / weight / 0.18;
 }
 
 const FORM: Partial<Record<LightStyle, 'head' | 'tube' | 'slab' | 'ball'>> = {
@@ -359,7 +440,9 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   // Exposure: the light on the subject's face as the camera sees it, shadows included. Lights
   // from behind (rims, backlights) light the side turned away, so they barely count, as when a
   // DP meters the key: spotting a backlight doesn't darken the picture.
-  const subject = subjectOf(cam, items, hfovDeg);
+  const aimed = subjectOf(cam, items, hfovDeg);
+  const ahead = dirOf(cam.rotationDeg);
+  const subject = aimed ?? { x: cam.pos.x + ahead.x * 300, y: cam.pos.y + ahead.y * 300 };
   // Frame the subject like an operator would: eyes (about 168 cm up) on the upper third line.
   const dist = Math.hypot(subject.x - cam.pos.x, subject.y - cam.pos.y);
   const thing = solids.find((s) => s.id === cam.camera?.focusItemId);
@@ -374,6 +457,8 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     camera.pitchDeg = (Math.atan(((thing.h0 + thing.h1) / 2 - camera.heightCm) / dist) * 180) / Math.PI;
   }
   const toCam = unit({ x: cam.pos.x - subject.x, y: cam.pos.y - subject.y });
+  // What's metered doesn't stand in its own light.
+  const self = new Set(items.filter((i) => Math.hypot(i.pos.x - subject.x, i.pos.y - subject.y) < 1).map((i) => i.id));
   let keyLux = 0;
   let all = 0;
   for (const l of lit) {
@@ -386,12 +471,14 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     const flat = Math.max(5, Math.hypot(l.pos.x - subject.x, l.pos.y - subject.y));
     const far = Math.hypot(flat, h - eyes);
     const graze = Math.max(0.15, (flat / far) * ((flat * flat + (h - FACE_CM) ** 2) / (far * far)));
-    const lux = (luxFrom(l, subject, lit)?.lux ?? 0) * graze;
+    const lux = (luxFrom(l, subject, lit, self)?.lux ?? 0) * graze;
     keyLux += lux * facing;
     all += lux;
   }
   // With nothing lighting the front, don't open up so far that the haze and background burn out.
   keyLux = Math.max(keyLux, all * 0.35);
+  if (!aimed && lights.length) keyLux = frameLux(camera, solids, lights);
+  keyLux = lights.length ? Math.max(5, keyLux) : 20;
 
-  return { solids, people, lights, props, camera, keyLux: Math.max(20, keyLux) };
+  return { solids, people, lights, props, camera, keyLux, settings: resolveExposure(cam.camera?.exposure, keyLux) };
 }

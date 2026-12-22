@@ -1,13 +1,15 @@
 import { releaseChildren, settleAttachments } from '../model/attach';
 import { normDeg } from '../model/geometry';
 import { focusScene, newScene, type Project, type SceneDoc } from '../model/project';
-import type { Actor, Item, Vec2 } from '../model/types';
+import type { Actor, CameraExposure, Item, Vec2 } from '../model/types';
 import type { Sun } from '../model/sun';
 
 export interface History {
   past: Project[];
   present: Project;
   future: Project[];
+  /** The slider being slid, if the last change came from one. */
+  slide?: string;
 }
 
 /** Edits to the items of one scene. */
@@ -28,6 +30,9 @@ export type SceneAction =
   /** Back to the template layout, or empty when the scene never had one. */
   | { type: 'reset' }
   | { type: 'sun'; sun: Sun | undefined }
+  /** Haze and camera exposure: a slide in one go is one undo step. */
+  | { type: 'haze'; haze: number }
+  | { type: 'exposure'; id: string; exposure: CameraExposure }
   /** Make (or remake) group `slot` from these items. Items can be in several groups (groups inside groups). */
   | { type: 'setGroup'; slot: number; ids: string[] }
   | { type: 'colorGroup'; slot: number; color: string }
@@ -44,6 +49,7 @@ export type Action =
   | { type: 'deleteActor'; id: string }
   | { type: 'setProject'; patch: Partial<Pick<Project, 'name' | 'kind' | 'gearListId' | 'gearLimit' | 'equipment'>> }
   | { type: 'load'; project: Project }
+  | { type: 'slideEnd' }
   | { type: 'undo' }
   | { type: 'redo' };
 
@@ -114,6 +120,12 @@ function applyEdit(s: SceneDoc, a: SceneAction): SceneDoc {
       // A template replaces what's on the plan: never one layout on top of another (Undo brings it back).
       const { setItems, items } = a;
       return { ...s, setItems, items, baseline: structuredClone({ setItems, items }) };
+    }
+    case 'haze':
+      return { ...s, haze: a.haze };
+    case 'exposure': {
+      const set = (list: Item[]) => list.map((i) => (i.id === a.id ? { ...i, camera: { ...i.camera, exposure: a.exposure } } : i));
+      return { ...s, setItems: set(s.setItems), items: set(s.items) };
     }
     case 'sun':
       return { ...s, sun: a.sun };
@@ -196,7 +208,17 @@ function edit(p: Project, a: Action): Project {
   }
 }
 
+/** Which slider an action comes from, while it's being slid. */
+function slideOf(a: Action): string | undefined {
+  if (a.type !== 'scene') return undefined;
+  if (a.action.type === 'haze') return `${a.sceneId} haze`;
+  if (a.action.type === 'exposure') return `${a.sceneId} exposure ${a.action.id}`;
+  return undefined;
+}
+
 export function reducer(h: History, action: Action): History {
+  // Letting go of a slider: the next slide is a step of its own.
+  if (action.type === 'slideEnd') return h.slide ? { ...h, slide: undefined } : h;
   if (action.type === 'undo') {
     const prev = h.past[h.past.length - 1];
     return prev ? { past: h.past.slice(0, -1), present: prev, future: [h.present, ...h.future] } : h;
@@ -208,7 +230,10 @@ export function reducer(h: History, action: Action): History {
   if (action.type === 'load') return { past: [], present: action.project, future: [] };
   const present = edit(h.present, action);
   if (present === h.present) return h;
-  return { past: [...h.past, h.present].slice(-HISTORY_LIMIT), present, future: [] };
+  // The rest of a slide joins its first step, so undo takes the whole slide back.
+  const slide = slideOf(action);
+  if (slide && slide === h.slide && h.past.length) return { ...h, present, future: [] };
+  return { past: [...h.past, h.present].slice(-HISTORY_LIMIT), present, future: [], slide };
 }
 
 /**

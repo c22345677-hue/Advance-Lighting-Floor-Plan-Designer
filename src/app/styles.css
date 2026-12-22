@@ -688,7 +688,7 @@ select {
   transition:
     left 0.15s ease-out,
     top 0.15s ease-out;
-  z-index: 7; /* over the camera views window: its buttons must stay reachable */
+  z-index: 7;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -2881,18 +2881,76 @@ kbd {
   gap: 8px;
   margin-top: 8px;
 }
-.view3d-haze {
+.view3d-slider {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1 1 140px;
   font-size: 13px;
   color: var(--muted);
 }
-.view3d-haze input {
+.view3d-slider input {
   flex: 1;
   min-width: 0;
   accent-color: var(--accent);
+}
+.exposure {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.exposure-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.exposure-row .view3d-slider {
+  flex: 1;
+  min-width: 0;
+}
+.exposure-auto {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+.exposure-auto input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.exposure-now {
+  position: relative;
+  height: 0;
+  pointer-events: none;
+}
+.exposure-now span {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgb(0 0 0 / 0.6);
+  color: #f2efe9;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+}
+.exposure-picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.exposure-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.exposure-pick select {
+  width: 100%;
+  min-width: 0;
 }
 .view3d-turn {
   display: none;
@@ -2950,15 +3008,12 @@ kbd {
   transform: none;
 }
 .camera-dock-title {
+  flex: 1;
   font-family: var(--font-label);
   font-weight: 600;
   font-size: 13px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-}
-.camera-dock-head .view3d-haze {
-  flex: 1;
-  min-width: 0;
 }
 .camera-dock-list {
   flex: 1;
@@ -3007,9 +3062,9 @@ kbd {
   color: #e9e7e2;
 }
 .camera-window.full .view3d,
-.camera-window.full .view3d-tools,
+.camera-window.full .exposure,
 .camera-window.full .camera-window-head {
-  width: min(100%, calc((100dvh - 120px) * 16 / 9));
+  width: min(100%, calc((100dvh - 170px) * 16 / 9));
   margin-left: auto;
   margin-right: auto;
 }

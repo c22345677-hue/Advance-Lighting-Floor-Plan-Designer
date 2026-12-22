@@ -2,11 +2,12 @@
 // 3D turned off or not available, a flat sketch (see model/cameraView.ts) with gear in shot
 // outlined in red. Either way, gear that's in shot is listed.
 import { useRef, useState } from 'react';
+import { IRIS, ISO, nearest, settingsFor, settingsLabel, SHUTTER, STOPS_MAX, STOPS_MIN, stopsOf, type Settings } from '../model/cameraExposure';
 import { cameraFrame, type FrameShape } from '../model/cameraView';
 import { lightColor, rgbCss } from '../model/color';
 import type { Actor, Item } from '../model/types';
 import { displayLabel, itemName } from './PlanCanvas';
-import { useCamera3D, View3D } from './camera3d/View3D';
+import { sceneFor, useCamera3D, View3D } from './camera3d/View3D';
 import type { CameraViewer } from './camera3d/viewer';
 import { IconChevron, IconClose, IconExport, IconFit } from './icons';
 
@@ -50,8 +51,10 @@ export function CameraView({ cam, items, actors }: { cam: Item; items: Item[]; a
       {use3d && !out && <View3D cam={cam} items={items} actors={actors} onFail={() => setFailed(true)} viewerRef={(v) => (shown.current = v)} />}
       {use3d && out && <div className="view3d view3d-away">Open in the camera window</div>}
       {use3d && (
+        <ExposureControls cam={cam} items={items} actors={actors} full />
+      )}
+      {use3d && (
         <div className="view3d-tools">
-          <HazeSlider />
           {out ? (
             <button className="btn" onClick={() => undock(cam.id)}>
               Back here
@@ -91,13 +94,86 @@ export function CameraView({ cam, items, actors }: { cam: Item; items: Item[]; a
   );
 }
 
-function HazeSlider() {
-  const { haze, setHaze } = useCamera3D();
+/** Haze in the air, for every camera view of the scene. */
+export function HazeSlider() {
+  const { haze, setHaze, slideEnd } = useCamera3D();
   return (
-    <label className="view3d-haze">
+    <label className="view3d-slider">
       <span>Haze</span>
-      <input type="range" min={0} max={100} value={Math.round(haze * 100)} onChange={(e) => setHaze(Number(e.target.value) / 100)} aria-label="Haze" />
+      <input type="range" min={0} max={100} value={Math.round(haze * 100)} onChange={(e) => setHaze(Number(e.target.value) / 100)} onPointerUp={slideEnd} onBlur={slideEnd} aria-label="Haze" />
     </label>
+  );
+}
+
+/**
+ * A camera's exposure: one slider that opens and closes the iris first, blending into ISO near
+ * its ends and the shutter last, and a tick box to follow the light on what it points at.
+ * `full` adds the three settings themselves.
+ */
+export function ExposureControls({ cam, items, actors, full }: { cam: Item; items: Item[]; actors: Actor[]; full?: boolean }) {
+  const { setExposure, slideEnd } = useCamera3D();
+  const now = sceneFor(cam, items, actors).settings;
+  const { auto, ...own } = now;
+  const set = (s: Settings) => setExposure(cam.id, { ...s, auto: false });
+  const pick = (label: string, key: keyof Settings, marks: typeof IRIS, before: string) => (
+    <label className="exposure-pick">
+      <span>{label}</span>
+      <select
+        aria-label={label}
+        value={nearest(own[key], marks).label}
+        onChange={(e) => {
+          set({ ...own, [key]: marks.find((m) => m.label === Number(e.target.value))!.value });
+          slideEnd();
+        }}
+      >
+        {marks.map((m) => (
+          <option key={m.label} value={m.label}>
+            {before}
+            {m.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <div className="exposure" role="group" aria-label="Exposure settings">
+      <div className="exposure-row">
+        <label className="view3d-slider">
+          <span>Exposure</span>
+          <input
+            type="range"
+            min={Math.ceil(STOPS_MIN * 10) / 10}
+            max={STOPS_MAX}
+            step={0.1}
+            value={stopsOf(own)}
+            onChange={(e) => set(settingsFor(Number(e.target.value)))}
+            onPointerUp={slideEnd}
+            onBlur={slideEnd}
+            aria-label="Exposure"
+            aria-valuetext={settingsLabel(own)}
+          />
+        </label>
+        <label className="exposure-auto" title="Follow the light on the person it points at, or the middle of the frame">
+          <input
+            type="checkbox"
+            checked={auto}
+            onChange={(e) => {
+              setExposure(cam.id, { ...own, auto: e.target.checked });
+              slideEnd();
+            }}
+            aria-label="Auto exposure"
+          />
+          <span>Auto</span>
+        </label>
+      </div>
+      {full && (
+        <div className="exposure-picks">
+          {pick('Iris', 'iris', IRIS, 'T')}
+          {pick('ISO', 'iso', ISO, '')}
+          {pick('Shutter', 'shutter', SHUTTER, '1/')}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -113,7 +189,7 @@ function saveView(v: CameraViewer | null, name: string) {
 /**
  * The camera views window: floating over the plan, the views of the cameras kept open, every one
  * live (they follow each change as it happens). Drag it by its header; fold it down to just the
- * header. Each view can go full screen or close; one haze slider for all.
+ * header. Each view can go full screen or close; each has its own exposure.
  */
 export function CameraDock({ items, actors }: { items: Item[]; actors: Actor[] }) {
   const { on, docked } = useCamera3D();
@@ -158,7 +234,6 @@ export function CameraDock({ items, actors }: { items: Item[]; actors: Actor[] }
     <aside ref={box} className={`camera-dock ${folded ? 'folded' : ''}`} aria-label="Camera views" style={at ? { left: `max(0px, min(${at.x}px, calc(100% - 260px)))`, top: `max(0px, min(${at.y}px, calc(100% - 60px)))` } : undefined}>
       <div className="camera-dock-head" onPointerDown={drag}>
         <span className="camera-dock-title">Cameras</span>
-        <HazeSlider />
         <button className="icon-btn" onClick={() => setFolded((f) => !f)} aria-label={folded ? 'Show the camera views' : 'Fold the camera views'} aria-expanded={!folded} title={folded ? 'Show' : 'Fold'}>
           <span className={`fold-caret ${folded ? 'down' : ''}`}>
             <IconChevron />
@@ -239,11 +314,13 @@ function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: 
           else openViews.delete(cam.id);
         }}
       />
-      {full && (
-        <div className="view3d-tools">
-          <HazeSlider />
+      {/* On the picture, like a viewfinder. */}
+      {!full && (
+        <div className="exposure-now">
+          <span>{settingsLabel(sceneFor(cam, items, actors).settings)}</span>
         </div>
       )}
+      <ExposureControls cam={cam} items={items} actors={actors} full={full} />
       {full && <p className="view3d-turn">Turn your phone sideways for a bigger view.</p>}
     </div>
   );

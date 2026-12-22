@@ -146,6 +146,17 @@ export interface CameraProps {
   zoom?: { minMm: number; maxMm: number };
   /** Two shot: frames both these actors, zooming (and backing away if it must). Wins over focusActorId. */
   twoShot?: [string, string];
+  /** Exposure settings; missing = auto. */
+  exposure?: CameraExposure;
+}
+
+export interface CameraExposure {
+  /** Follow the light on what the camera points at (the settings below are then left alone). */
+  auto?: boolean;
+  /** T-stop, ISO and shutter (1/x s). */
+  iris?: number;
+  iso?: number;
+  shutter?: number;
 }
 
 export type Gender = 'male' | 'female';

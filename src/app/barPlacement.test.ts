@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeBar } from './barPlacement';
+import { clearOf, placeBar } from './barPlacement';
 
 const bounds = { x: 8, y: 56, w: 1000, h: 700 };
 const bar = { w: 300, h: 44 };
@@ -31,5 +31,22 @@ describe('selection bar placement', () => {
     const p = placeBar(top, bar, [], bounds);
     expect(p.y).toBeGreaterThanOrEqual(56);
     expect(p.y).toBeGreaterThan(top.y);
+  });
+});
+
+describe('keeping the bar out from under the camera window', () => {
+  const bounds = { x: 8, y: 56, w: 624, h: 700 };
+  const bar = { w: 300, h: 50 };
+  const cams = { x: 12, y: 64, w: 340, h: 500 };
+  it('leaves it where it is when it is already clear', () => {
+    expect(clearOf({ x: 100, y: 600 }, bar, cams, bounds)).toEqual({ x: 100, y: 600 });
+  });
+  it('moves it to the nearest side with room', () => {
+    // 300 wide doesn't fit to the right of it, so under it.
+    expect(clearOf({ x: 100, y: 400 }, bar, cams, bounds)).toEqual({ x: 100, y: 572 });
+    expect(clearOf({ x: 200, y: 400 }, { w: 200, h: 50 }, cams, bounds)).toEqual({ x: 360, y: 400 });
+  });
+  it('stays put when there is no room anywhere', () => {
+    expect(clearOf({ x: 100, y: 400 }, bar, { x: 0, y: 0, w: 640, h: 800 }, bounds)).toEqual({ x: 100, y: 400 });
   });
 });

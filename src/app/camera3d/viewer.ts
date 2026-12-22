@@ -44,6 +44,7 @@ import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
 import { cameraModel, fixtureModel, flagStand, frameModel, gripHead, sandbag, standModel } from './gear3d';
 import { propModel } from './furniture3d';
+import { luxOf } from '../../model/cameraExposure';
 import type { Vec2 } from '../../model/types';
 
 export interface Quality {
@@ -71,7 +72,7 @@ export const QUALITY: Record<'high' | 'low', Quality> = {
 };
 
 /** Exposure: a mid-grey surface lit by the key renders mid-grey. */
-const EXPOSURE_K = 8.8;
+const EXPOSURE_K = 10;
 /** How bright the haze's scattered light shows, against the exposure. */
 const HAZE_GAIN = 0.06;
 /** Haze slider (0–1) to scattering per metre. */
@@ -628,6 +629,25 @@ export class CameraViewer {
   }
 
   /** Builds (or rebuilds) the scene from the plan. */
+  /** Shows the scene; when only the exposure changed, nothing is rebuilt. */
+  show(d: Scene3D) {
+    const plan = JSON.stringify({ ...d, settings: undefined });
+    if (plan !== this.plan) {
+      this.plan = plan;
+      return this.update(d);
+    }
+    this.desc = d;
+    this.expose(d);
+    this.dirty = true;
+  }
+  private plan = '';
+
+  /** The picture as bright as the camera's iris, ISO and shutter make it. */
+  private expose(d: Scene3D) {
+    this.exposure = EXPOSURE_K / luxOf(d.settings);
+    this.scene.imageProcessingConfiguration.exposure = this.exposure;
+  }
+
   update(d: Scene3D) {
     this.desc = d;
     const scene = this.scene;
@@ -677,9 +697,7 @@ export class CameraViewer {
         this.masters.delete(key);
       }
 
-    // Exposure for the key light on the subject's face.
-    this.exposure = EXPOSURE_K / d.keyLux;
-    scene.imageProcessingConfiguration.exposure = this.exposure;
+    this.expose(d);
     // With no lights on the frame is nearly black: just a faint light from above, so the set
     // can still be made out.
     this.ambient.intensity = d.lights.length ? d.keyLux * 0.012 : d.keyLux * 0.022;

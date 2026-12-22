@@ -1,20 +1,23 @@
 // The camera's view in 3D. The 3D engine is fetched the first time a view is shown, so the
 // plan never loads it; if the device can't do 3D the plain sketch is shown instead.
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { buildScene3D } from '../../model/scene3d';
-import type { Actor, Item } from '../../model/types';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { buildScene3D, type Scene3D } from '../../model/scene3d';
+import type { Actor, CameraExposure, Item } from '../../model/types';
 import type { CameraViewer } from './viewer';
 
-/** App-wide 3D view settings (the main menu turns the 3D view off; the haze slider is shared). */
+/** App-wide 3D view settings (the main menu turns the 3D view off; haze belongs to the scene, exposure to each camera). */
 export const Camera3DSettings = createContext<{
   on: boolean;
   haze: number;
   setHaze: (h: number) => void;
+  setExposure: (cameraId: string, e: CameraExposure) => void;
+  /** A slider was let go: what follows is a new undo step. */
+  slideEnd: () => void;
   /** Cameras whose views are kept open in the dock beside the plan (all live). */
   docked: string[];
   dock: (id: string) => void;
   undock: (id: string) => void;
-}>({ on: true, haze: 0.35, setHaze: () => {}, docked: [], dock: () => {}, undock: () => {} });
+}>({ on: true, haze: 0.35, setHaze: () => {}, setExposure: () => {}, slideEnd: () => {}, docked: [], dock: () => {}, undock: () => {} });
 export const useCamera3D = () => useContext(Camera3DSettings);
 
 /** Phones and small tablets get lighter shadows and haze (`?quality=low` or `high` in the address forces one). */
@@ -25,12 +28,22 @@ const lowPower = () => {
   return (window.matchMedia?.('(pointer: coarse)').matches ?? false) && Math.min(window.screen.width, window.screen.height) < 900;
 };
 
+/** The scene a camera sees, worked out once for the view and its exposure controls. */
+const built = new WeakMap<Item, { items: Item[]; actors: Actor[]; scene: Scene3D }>();
+export function sceneFor(cam: Item, items: Item[], actors: Actor[]): Scene3D {
+  const had = built.get(cam);
+  if (had && had.items === items && had.actors === actors) return had.scene;
+  const scene = buildScene3D(cam, items, actors);
+  built.set(cam, { items, actors, scene });
+  return scene;
+}
+
 export function View3D({ cam, items, actors, onFail, viewerRef }: { cam: Item; items: Item[]; actors: Actor[]; onFail: () => void; viewerRef?: (v: CameraViewer | null) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewer = useRef<CameraViewer | null>(null);
   const [ready, setReady] = useState(false);
   const { haze } = useCamera3D();
-  const scene = useMemo(() => buildScene3D(cam, items, actors), [cam, items, actors]);
+  const scene = sceneFor(cam, items, actors);
 
   useEffect(() => {
     let alive = true;
@@ -56,7 +69,7 @@ export function View3D({ cam, items, actors, onFail, viewerRef }: { cam: Item; i
   // Follow the plan as it changes (at most once a frame while something is dragged).
   useEffect(() => {
     if (!ready) return;
-    const f = requestAnimationFrame(() => viewer.current?.update(scene));
+    const f = requestAnimationFrame(() => viewer.current?.show(scene));
     return () => cancelAnimationFrame(f);
   }, [scene, ready]);
   useEffect(() => viewer.current?.setHaze(haze), [haze, ready]);

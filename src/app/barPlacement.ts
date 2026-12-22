@@ -67,3 +67,19 @@ export function placeBar(sel: Box, bar: { w: number; h: number }, obstacles: Box
   });
   return (best as { p: { x: number; y: number } } | null)?.p ?? clampInto({ x: cx - bar.w / 2, y: above }, bar, bounds);
 }
+
+/** The nearest spot to `p` where the bar isn't under `cover`; `p` itself when nothing fits. */
+export function clearOf(p: { x: number; y: number }, bar: { w: number; h: number }, cover: Box, bounds: Box, gap = 8): { x: number; y: number } {
+  if (!overlap({ ...p, ...bar }, cover)) return p;
+  const spots = [
+    { x: cover.x + cover.w + gap, y: p.y },
+    { x: cover.x - gap - bar.w, y: p.y },
+    { x: p.x, y: cover.y + cover.h + gap },
+    { x: p.x, y: cover.y - gap - bar.h },
+  ].filter((s) => {
+    const kept = clampInto(s, bar, bounds);
+    return kept.x === s.x && kept.y === s.y;
+  });
+  const far = (s: { x: number; y: number }) => Math.hypot(s.x - p.x, s.y - p.y);
+  return spots.sort((a, b) => far(a) - far(b))[0] ?? p;
+}
