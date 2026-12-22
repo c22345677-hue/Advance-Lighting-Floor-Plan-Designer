@@ -652,6 +652,18 @@ function LightSection({
         </Section>
       )}
 
+      {lightStyle(item) === 'tube' && (
+        <Section title="Mounting">
+          <div className="segmented" role="radiogroup" aria-label="Tube mounting">
+            {([false, true] as const).map((lying) => (
+              <button key={String(lying)} id={lying ? 'tube-lying' : 'tube-upright'} role="radio" aria-checked={!!item.light?.lying === lying} onClick={() => setLight({ lying: lying || undefined })}>
+                {lying ? 'Lying' : 'Upright'}
+              </button>
+            ))}
+          </div>
+        </Section>
+      )}
+
       <Section title="Beam">
         {zoom ? (
           <label className="field">

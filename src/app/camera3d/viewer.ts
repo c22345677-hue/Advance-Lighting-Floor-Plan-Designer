@@ -503,7 +503,8 @@ export class CameraViewer {
         } else if (l.body.form === 'tube') {
           const tube = CreateCylinder(`${l.id}-tube`, { height: w, diameter: Math.max(dd, 0.03), tessellation: 12 }, scene);
           tube.position = at;
-          tube.rotation = new Vector3(0, yaw, Math.PI / 2);
+          // Standing upright on its stand (the usual way), or lying along the plan.
+          tube.rotation = l.body.upright ? new Vector3(0, yaw, 0) : new Vector3(0, yaw, Math.PI / 2);
           tube.material = fm;
           add(tube, false, false);
         } else {
@@ -520,8 +521,10 @@ export class CameraViewer {
           face.material = fm;
           face.isPickable = false;
         }
-        const stand = CreateCylinder(`${l.id}-stand`, { height: l.heightCm / 100, diameter: 0.03, tessellation: 8 }, scene);
-        stand.position = W(l.pos, l.heightCm / 2);
+        // The stand reaches the fixture (an upright tube: its bottom end).
+        const top = l.body.form === 'tube' && l.body.upright ? Math.max(0.05, l.heightCm / 100 - w / 2) : l.heightCm / 100;
+        const stand = CreateCylinder(`${l.id}-stand`, { height: top, diameter: 0.03, tessellation: 8 }, scene);
+        stand.position = W(l.pos, top * 50);
         stand.material = this.mat('#2a2c30', 0.5, 0.6);
         add(stand, false, false);
       }

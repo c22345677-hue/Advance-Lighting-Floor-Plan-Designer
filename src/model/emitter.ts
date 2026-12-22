@@ -28,6 +28,11 @@ export type LightStyle =
   | 'practical';
 
 /** Which drawing a light gets. */
+/** A tube light standing upright (the default for tubes); seen from above it's just its end. */
+export function isUprightTube(item: Item): boolean {
+  return item.kind === 'light' && lightStyle(item) === 'tube' && !item.light?.lying;
+}
+
 export function lightStyle(item: Item): LightStyle {
   const f = itemFixture(item);
   if (f) {

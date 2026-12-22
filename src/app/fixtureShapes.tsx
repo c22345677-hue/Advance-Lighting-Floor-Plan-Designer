@@ -9,7 +9,7 @@
 import type { ReactNode } from 'react';
 import { Arc, Circle, Ellipse, Group, Line, Rect } from 'react-konva';
 import { lightColor } from '../model/color';
-import { lightStyle, isDome, modSize, modifierFront, modifierReach, skirtDown } from '../model/emitter';
+import { isUprightTube, lightStyle, isDome, modSize, modifierFront, modifierReach, skirtDown } from '../model/emitter';
 import { itemLook, itemModifiers } from '../model/gear';
 
 export { lightStyle, modifierFront, modifierReach };
@@ -576,6 +576,23 @@ export function FixtureShape({ item, w, d, c, muted = false, glow = true }: { it
       // A tube from above: the lit diffuser along the front half, the black spine behind, pixel
       // sections, end caps with the control end's little screen, the mounting clip in the middle.
       const t = Math.max(d, 3);
+      if (isUprightTube(item)) {
+        // Standing upright: from above, just its round top end, lit on the front, the clip
+        // holding it to the stand behind.
+        const r = Math.max(t / 2, 5);
+        return (
+          <>
+            {[90, 210, 330].map((a) => {
+              const q = (a * Math.PI) / 180;
+              return <Line key={a} points={[0, 0, Math.cos(q) * 24, Math.sin(q) * 24]} stroke={L.metalLo} strokeWidth={1.6} lineCap="round" opacity={0.8} />;
+            })}
+            <Rect x={-1.6} y={r - 0.4} width={3.2} height={2.4} cornerRadius={0.6} {...gx(3.2, aluStops(L))} />
+            <Circle radius={r} {...gy(r * 2, [0, L.hot, 0.35, L.lit, 0.5, L.glow, 0.55, L.shellHi, 1, L.shellLo])} {...glowOf(L, Math.max(2.5, r * 1.6))} />
+            <Circle radius={r * 0.45} fill={L.shell} opacity={0.85} />
+            <Circle radius={r} {...rim(L)} />
+          </>
+        );
+      }
       const cap = Math.min(4.5, Math.max(1.2, w * 0.05));
       const pix = clamp(Math.round(w / 7.5), 4, 16);
       return (
@@ -874,6 +891,8 @@ export function ModifierShapes({ item, front, lightW, c, muted = false, glow = t
 /** An item's box in its own frame (front up), cm, reaching over a light's modifiers. */
 export function itemLocalBox(item: Item): { x0: number; y0: number; x1: number; y1: number } {
   const { shape, w, d } = itemLook(item);
+  // An upright tube takes only its end's room on the plan (a little more, to be easy to pick).
+  if (isUprightTube(item)) return { x0: -14, y0: -14, x1: 14, y1: 14 };
   const box = { x0: -w / 2, y0: -d / 2, x1: w / 2, y1: d / 2 };
   if (item.kind === 'light') {
     const reach = modifierReach(item, w);

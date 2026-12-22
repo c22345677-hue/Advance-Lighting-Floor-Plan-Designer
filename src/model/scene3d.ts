@@ -4,7 +4,7 @@
 // tested without a 3D engine; the renderer turns it into meshes and lights.
 import { libraryItem } from '../library/items';
 import { lightColor, type RGB } from './color';
-import { lightBeamDeg, lightStyle, type LightStyle } from './emitter';
+import { isUprightTube, lightBeamDeg, lightStyle, type LightStyle } from './emitter';
 import { luxFrom, withBounces } from './exposure';
 import { itemLook } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
@@ -64,7 +64,7 @@ export interface Light3D {
   sizeCm: number;
   /** The fixture itself, drawn in the scene (bounce boards are already there as boards):
    *  a head facing its way, a tube, a slab (panels, mats) or a ball (lanterns, balloons, bulbs). */
-  body?: { w: number; d: number; rotationDeg: number; form: 'head' | 'tube' | 'slab' | 'ball' };
+  body?: { w: number; d: number; rotationDeg: number; form: 'head' | 'tube' | 'slab' | 'ball'; upright?: boolean };
 }
 
 export interface Camera3D {
@@ -232,7 +232,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       rgb: lightColor(l).rgb,
       candela,
       sizeCm: src.sizeCm,
-      body: l.light?.bounce ? undefined : { w: look.w, d: Math.max(look.d, 4), rotationDeg: l.rotationDeg, form: FORM[lightStyle(l)] ?? 'head' },
+      body: l.light?.bounce ? undefined : { w: look.w, d: Math.max(look.d, 4), rotationDeg: l.rotationDeg, form: FORM[lightStyle(l)] ?? 'head', upright: isUprightTube(l) },
     });
   }
 
