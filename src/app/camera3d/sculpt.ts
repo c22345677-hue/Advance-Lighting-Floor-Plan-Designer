@@ -209,3 +209,43 @@ export function sculpt(f: Sdf, bounds: Bounds, cell: number, scale = 1, paint?: 
   }
   return { positions, normals, indices: Uint32Array.from(idx), colors };
 }
+
+/**
+ * Evens out a mesh where `where` says so (0–1, from a vertex's place in the formula's units): each
+ * vertex moves towards the middle of its neighbours, and its normal and colour with it. Takes the
+ * grid's steps out of fine edges without adding a triangle.
+ */
+export function relax(g: Geometry, scale: number, where: (x: number, y: number, z: number) => number, passes = 3): void {
+  const { positions: p, normals: n, colors: c, indices: t } = g;
+  const weight = new Map<number, number>();
+  for (let i = 0; i < p.length / 3; i++) {
+    const w = where(p[i * 3]! / scale, p[i * 3 + 1]! / scale, p[i * 3 + 2]! / scale);
+    if (w > 0) weight.set(i, w);
+  }
+  const near = new Map<number, Set<number>>();
+  for (const i of weight.keys()) near.set(i, new Set());
+  for (let k = 0; k < t.length; k += 3)
+    for (let a = 0; a < 3; a++) {
+      const s = near.get(t[k + a]!);
+      if (s) s.add(t[k + ((a + 1) % 3)]!).add(t[k + ((a + 2) % 3)]!);
+    }
+  const layers: [Float32Array, number][] = [[p, 3], [n, 3], ...(c ? [[c, 4] as [Float32Array, number]] : [])];
+  for (let pass = 0; pass < passes; pass++)
+    for (const [data, size] of layers) {
+      const next: [number, number][] = [];
+      for (const [i, w] of weight) {
+        const s = near.get(i)!;
+        for (let k = 0; k < 3; k++) {
+          let sum = 0;
+          for (const j of s) sum += data[j * size + k]!;
+          const at = i * size + k;
+          next.push([at, data[at]! + (sum / s.size - data[at]!) * 0.6 * w]);
+        }
+      }
+      for (const [at, v] of next) data[at] = v;
+    }
+  for (const i of weight.keys()) {
+    const l = Math.hypot(n[i * 3]!, n[i * 3 + 1]!, n[i * 3 + 2]!) || 1;
+    for (let k = 0; k < 3; k++) n[i * 3 + k]! /= l;
+  }
+}

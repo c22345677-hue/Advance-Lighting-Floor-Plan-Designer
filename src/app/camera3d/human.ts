@@ -3,7 +3,7 @@
 // a little stylised, as in an animated film: big clear eyes, clean shapes and plain colours, and
 // clothes that hang and fold. About 1.78 m tall, facing +z, feet on the floor at y = 0. All
 // measures here are centimetres; what comes out is metres.
-import { ball, ell, limb, noise, rbox, sculpt, smax, smin, type Bounds, type Geometry, type P3 } from './sculpt';
+import { ball, ell, limb, noise, rbox, relax, sculpt, smax, smin, type Bounds, type Geometry, type P3 } from './sculpt';
 
 export type HairStyle = 'short' | 'side' | 'curly' | 'bob' | 'long' | 'bun' | 'buzz';
 export type TopStyle = 'tee' | 'sweater' | 'shirt';
@@ -38,7 +38,7 @@ export function partKey(p: Part): string {
   return k;
 }
 
-const HEAD_Y = 165.6;
+const HEAD_Y = 162.6;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const step = (a: number, b: number, v: number) => {
   const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
@@ -59,8 +59,7 @@ const EYE_R = 1.72;
 const OPEN = { w: 1.5, up: 0.52, down: 0.7 };
 /** 1 at the edge of the opening, less inside (x to the eye's middle, y up). */
 const eyeEdge = (ex: number, y: number) => {
-  const v = y - ex * 0.07;
-  return Math.hypot(ex / OPEN.w, v / (v > 0 ? OPEN.up : OPEN.down));
+  return Math.hypot(ex / OPEN.w, y / (y > 0 ? OPEN.up : OPEN.down));
 };
 
 function headSdf(female: boolean) {
@@ -89,29 +88,39 @@ function headSdf(female: boolean) {
     if (z > 2) {
       // Eye sockets, then the lids over the eyeballs, parted in an almond.
       d = smax(d, -ball(x - EYE[0], y + 0.1, z - 9.95, 1.85), 1.5);
-      const lids = ball(x - EYE[0], y - EYE[1], z - EYE[2], EYE_R + 0.2);
+      const lids = ball(x - EYE[0], y - EYE[1], z - EYE[2], EYE_R + 0.32);
       d = smin(d, lids, 0.7);
       const ex = x - EYE[0];
-      d = smax(d, -Math.max((eyeEdge(ex, y) - 1) * OPEN.up, 6.2 - z), 0.2);
-      // Nose: bridge, tip, wings.
-      d = smin(d, limb(x, y, z, [0, 0.9, 8.15], [0, -3.6, 9.95 * (0.93 + nose * 0.07)], 0.62 * nose, 0.8 * nose), 1.3);
-      d = smin(d, ell(x, y + 3.85, z - 9.85, 0.98 * nose, 0.85 * nose, 0.95), 0.8);
-      d = smin(d, ell(x - 1.15 * nose, y + 4.3, z - 8.75, 0.6 * nose, 0.6, 1.0), 1.2);
+      d = smax(d, -Math.max((eyeEdge(ex, y) - 1) * OPEN.up, 6.2 - z), 0.3);
+      // Nose: a bridge that widens from between the eyes, a rounded tip, wings, and a base that
+      // rises to the lip with the nostrils under it.
+      d = smin(d, limb(x, y, z, [0, 0.8, 7.85], [0, -3.3, 9.4], 0.5 * nose, 0.85 * nose), 1.6);
+      d = smin(d, ell(x, y + 3.75, z - 9.75, 0.95 * nose, 0.88 * nose, 0.98), 0.9);
+      d = smin(d, ell(x - 1.1 * nose, y + 4.08, z - 8.7, 0.62 * nose, 0.72, 1.0), 0.75);
+      d = smax(d, -ell(x - 0.6 * nose, y + 4.98, z - 9.15, 0.3, 0.24, 0.5), 0.35);
       // Mouth: the muzzle, both lips and the line between them.
       d = smin(d, ell(x, y + 6.9, z - 6.3, 3.1, 2.5, 2.45), 1.6);
-      d = smin(d, limb(x, y, z, [0.45, -6.42, 8.65], [2.25, -6.95, 7.75], 0.4 * lip, 0.18), 0.5);
-      d = smin(d, limb(x, y, z, [0, -7.55, 8.5], [1.95, -7.1, 7.75], 0.52 * lip, 0.2), 0.5);
-      d += 0.16 * Math.exp(-(((y + 6.93 - x * x * 0.03) / 0.2) ** 2)) * step(2.7, 2.1, x) * step(6, 7, z);
+      d = smin(d, limb(x, y, z, [0, -6.45, 8.55], [2.3, -6.55, 7.6], 0.4 * lip, 0.3), 0.8);
+      d = smin(d, limb(x, y, z, [0, -7.5, 8.45], [2.2, -7.4, 7.5], 0.5 * lip, 0.3), 0.8);
+      d += 0.16 * Math.exp(-(((y + 6.93) / 0.32) ** 2)) * step(2.7, 1.4, x) * step(6, 7, z);
       d += 0.1 * Math.exp(-(((y + 8.6) / 0.5) ** 2)) * step(2.4, 0.8, x);
     }
-    // Ears: a tilted shell with a rim and a hollow.
-    if (x > 5.5 && z < 4) {
-      const ez = z + 0.7 + (y + 1.4) * 0.18;
-      const ex = x - 7.35 + (ez + 1) * 0.32;
-      let ear = ell(ex, y + 1.4 - 0.2 * ez, ez, 0.7, 2.8, 1.65);
-      ear = smax(ear, -ell(ex - 0.72, y + 1.2, ez - 0.2, 0.66, 1.95, 1.0), 0.35);
-      ear = smin(ear, ell(ex - 0.1, y + 1.7, ez - 1.35, 0.35, 0.65, 0.3), 0.35);
-      d = smin(d, ear, 0.5);
+    // Ears: wide at the top and narrowing to the lobe, leaning back and standing off behind;
+    // a rolled rim round a hollow, with the little flap in front of it.
+    if (x > 5 && z < 4) {
+      const v = y + 1.5;
+      const u = z + 0.75 + v * 0.22;
+      const w = x - 7.3 + (u + 1) * 0.36;
+      const wide = mix(1.2, 1.8, step(-2.6, 1.4, v));
+      const edge = Math.hypot(u / wide, v / 3.0);
+      let ear = smax((edge - 1) * wide, Math.abs(w + 0.2) - 0.5, 0.35);
+      // The rim runs from the front, over the top and down the back, fading into the lobe.
+      const rim = 0.36 * step(-2.4, -0.9, v) * (u > 0 ? step(0.1, 1.4, v) : 1);
+      if (rim > 0.02) ear = smin(ear, Math.hypot((edge - 0.86) * wide, w - 0.28) - rim, 0.25);
+      ear = smax(ear, -ell(u - 0.2, v + 0.15, w - 0.62, 0.95, 1.4, 0.72), 0.3);
+      ear = smin(ear, ell(u - 1.1, v + 0.55, w - 0.1, 0.42, 0.6, 0.4), 0.4);
+      ear = smin(ear, ell(u - 0.2, v + 2.3, w - 0.05, 0.95, 0.72, 0.38), 0.6);
+      d = smin(d, ear, 0.45);
     }
     return d;
   };
@@ -196,6 +205,29 @@ function hairSdf(style: HairStyle) {
   };
 }
 
+/** Slides the vertices on the edge of the lids onto one smooth curve, and shades the lids as the
+ *  plain round shape they are, so there are no steps or grooves. */
+function cleanLids(face: Geometry): void {
+  const { positions: p, normals: n } = face;
+  for (let k = 0; k < p.length; k += 3) {
+    const z = p[k + 2]! * 100;
+    if (z < 5.5) continue;
+    const side = p[k]! < 0 ? -1 : 1;
+    const ex = Math.abs(p[k]! * 100) - EYE[0];
+    const y = p[k + 1]! * 100;
+    const e = eyeEdge(ex, y);
+    const round = step(1.85, 1.1, e) * step(2.6, 1.7, ex);
+    if (round > 0) {
+      const to = [side * ex, y, z - EYE[2]].map((v) => v / Math.hypot(ex, y, z - EYE[2]));
+      const m = to.map((v, a) => mix(n[k + a]!, v, round));
+      for (let a = 0; a < 3; a++) n[k + a] = m[a]! / Math.hypot(m[0]!, m[1]!, m[2]!);
+    }
+    if (e < 0.4 || e > 1.22 || Math.hypot(ex, y, z - EYE[2]) > EYE_R + 0.24) continue;
+    p[k] = (side * (EYE[0] + ex / e)) / 100;
+    p[k + 1] = y / e / 100;
+  }
+}
+
 function* headParts(o: Look): Generator<Part> {
   const cell = 0.27 * o.grain;
   const f = headSdf(o.female);
@@ -203,7 +235,7 @@ function* headParts(o: Look): Generator<Part> {
   const deep: RGB = [o.skin[0] * 0.55, o.skin[1] * 0.42, o.skin[2] * 0.36];
   // Lips are their own skin, a little deeper and rosier.
   const lipTone: RGB = o.female ? [o.skin[0] * 0.86, o.skin[1] * 0.46, o.skin[2] * 0.5] : [o.skin[0] * 0.82, o.skin[1] * 0.62, o.skin[2] * 0.6];
-  const face = sculpt(f, [-9.4, -21, -11.6, 9.4, 12.4, 12.2], cell, 0.01, (sx, y, z, c) => {
+  const face = sculpt(f, [-9.4, -18, -11.6, 9.4, 12.4, 12.2], cell, 0.01, (sx, y, z, c) => {
     const x = Math.abs(sx);
     c[0] = o.skin[0];
     c[1] = o.skin[1];
@@ -212,17 +244,20 @@ function* headParts(o: Look): Generator<Part> {
       tint(c, blush, 0.25 * Math.exp(-(((x - 4.4) / 1.9) ** 2) - ((y + 3.4) / 1.6) ** 2));
       tint(c, blush, 0.25 * Math.exp(-((x / 1.5) ** 2) - ((y + 4.1) / 1) ** 2) * step(8.5, 9.8, z));
       if (z > 6.5) {
-        const upper = -6.05 - (x / 2.45) ** 2 * 0.85;
-        const lower = -8.0 + (x / 2.45) ** 2 * 1.0;
-        tint(c, lipTone, Math.min(step(0.3, -0.3, y - upper), step(-0.3, 0.3, y - lower)) * step(2.6, 2.0, x));
-        tint(c, deep, 0.55 * Math.exp(-(((y + 6.93 - x * x * 0.03) / 0.2) ** 2)) * step(2.7, 2.1, x));
+        const upper = -6.05 - (x / 2.45) ** 2 * 0.4;
+        const lower = -7.95 + (x / 2.45) ** 2 * 0.45;
+        tint(c, lipTone, 0.5 * Math.min(step(0.45, -0.45, y - upper), step(-0.45, 0.45, y - lower)) * step(2.6, 2.0, x));
+        // Under the nose, the nostrils.
+        tint(c, deep, 0.75 * step(1.2, 0.8, ell(x - 0.62 * (o.female ? 0.88 : 1), y + 4.95, z - 9.1, 0.36, 0.4, 0.55) + 1));
+        tint(c, deep, 0.45 * Math.exp(-(((y + 6.93) / 0.34) ** 2)) * step(2.7, 2.1, x));
       }
       // Around the eyes: a little darker, and the lash line at the edge of the lids.
       const ex = x - EYE[0];
       const e = eyeEdge(ex, y);
       if (z > 6.2) {
         tint(c, deep, 0.2 * step(1.7, 1, e));
-        tint(c, [0.02, 0.014, 0.012], (y > ex * 0.07 ? (o.female ? 0.95 : 0.7) : 0.12) * step(1.3, 1.08, e));
+        // A soft shade along the upper lid instead of lashes: anything finer than the mesh shows as teeth.
+        tint(c, deep, (o.female ? 0.75 : 0.55) * step(1.9, 1, e) * step(-0.2, 0.35, y));
       }
       // Eyebrows.
       const bx = (x - 1.5) / 3.6;
@@ -230,7 +265,7 @@ function* headParts(o: Look): Generator<Part> {
         const by = 1.95 + 0.6 * Math.sin(Math.min(1, Math.max(0, bx)) * 2.2) - bx * 0.3;
         const thick = (o.female ? 0.26 : 0.4) * (1 - 0.6 * Math.max(0, bx) ** 2);
         const c0 = o.hairColor;
-        tint(c, [c0[0] * 0.45, c0[1] * 0.42, c0[2] * 0.4], 0.92 * step(thick + 0.2, thick - 0.12, Math.abs(y - by)) * step(-0.1, 0.06, bx) * step(1.1, 0.85, bx));
+        tint(c, [c0[0] * 0.45, c0[1] * 0.42, c0[2] * 0.4], 0.83 * step(thick + 0.32, thick - 0.24, Math.abs(y - by)) * step(-0.1, 0.06, bx) * step(1.1, 0.85, bx));
       }
     }
     // Under the hair the scalp takes its colour, so the hairline fades in.
@@ -244,6 +279,9 @@ function* headParts(o: Look): Generator<Part> {
       tint(c, o.hairColor, area * 0.85);
     }
   });
+  cleanLids(face);
+  // The corners of the mouth fade out evenly.
+  relax(face, 0.01, (sx, y, z) => (z < 4.5 ? 0 : 0.6 * step(0.8, 2.2, Math.abs(sx)) * step(1.5, 1.1, Math.hypot(sx / 2.9, (y + 7) / 1.4))), 2);
   yield { kind: 'skin', geometry: face };
   const h = hairSdf(o.hair);
   const long = o.hair === 'long' ? -23 : o.hair === 'bob' ? -13 : -9;

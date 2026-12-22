@@ -444,11 +444,11 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   const aimed = subjectOf(cam, items, hfovDeg);
   const ahead = dirOf(cam.rotationDeg);
   const subject = aimed ?? { x: cam.pos.x + ahead.x * 300, y: cam.pos.y + ahead.y * 300 };
-  // Frame the subject like an operator would: eyes (about 168 cm up) on the upper third line.
+  // Frame the subject like an operator would: eyes (about 165 cm up) on the upper third line.
   const dist = Math.hypot(subject.x - cam.pos.x, subject.y - cam.pos.y);
   const thing = solids.find((s) => s.id === cam.camera?.focusItemId);
   const sitter = people.find((q) => Math.hypot(q.pos.x - subject.x, q.pos.y - subject.y) < 1);
-  const eyes = sitter?.seated ? sitter.seated.seatCm + 81 : sitter || !thing ? 168 : (thing.h0 + thing.h1) / 2;
+  const eyes = sitter?.seated ? sitter.seated.seatCm + 78 : sitter || !thing ? 165 : (thing.h0 + thing.h1) / 2;
   if (dist > 50 && items.some((i) => i.kind === 'person' && Math.hypot(i.pos.x - subject.x, i.pos.y - subject.y) < 1)) {
     const vHalf = Math.atan(Math.tan(toRad(hfovDeg) / 2) / (16 / 9));
     const toEyes = Math.atan((eyes - camera.heightCm) / dist);
@@ -490,7 +490,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     // the nearest person's, or a camera panning off them would open up until all is white.
     const away = (q: Person3D) => Math.hypot(q.pos.x - cam.pos.x, q.pos.y - cam.pos.y);
     const near = people.length ? people.reduce((a, b) => (away(b) < away(a) ? b : a)) : undefined;
-    keyLux = Math.max(frameLux(camera, solids, lights), near ? keyAt(near.pos, near.seated ? near.seated.seatCm + 81 : 168) / 4 : 0);
+    keyLux = Math.max(frameLux(camera, solids, lights), near ? keyAt(near.pos, near.seated ? near.seated.seatCm + 78 : 165) / 4 : 0);
   }
   keyLux = lights.length ? Math.max(5, keyLux) : 20;
 
