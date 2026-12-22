@@ -259,7 +259,7 @@ function* headParts(o: Look): Generator<Part> {
   const blush: RGB = [o.skin[0] * 1.02, o.skin[1] * 0.72, o.skin[2] * 0.66];
   const deep: RGB = [o.skin[0] * 0.55, o.skin[1] * 0.42, o.skin[2] * 0.36];
   // Lips are their own skin, a little deeper and rosier.
-  const lipTone: RGB = o.female ? [o.skin[0] * 0.86, o.skin[1] * 0.46, o.skin[2] * 0.5] : [o.skin[0] * 0.82, o.skin[1] * 0.62, o.skin[2] * 0.6];
+  const lipTone: RGB = o.female ? [o.skin[0] * 0.88, o.skin[1] * 0.38, o.skin[2] * 0.4] : [o.skin[0] * 0.82, o.skin[1] * 0.62, o.skin[2] * 0.6];
   const face = sculpt(f, [-9.4, -18, -11.6, 9.4, 12.4, 12.2], cell, 0.01, (sx, y, z, c) => {
     const x = Math.abs(sx);
     c[0] = o.skin[0];
@@ -271,7 +271,7 @@ function* headParts(o: Look): Generator<Part> {
       if (z > 6.5) {
         const upper = -5.96 - (x / 2.7) ** 2 * 0.4;
         const lower = -8.05 + (x / 2.7) ** 2 * 0.45;
-        tint(c, lipTone, 0.75 * Math.min(step(0.45, -0.45, y - upper), step(-0.45, 0.45, y - lower)) * step(2.86, 2.2, x));
+        tint(c, lipTone, (o.female ? 0.79 : 0.75) * Math.min(step(0.45, -0.45, y - upper), step(-0.45, 0.45, y - lower)) * step(2.86, 2.2, x));
         // Under the nose, the nostrils.
         tint(c, deep, 0.75 * step(1.2, 0.8, ell(x - 0.62 * (o.female ? 0.88 : 1), y + 4.95, z - 9.1, 0.36, 0.4, 0.55) + 1));
         tint(c, deep, 0.45 * Math.exp(-(((y + 6.93) / 0.34) ** 2)) * step(2.97, 2.3, x));
@@ -559,7 +559,7 @@ function* bodyParts(o: Look): Generator<Part> {
   if (buttons) {
     yield {
       kind: 'skin',
-      geometry: sculpt((x, y, z) => Math.max(torso(Math.abs(x), y - up, z) + 0.15, y - up - 151, 139 - y + up), [-7, 138 + up, -2, 7, 152 + up, 13], cell * 0.8, 0.01, (_x, _y, _z, c) => {
+      geometry: sculpt((x, y, z) => Math.max(torso(Math.abs(x), y - up, z) + 0.15, y - up - 151, 139 - y + up, Math.abs(x) - 3.6, 0.5 - z), [-7, 138 + up, -2, 7, 152 + up, 13], cell * 0.8, 0.01, (_x, _y, _z, c) => {
         c[0] = o.skin[0];
         c[1] = o.skin[1];
         c[2] = o.skin[2];
@@ -571,11 +571,10 @@ function* bodyParts(o: Look): Generator<Part> {
       const ty = y - up;
       const r = Math.hypot(x, z + 2.4);
       const s = ty - 151.4 + (z + 2.4) * 0.34;
-      // Up from the band, folded over and down, the points longer in front.
-      const drop = 2.7 + step(1, 7, z) * 1.3;
+      // Up from the band, folded over and down; it stops short of the chest, or it would cut into it.
       const out = neckR + 1.15 + Math.max(0, 0.9 - s) * (0.45 + step(3, 8, z) * 0.35) + Math.max(0, x - 5) * 0.12;
-      let d = Math.max(Math.abs(r - out) - 0.4, s - 1.3, -s - drop);
-      d = Math.max(d, z > 0 ? 0.5 + (1.3 - s) * 0.42 - x : -9);
+      let d = Math.max(Math.abs(r - out) - 0.45, s - 1.3);
+      d = smax(d, smax(-s - 2.5, z > 0 ? 0.5 + (1.3 - s) * 0.42 - x : -9, 0.8), 0.3);
       return d * 0.8;
     };
     yield { kind: 'top', geometry: sculpt(leaf, [-11, 140 + up, -13, 11, 158 + up, 10], Math.min(0.36, cell * 0.36), 0.01) };

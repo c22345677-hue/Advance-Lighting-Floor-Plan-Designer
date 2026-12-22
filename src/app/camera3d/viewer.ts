@@ -13,7 +13,7 @@
 // its own light is blocked (a depth map from the light), so a person in the beam throws a
 // shadow through the haze. Distant things fade into it.
 //
-// Around the set is light grey air, as bright as the exposure makes it; the floor, with the
+// Around the set is grey air, as bright as the exposure makes it; the floor, with the
 // plan's grid on it, fades out into it.
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
@@ -88,8 +88,8 @@ const FAR = 60;
 /** The floor around the camera, m, and one repeat of the grid on it. */
 const FLOOR_M = 100;
 const GRID_M = 5;
-/** The air at the metered exposure: light grey, as shown on screen. */
-const AIR = [0.74, 0.75, 0.765];
+/** The air at the metered exposure: mid grey, as shown on screen. */
+const AIR = [0.39, 0.395, 0.405];
 /** The largest triangles people are sculpted with (see `Look.grain`). */
 const ROUGH = 3;
 
