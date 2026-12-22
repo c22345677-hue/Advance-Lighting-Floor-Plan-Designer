@@ -74,8 +74,8 @@ function headSdf(female: boolean) {
     let d = ell(x, y - 3.3, z + 0.9, 7.35, 8.2, 9.5);
     d = smin(d, ell(x, y + 3.4, z - 2.3, 5.9 * jaw, 7.0, 6.0), 3);
     // Jaw line and chin.
-    d = smin(d, limb(x, y, z, [5.0 * jaw, -5.2, 0.2], [1.35, -9.6, 6.9], 1.35, 1.25), 2.6);
-    d = smin(d, ell(x, y + 9.9, z - 7.5, 1.9, 1.35, 1.35), 1.8);
+    d = smin(d, limb(x, y, z, [5.0 * jaw, -5.2, 0.2], [1.1, -9.1, 6.5], 1.35, 1.05), 2.6);
+    d = smin(d, ell(x, y + 9.35, z - 7.4, 1.45, 1.1, 1.1), 1.8);
     // Cheekbones and brow.
     d = smin(d, ell(x - (female ? 4.0 : 4.15), y + 2.4, z - 5.0, 2.0, 1.4, 2.3), 2.6);
     d = smin(d, ell(x - 3.0, y + 5.4, z - 4.5, 2.7, 3.1, 2.9), 2.4);
@@ -99,10 +99,10 @@ function headSdf(female: boolean) {
       d = smin(d, ell(x - 1.1 * nose, y + 4.08, z - 8.7, 0.62 * nose, 0.72, 1.0), 0.75);
       d = smax(d, -ell(x - 0.6 * nose, y + 4.98, z - 9.15, 0.3, 0.24, 0.5), 0.35);
       // Mouth: the muzzle, both lips and the line between them.
-      d = smin(d, ell(x, y + 6.9, z - 6.3, 3.1, 2.5, 2.45), 1.6);
-      d = smin(d, limb(x, y, z, [0, -6.45, 8.55], [2.3, -6.55, 7.6], 0.4 * lip, 0.3), 0.8);
-      d = smin(d, limb(x, y, z, [0, -7.5, 8.45], [2.2, -7.4, 7.5], 0.5 * lip, 0.3), 0.8);
-      d += 0.16 * Math.exp(-(((y + 6.93) / 0.32) ** 2)) * step(2.7, 1.4, x) * step(6, 7, z);
+      d = smin(d, ell(x, y + 6.9, z - 6.3, 3.3, 2.5, 2.45), 1.6);
+      d = smin(d, limb(x, y, z, [0, -6.36, 8.65], [2.5, -6.5, 7.6], 0.46 * lip, 0.33), 0.7);
+      d = smin(d, limb(x, y, z, [0, -7.56, 8.55], [2.4, -7.42, 7.5], 0.56 * lip, 0.33), 0.7);
+      d += 0.42 * Math.exp(-(((y + 6.93) / 0.36) ** 2)) * step(3.0, 1.5, x) * step(6, 7, z);
       d += 0.1 * Math.exp(-(((y + 8.6) / 0.5) ** 2)) * step(2.4, 0.8, x);
     }
     // Ears: wide at the top and narrowing to the lobe, leaning back and standing off behind;
@@ -228,6 +228,32 @@ function cleanLids(face: Geometry): void {
   }
 }
 
+/** Puts the vertices round the mouth exactly on the shape: the mesh only comes close to it, which
+ *  in the seam between the lips shows as steps. */
+function trueMouth(face: Geometry, f: (x: number, y: number, z: number) => number): void {
+  const { positions: p, normals: n } = face;
+  const h = 0.06;
+  for (let k = 0; k < p.length; k += 3) {
+    let x = p[k]! * 100;
+    let y = p[k + 1]! * 100;
+    let z = p[k + 2]! * 100;
+    if (z < 5 || Math.abs(x) > 3.6 || Math.abs(y + 7) > 1.8) continue;
+    let g: P3 = [0, 0, 1];
+    for (let pass = 0; pass < 4; pass++) {
+      g = [f(x + h, y, z) - f(x - h, y, z), f(x, y + h, z) - f(x, y - h, z), f(x, y, z + h) - f(x, y, z - h)];
+      const l = Math.hypot(...g) || 1;
+      g = [g[0] / l, g[1] / l, g[2] / l];
+      // Straight back or forward, so rows of vertices stay in line.
+      const d = Math.max(-0.12, Math.min(0.12, f(x, y, z) / Math.max(0.5, l / (2 * h))));
+      z -= d / Math.max(0.45, g[2]);
+    }
+    p[k + 2] = z / 100;
+    n[k] = g[0];
+    n[k + 1] = g[1];
+    n[k + 2] = g[2];
+  }
+}
+
 function* headParts(o: Look): Generator<Part> {
   const cell = 0.27 * o.grain;
   const f = headSdf(o.female);
@@ -244,12 +270,12 @@ function* headParts(o: Look): Generator<Part> {
       tint(c, blush, 0.25 * Math.exp(-(((x - 4.4) / 1.9) ** 2) - ((y + 3.4) / 1.6) ** 2));
       tint(c, blush, 0.25 * Math.exp(-((x / 1.5) ** 2) - ((y + 4.1) / 1) ** 2) * step(8.5, 9.8, z));
       if (z > 6.5) {
-        const upper = -6.05 - (x / 2.45) ** 2 * 0.4;
-        const lower = -7.95 + (x / 2.45) ** 2 * 0.45;
-        tint(c, lipTone, 0.5 * Math.min(step(0.45, -0.45, y - upper), step(-0.45, 0.45, y - lower)) * step(2.6, 2.0, x));
+        const upper = -5.96 - (x / 2.7) ** 2 * 0.4;
+        const lower = -8.05 + (x / 2.7) ** 2 * 0.45;
+        tint(c, lipTone, 0.5 * Math.min(step(0.45, -0.45, y - upper), step(-0.45, 0.45, y - lower)) * step(2.86, 2.2, x));
         // Under the nose, the nostrils.
         tint(c, deep, 0.75 * step(1.2, 0.8, ell(x - 0.62 * (o.female ? 0.88 : 1), y + 4.95, z - 9.1, 0.36, 0.4, 0.55) + 1));
-        tint(c, deep, 0.45 * Math.exp(-(((y + 6.93) / 0.34) ** 2)) * step(2.7, 2.1, x));
+        tint(c, deep, 0.45 * Math.exp(-(((y + 6.93) / 0.34) ** 2)) * step(2.97, 2.3, x));
       }
       // Around the eyes: a little darker, and the lash line at the edge of the lids.
       const ex = x - EYE[0];
@@ -274,14 +300,15 @@ function* headParts(o: Look): Generator<Part> {
     if (o.beard) {
       // A short beard.
       const line = step(-4.6, -6.4, y + (x < 2.6 && z > 6 ? 0.4 : 0) - Math.max(0, x - 4) * 0.9);
-      const lipGap = z > 6 ? step(0.82, 1.2, Math.hypot(x / 2.5, (y + 7.0) / 1.1)) : 1;
+      const lipGap = z > 6 ? step(0.82, 1.2, Math.hypot(x / 2.75, (y + 7.0) / 1.2)) : 1;
       const area = line * lipGap * step(-12, -10.4, y) * step(-1.5, 0.8, z);
       tint(c, o.hairColor, area * 0.85);
     }
   });
   cleanLids(face);
+  trueMouth(face, f);
   // The corners of the mouth fade out evenly.
-  relax(face, 0.01, (sx, y, z) => (z < 4.5 ? 0 : 0.6 * step(0.8, 2.2, Math.abs(sx)) * step(1.5, 1.1, Math.hypot(sx / 2.9, (y + 7) / 1.4))), 2);
+  relax(face, 0.01, (sx, y, z) => (z < 4.5 ? 0 : 0.6 * step(0.8, 2.2, Math.abs(sx)) * step(1.5, 1.1, Math.hypot(sx / 3.2, (y + 7) / 1.5))), 2);
   yield { kind: 'skin', geometry: face };
   const h = hairSdf(o.hair);
   const long = o.hair === 'long' ? -23 : o.hair === 'bob' ? -13 : -9;
