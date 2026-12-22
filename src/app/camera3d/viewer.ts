@@ -467,8 +467,9 @@ export class CameraViewer {
     // Exposure for the key light on the subject's face.
     this.exposure = EXPOSURE_K / d.keyLux;
     scene.imageProcessingConfiguration.exposure = this.exposure;
-    // With no lights set yet, dim house lights show the set instead of a black frame.
-    this.ambient.intensity = d.lights.length ? d.keyLux * 0.012 : d.keyLux * 0.5;
+    // With no lights on the frame is nearly black: just a faint light from above, so the set
+    // can still be made out.
+    this.ambient.intensity = d.lights.length ? d.keyLux * 0.012 : d.keyLux * 0.022;
 
     // Lights: the strongest ones (as seen from the subject's side) get shaded, the strongest of those cast shadows.
     const ranked = [...d.lights].sort((a, b) => b.candela - a.candela).slice(0, this.q.maxLights - 1);

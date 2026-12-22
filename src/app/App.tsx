@@ -657,8 +657,15 @@ export function App() {
     return { x: (size.width / 2 - v.x) / v.scale, y: (size.height / 2 - v.y) / v.scale };
   };
 
-  const addItem = (item: Item) => {
+  const addItem = (added: Item) => {
     leaveWalls();
+    // A new camera starts on the nearest actor already on the plan (it turns to keep them framed).
+    let item = added;
+    if (item.kind === 'camera' && !item.camera?.focusActorId && !item.camera?.twoShot) {
+      const cast = items.filter((i) => i.kind === 'person' && i.actorId && !i.hidden);
+      const near = cast.sort((a, b) => Math.hypot(a.pos.x - item.pos.x, a.pos.y - item.pos.y) - Math.hypot(b.pos.x - item.pos.x, b.pos.y - item.pos.y))[0];
+      if (near) item = { ...item, camera: { ...item.camera, focusActorId: near.actorId } };
+    }
     // Phones: the sheet covers most of the plan, so it gets out of the way to show what was added.
     if (window.matchMedia?.('(max-width: 520px)').matches) setSheetOpen(false);
     const isSet = item.kind === 'set';

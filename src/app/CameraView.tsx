@@ -117,8 +117,19 @@ function saveView(v: CameraViewer | null, name: string) {
  */
 export function CameraDock({ items, actors }: { items: Item[]; actors: Actor[] }) {
   const { on, docked } = useCamera3D();
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-  const [folded, setFolded] = useState(false);
+  // Where it was left and whether it was folded come back after a reload.
+  const [at, setAtState] = useState<{ x: number; y: number } | null>(() => saved()?.at ?? null);
+  const [folded, setFoldedState] = useState(() => saved()?.folded ?? false);
+  const setAt = (v: { x: number; y: number }) => {
+    setAtState(v);
+    remember({ at: v, folded });
+  };
+  const setFolded = (f: (v: boolean) => boolean) =>
+    setFoldedState((v) => {
+      const next = f(v);
+      remember({ at, folded: next });
+      return next;
+    });
   const box = useRef<HTMLElement>(null);
   const cams = docked.map((id) => items.find((i) => i.id === id && i.kind === 'camera')).filter((c): c is Item => !!c);
   if (!on || !cams.length) return null;
@@ -144,7 +155,7 @@ export function CameraDock({ items, actors }: { items: Item[]; actors: Actor[] }
     window.addEventListener('pointerup', up);
   };
   return (
-    <aside ref={box} className={`camera-dock ${folded ? 'folded' : ''}`} aria-label="Camera views" style={at ? { left: at.x, top: at.y } : undefined}>
+    <aside ref={box} className={`camera-dock ${folded ? 'folded' : ''}`} aria-label="Camera views" style={at ? { left: `max(0px, min(${at.x}px, calc(100% - 260px)))`, top: `max(0px, min(${at.y}px, calc(100% - 60px)))` } : undefined}>
       <div className="camera-dock-head" onPointerDown={drag}>
         <span className="camera-dock-title">Cameras</span>
         <HazeSlider />
@@ -161,6 +172,22 @@ export function CameraDock({ items, actors }: { items: Item[]; actors: Actor[] }
       </div>
     </aside>
   );
+}
+
+const DOCK_KEY = 'lfpd.cameraWindow.v1';
+function saved(): { at: { x: number; y: number } | null; folded: boolean } | null {
+  try {
+    return JSON.parse(localStorage.getItem(DOCK_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+function remember(v: { at: { x: number; y: number } | null; folded: boolean }) {
+  try {
+    localStorage.setItem(DOCK_KEY, JSON.stringify(v));
+  } catch {
+    // Without storage it simply opens in its usual place next time.
+  }
 }
 
 function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: Actor[] }) {
