@@ -36,6 +36,7 @@ import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Effect } from '@babylonjs/core/Materials/effect';
+import { FALSE_COLORS, FALSE_RGB, FALSE_STEPS } from './falseColor';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
@@ -238,6 +239,10 @@ uniform float density;
 uniform float exposure;
 uniform vec3 hazeColor;
 uniform vec2 texel;
+// False colour: on or off, where each colour starts, and the colours.
+uniform float falseOn;
+uniform float falseAt[${FALSE_STEPS.length}];
+uniform vec3 falseRgb[${FALSE_COLORS.length}];
 ${PACK}
 void main(void) {
   vec3 scene = texture2D(sceneSampler, vUV).rgb;
@@ -253,7 +258,13 @@ void main(void) {
   float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
   vec3 haze = clamp(v + n / 255.0, 0.0, 1.0);
   vec3 c = scene * T + hazeColor * (1.0 - T);
-  gl_FragColor = vec4(1.0 - (1.0 - c) * (1.0 - haze), 1.0);
+  vec3 seen = 1.0 - (1.0 - c) * (1.0 - haze);
+  if (falseOn > 0.5) {
+    float y = pow(dot(pow(seen, vec3(2.2)), vec3(0.2126, 0.7152, 0.0722)), 1.0 / 2.2);
+    seen = falseRgb[0];
+    for (int k = 0; k < ${FALSE_STEPS.length}; k++) if (y > falseAt[k]) seen = falseRgb[k + 1];
+  }
+  gl_FragColor = vec4(seen, 1.0);
 }`;
 
 // ---- The viewer -------------------------------------------------------------------------
@@ -356,13 +367,16 @@ export class CameraViewer {
     Effect.ShadersStore.lfpdHazeFragmentShader = hazeShader();
     this.hazePass = new PostProcess('haze', 'lfpdHaze', ['invViewProj', 'camPos', 'camFar', 'lp', 'ldir', 'lcol', 'lcone', 'lfar', 'lshadow', 'ldoor', 'lvp', 'count', 'density', 'steps', 'exposure'], ['camDepth', ...Array.from({ length: MAX_HAZE_LIGHTS }, (_, k) => `ld${k}`)], q.hazeRatio, this.camera);
     this.hazePass.onApply = (e) => this.applyHaze(e);
-    this.composite = new PostProcess('composite', 'lfpdComposite', ['camFar', 'density', 'exposure', 'hazeColor', 'texel'], ['sceneSampler', 'camDepth'], 1, this.camera);
+    this.composite = new PostProcess('composite', 'lfpdComposite', ['camFar', 'density', 'exposure', 'hazeColor', 'texel', 'falseOn', 'falseAt', 'falseRgb'], ['sceneSampler', 'camDepth'], 1, this.camera);
     this.composite.onApply = (e) => {
       e.setTextureFromPostProcess('sceneSampler', pass);
       e.setTexture('camDepth', this.camDepth);
       e.setFloat('camFar', FAR);
       e.setFloat('density', this.haze * HAZE_PER_M);
       e.setFloat('exposure', this.exposure);
+      e.setFloat('falseOn', this.falseColor ? 1 : 0);
+      e.setFloatArray('falseAt', FALSE_STEPS);
+      e.setArray3('falseRgb', FALSE_RGB);
       e.setColor3('hazeColor', this.air);
       e.setFloat2('texel', 1 / Math.max(1, this.hazePass.width), 1 / Math.max(1, this.hazePass.height));
     };
@@ -409,6 +423,9 @@ export class CameraViewer {
     return m;
   }
 
+  /** One repeat of the grid, m. */
+  private gridM = GRID_M;
+
   private gridTexture(): DynamicTexture {
     const px = 1024;
     const t = new DynamicTexture('grid', px, this.scene, true);
@@ -429,13 +446,15 @@ export class CameraViewer {
     t.update();
     t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE;
     t.anisotropicFilteringLevel = 16;
-    t.uScale = t.vScale = FLOOR_M / GRID_M;
+    t.uScale = t.vScale = FLOOR_M / this.gridM;
     return t;
   }
 
-  /** The grid on the floor, on or off with the plan's. */
-  setGrid(on: boolean) {
-    if (on === !!this.floor.albedoTexture) return;
+  /** The grid on the floor, on or off with the plan's; its squares half a metre or (`feet`) a foot. */
+  setGrid(on: boolean, feet = false) {
+    const gridM = feet ? GRID_M * 0.6096 : GRID_M;
+    if (on === !!this.floor.albedoTexture && gridM === this.gridM) return;
+    this.gridM = gridM;
     this.floor.albedoTexture?.dispose();
     this.floor.albedoTexture = on ? this.gridTexture() : null;
     this.floor.albedoColor = on ? new Color3(1, 1, 1) : col(FLOOR).toLinearSpace();
@@ -449,8 +468,8 @@ export class CameraViewer {
     this.ground.position.set(x, 0, z);
     const t = this.floor.albedoTexture as Texture | null;
     if (!t) return;
-    t.uOffset = (x / GRID_M) % 1;
-    t.vOffset = (z / GRID_M) % 1;
+    t.uOffset = (x / this.gridM) % 1;
+    t.vOffset = (z / this.gridM) % 1;
   }
 
   private hazeSize() {
@@ -837,6 +856,14 @@ export class CameraViewer {
   /** Haze strength, 0–1. */
   setHaze(h: number) {
     this.haze = Math.max(0, Math.min(1, h));
+    this.dirty = true;
+  }
+
+  private falseColor = false;
+  /** Shows how far every tone is over or under middle grey instead of the picture. */
+  setFalseColor(on: boolean) {
+    if (on === this.falseColor) return;
+    this.falseColor = on;
     this.dirty = true;
   }
 

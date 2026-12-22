@@ -1,3 +1,6 @@
+import { LengthInput } from './LengthInput';
+import { dist, small, units } from './units';
+import { measurementsOf, type MeasuredWith } from '../model/photometrics';
 import { useState, type ReactNode } from 'react';
 import { bestBatteryOutputPct, isFullyWeatherSealed, isWeatherSealed, sizeClass } from '../catalog/classify';
 import { modifiersFor } from '../catalog/modifiers';
@@ -159,23 +162,11 @@ export function Inspector(props: Props) {
       {item.wall && (
         <Section title={item.wall.closed ? 'Room' : 'Walls'}>
           <p className="hint-text">
-            {(wallLength(item) / 100).toFixed(2)} m of wall. Drag the round corner handles on the plan to reshape it.
+            {dist(wallLength(item), 2)} of wall. Drag the round corner handles on the plan to reshape it.
           </p>
           <label className="field">
             <span className="field-label">Thickness</span>
-            <span className="input-unit">
-              <input
-                className="text-input num"
-                type="number"
-                min={5}
-                max={60}
-                value={item.wall.thicknessCm ?? DEFAULT_WALL_CM}
-                onChange={(e) =>
-                  onUpdate({ wall: { ...item.wall!, thicknessCm: Math.min(60, Math.max(5, Math.round(Number(e.target.value) || DEFAULT_WALL_CM))) } })
-                }
-              />
-              <span className="unit">cm</span>
-            </span>
+            <LengthInput label="Thickness" cm={item.wall.thicknessCm ?? DEFAULT_WALL_CM} min={5} max={60} onCm={(v) => onUpdate({ wall: { ...item.wall!, thicknessCm: v } })} />
           </label>
           {item.wall.points.length > 2 && (
             <label className="field toggle">
@@ -189,19 +180,7 @@ export function Inspector(props: Props) {
         <Section title="Size">
           <label className="field">
             <span className="field-label">Width</span>
-            <span className="input-unit">
-              <input
-                className="text-input num"
-                type="number"
-                min={30}
-                max={1000}
-                value={Math.round(itemLook(item).w)}
-                onChange={(e) =>
-                  onUpdate({ sizeCm: { w: Math.min(1000, Math.max(30, Math.round(Number(e.target.value) || 30))), d: itemLook(item).d } })
-                }
-              />
-              <span className="unit">cm</span>
-            </span>
+            <LengthInput label="Width" cm={itemLook(item).w} min={30} max={1000} onCm={(v) => onUpdate({ sizeCm: { w: v, d: itemLook(item).d } })} />
           </label>
           <button className="btn" onClick={() => onUpdate({ rotationDeg: (item.rotationDeg + 180) % 360, ...(item.inWall ? { inWall: { ...item.inWall, flip: !item.inWall.flip } } : {}) })}>
             Flip side
@@ -214,7 +193,7 @@ export function Inspector(props: Props) {
           <label className="field">
             <span className="field-label">Width</span>
             <span className="spot-flood">
-              <span className="spot-end">{BOARD_WIDTH_CM[0]}</span>
+              <span className="spot-end">{units() === 'imperial' ? small(BOARD_WIDTH_CM[0]) : BOARD_WIDTH_CM[0]}</span>
               <input
                 type="range"
                 aria-label="Board width"
@@ -224,8 +203,8 @@ export function Inspector(props: Props) {
                 value={Math.round(itemLook(item).w)}
                 onChange={(e) => onUpdate({ sizeCm: { w: Number(e.target.value), d: itemLook(item).d } })}
               />
-              <span className="spot-end">{BOARD_WIDTH_CM[1]}</span>
-              <span className="num spot-deg">{Math.round(itemLook(item).w)} cm</span>
+              <span className="spot-end">{units() === 'imperial' ? small(BOARD_WIDTH_CM[1]) : BOARD_WIDTH_CM[1]}</span>
+              <span className="num spot-deg">{small(itemLook(item).w)}</span>
             </span>
           </label>
           <div className="btn-row">
@@ -750,20 +729,10 @@ function LightSection({
         )}
         <label className="field">
           <span className="field-label">Throw</span>
-          <span className="input-unit">
-          <input
-            className="text-input num"
-            type="number"
-            min={50}
-            step={50}
-            value={item.light?.throwCm ?? DEFAULT_THROW_CM}
-            onChange={(e) => setLight({ throwCm: Math.max(50, Number(e.target.value) || 50) })}
-          />
-          <span className="unit">cm</span>
-          </span>
+          <LengthInput label="Throw" cm={item.light?.throwCm ?? DEFAULT_THROW_CM} min={50} step={50} onCm={(v) => setLight({ throwCm: v })} />
         </label>
         {beamReach(item, sceneItems) > (item.light?.throwCm ?? DEFAULT_THROW_CM) && (
-          <p className="hint-text">Drawn to {Math.round(beamReach(item, sceneItems) / 10) * 10} cm so it reaches 15% past the nearest person in the beam.</p>
+          <p className="hint-text">Drawn to {small(Math.round(beamReach(item, sceneItems) / 10) * 10)} so it reaches 15% past the nearest person in the beam.</p>
         )}
       </Section>
 
@@ -1148,10 +1117,7 @@ function NoteSection({ item, onUpdate }: { item: Item; onUpdate: Props['onUpdate
   const size = (label: string, value: number, set: (v: number) => void) => (
     <label className="field">
       <span className="field-label">{label}</span>
-      <span className="input-unit">
-        <input className="text-input num" type="number" min={10} step={10} aria-label={label} value={Math.round(value)} onChange={(e) => set(Math.max(10, Number(e.target.value) || 10))} />
-        <span className="unit">cm</span>
-      </span>
+      <LengthInput label={label} cm={value} min={10} step={10} onCm={set} />
     </label>
   );
   const isDraw = shape === 'note-draw';
@@ -1202,10 +1168,7 @@ function NoteSection({ item, onUpdate }: { item: Item; onUpdate: Props['onUpdate
       {isDraw && (
         <label className="field">
           <span className="field-label">Line width</span>
-          <span className="input-unit">
-            <input className="text-input num" type="number" min={0.5} step={0.5} aria-label="Line width" value={Math.round((note.strokeCm ?? 4) * 10) / 10} onChange={(e) => setNote({ strokeCm: Math.max(0.5, Number(e.target.value) || 4) })} />
-            <span className="unit">cm</span>
-          </span>
+          <LengthInput label="Line width" cm={note.strokeCm ?? 4} min={0.5} step={0.5} onCm={(v) => setNote({ strokeCm: v })} />
         </label>
       )}
       {shape === 'note-area' && (
@@ -1222,13 +1185,13 @@ function NoteSection({ item, onUpdate }: { item: Item; onUpdate: Props['onUpdate
   );
 }
 
-const m = (cm: number) => `${(cm / 100).toFixed(1)} m`;
+const m = (cm: number) => dist(cm);
 
 /** What a light does through diffusion, in a sentence or two. */
 function diffusionText(src: NonNullable<ReturnType<typeof lightSource>>): string | null {
   if (!src.frameId || src.litCm == null) return null;
   const scatter = (src.scatter ?? 1) >= 0.9 ? 'it scatters fully, so the whole lit patch glows evenly' : 'it is light diffusion, so a hot spot and some hard shadow show through';
-  return `From ${m(src.frameDistCm ?? 0)} back, the beam lights about ${Math.round(src.litCm)} cm of the frame; ${scatter}.`;
+  return `From ${m(src.frameDistCm ?? 0)} back, the beam lights about ${small(src.litCm)} of the frame; ${scatter}.`;
 }
 
 /** For a diffusion frame: how soft each light through it is on its subject. */
@@ -1242,7 +1205,7 @@ function FrameDiffusion({ item, sceneItems }: { item: Item; sceneItems: Item[] }
     <div className="hint-text">
       {through.map(({ l, src }) => (
         <p key={l.id}>
-          <strong className={`hardness ${src.hardness}`}>{l.light?.unitId ?? 'Light'}: {src.hardness}</strong> · lights {Math.round(src.litCm ?? 0)} cm of the frame from {m(src.frameDistCm ?? 0)} back
+          <strong className={`hardness ${src.hardness}`}>{l.light?.unitId ?? 'Light'}: {src.hardness}</strong> · lights {small(src.litCm ?? 0)} of the frame from {m(src.frameDistCm ?? 0)} back
           {src.subjectCm != null ? `, looks ${Math.round(src.apparentDeg ?? 0)}° wide from the subject ${m(src.subjectCm)} away` : ''}.
         </p>
       ))}
@@ -1264,27 +1227,22 @@ function ShadowSection({ item, sceneItems, setLight }: { item: Item; sceneItems:
   return (
     <Section title="Shadows">
       <p className="hint-text">
-        <strong className={`hardness ${src.hardness}`}>{HARDNESS_TEXT[src.hardness]}</strong> Source about {src.sizeCm} cm across ({src.why})
+        <strong className={`hardness ${src.hardness}`}>{HARDNESS_TEXT[src.hardness]}</strong> Source about {small(src.sizeCm)} across ({src.why})
         {src.subjectCm != null ? `, ${m(src.subjectCm)} from the subject, so it looks ${Math.round(src.apparentDeg ?? 0)}° wide` : ''}.{' '}
         {diffusionText(src) ?? ''} Softness comes from how big the source looks from the subject: bigger or closer is softer, smaller or farther is harder.
         {src.frameId ? ' Bring the frame closer to the subject, or pull the light back to fill it, to soften.' : ''}
       </p>
       <label className="field">
         <span className="field-label">Height</span>
-        <span className="input-unit">
-          <input
-            className="text-input num"
-            type="number"
-            min={20}
-            step={10}
-            aria-label="Light height"
-            value={src.heightCm}
-            disabled={!!item.light?.onPole}
-            title={item.light?.onPole ? 'Set by the goal post it hangs on' : undefined}
-            onChange={(e) => setLight({ heightCm: Math.max(20, Number(e.target.value) || 20) })}
-          />
-          <span className="unit">cm</span>
-        </span>
+        <LengthInput
+          label="Light height"
+          cm={src.heightCm}
+          min={20}
+          step={10}
+          disabled={!!item.light?.onPole}
+          title={item.light?.onPole ? 'Set by the goal post it hangs on' : undefined}
+          onCm={(v) => setLight({ heightCm: v })}
+        />
       </label>
       <p className="hint-text">Lower lights make longer shadows. Anything taller than the light (walls, flags) shadows to the end of the beam.</p>
     </Section>
@@ -1292,6 +1250,7 @@ function ShadowSection({ item, sceneItems, setLight }: { item: Item; sceneItems:
 }
 
 function FixtureCard({ f }: { f: Fixture }) {
+  const output = measurementsOf(f.id);
   const best = bestBatteryOutputPct(f);
   const rows: [string, string][] = [
     ['Power', f.powerW != null ? `${f.powerW} W` : '?'],
@@ -1303,7 +1262,7 @@ function FixtureCard({ f }: { f: Fixture }) {
       f.batteries === null ? '?' : f.batteries.length === 0 ? 'mains only' : `${f.batteries.map((b) => b.type).join(', ')}${best != null ? ` (max ${best}%)` : ''}`,
     ],
   ];
-  if (f.headCableM != null) rows.push(['Head cable', `${f.headCableM} m`]);
+  if (f.headCableM != null) rows.push(['Head cable', dist(f.headCableM * 100, f.headCableM % 1 ? 1 : 0)]);
   return (
     <div className="card">
       <div className="card-title">
@@ -1321,10 +1280,25 @@ function FixtureCard({ f }: { f: Fixture }) {
             <dd>{v}</dd>
           </div>
         ))}
+        {output.length > 0 && (
+          <div>
+            <dt>Measured by {f.brand}</dt>
+            <dd>
+              {output.map((o) => (
+                <span key={`${o.with}${o.deg}`} className="output-row">
+                  {MEASURED_LABEL[o.with]}
+                  {o.deg && o.with !== 'bare' ? ` ${Math.round(o.deg)}°` : ''}: {o.lux.toLocaleString('en')} lux at {dist(o.distM * 100, o.distM % 1 ? 1 : 0)}
+                </span>
+              ))}
+            </dd>
+          </div>
+        )}
       </dl>
+      {output.length === 0 && <p className="hint-text">No published output, so readings are worked out from its wattage.</p>}
     </div>
   );
 }
+const MEASURED_LABEL: Record<MeasuredWith, string> = { bare: 'No modifier', reflector: 'Reflector', 'fresnel-flood': 'Fresnel, flood', 'fresnel-spot': 'Fresnel, spot', flood: 'Flood', spot: 'Spot' };
 
 const MODIFIER_TYPE_LABEL: Record<ModifierType, string> = {
   reflector: 'Reflectors',
@@ -1458,14 +1432,14 @@ function GoalPostSection({ item, sceneItems, onUpdate, onSlideEnd }: Pick<Props,
         <span className="field-label">Pole length</span>
         <span className="spot-flood">
           <input type="range" aria-label="Pole length" min={POLE_CM[0]} max={POLE_CM[1]} step={10} value={poleCm(item)} onChange={(e) => onUpdate({ sizeCm: { w: Number(e.target.value), d: itemLook(item).d } }, 'pole')} {...ends} />
-          <span className="num spot-deg">{(poleCm(item) / 100).toFixed(1)} m</span>
+          <span className="num spot-deg">{dist(poleCm(item))}</span>
         </span>
       </label>
       <label className="field">
         <span className="field-label">Height</span>
         <span className="spot-flood">
           <input type="range" aria-label="Pole height" min={POST_HEIGHT_CM[0]} max={POST_HEIGHT_CM[1]} step={10} value={postHeightCm(item)} onChange={(e) => onUpdate({ grip: { ...item.grip, heightCm: Number(e.target.value) } }, 'poleheight')} {...ends} />
-          <span className="num spot-deg">{(postHeightCm(item) / 100).toFixed(1)} m</span>
+          <span className="num spot-deg">{dist(postHeightCm(item))}</span>
         </span>
       </label>
       <p className="hint-text">
@@ -1528,7 +1502,7 @@ function RigSection({ item, setLight }: { item: Item; setLight: (p: Partial<Ligh
                 value={rig.reachCm}
                 onChange={(e) => setLight({ rig: { ...item.light!.rig!, reachCm: Number(e.target.value) } })}
               />
-              <span className="num spot-deg">{(rig.reachCm / 100).toFixed(2)} m</span>
+              <span className="num spot-deg">{dist(rig.reachCm, 2)}</span>
             </span>
           </label>
           <p className="hint-text">On the plan, drag the light or the stand to place each one; the arm stretches between them. Drag the arm to move both. Turning the light leaves the stand where it is.</p>
@@ -1557,7 +1531,7 @@ function StandSection({ item, gear, setLight }: { item: Item; gear: GearScope; s
         <option value="">No model picked</option>
         {options.map((s) => (
           <option key={s.id} value={s.id}>
-            {s.brand} {s.model} · {kg(s.weightKg)} · max {kg(s.loadCapacityKg)} · {s.maxHeightCm ?? '?'} cm
+            {s.brand} {s.model} · {kg(s.weightKg)} · max {kg(s.loadCapacityKg)} · {s.maxHeightCm == null ? '? cm' : small(s.maxHeightCm)}
           </option>
         ))}
       </select>

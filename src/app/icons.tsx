@@ -238,3 +238,35 @@ export const IconImage = () => (
     <path d="m21 16-5-5-9 9" />
   </Svg>
 );
+export const IconFalseColor = () => (
+  <Svg>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="M9 5v14M15 5v14" />
+    <path d="M3 12h6M15 9h6" />
+  </Svg>
+);
+export const IconShot = () => (
+  <Svg>
+    <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+    <path d="M12 10.5v6M9 13.5h6" />
+  </Svg>
+);
+export const IconLooks = () => (
+  <Svg>
+    <circle cx="12" cy="12" r="5" />
+    <path d="M12 7a5 5 0 0 1 0 10z" fill="currentColor" />
+    <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+  </Svg>
+);
+export const IconTrace = () => (
+  <Svg>
+    <path d="M4 20V8l8-5 8 5v12z" strokeDasharray="3 2.5" />
+    <path d="M4 14h7v6" />
+  </Svg>
+);
+export const IconShare = () => (
+  <Svg>
+    <path d="M12 15V3M8 7l4-4 4 4" />
+    <path d="M6 11H5v10h14V11h-1" />
+  </Svg>
+);

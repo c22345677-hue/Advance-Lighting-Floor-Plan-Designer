@@ -141,6 +141,16 @@ export interface Scene3D {
   settings: Settings & { auto: boolean };
   /** What the camera meters, lux: the light on its subject, or (with nobody in front of it) the frame's average. */
   keyLux: number;
+  /** The light on each face in the frame, left to right (worked out only when it's asked for). */
+  faces: () => FaceReading[];
+}
+
+export interface FaceReading {
+  id: string;
+  /** On the side the camera sees, lux. */
+  lux: number;
+  /** Key and fill together against the fill alone; null when nothing fills. */
+  ratio: number | null;
 }
 
 const toRad = (d: number) => (d * Math.PI) / 180;
@@ -504,12 +514,12 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   // Set by hand: it stays as it was left.
   const { pitchDeg: byHand, focusActorId, focusItemId, twoShot } = cam.camera ?? {};
   if (byHand != null && !focusActorId && !focusItemId && !twoShot) camera.pitchDeg = byHand;
-  const keyAt = (subject: Vec2, eyes: number) => {
+  /** What each light gives a face there, and how much of it lands on the side the camera sees. */
+  const faceLight = (subject: Vec2, eyes: number) => {
     const toCam = unit({ x: cam.pos.x - subject.x, y: cam.pos.y - subject.y });
     // What's metered doesn't stand in its own light.
     const self = new Set(items.filter((i) => Math.hypot(i.pos.x - subject.x, i.pos.y - subject.y) < 1).map((i) => i.id));
-    let keyLux = 0;
-    let all = 0;
+    const out: { lux: number; seen: number }[] = [];
     for (const l of lit) {
       if (l.kind !== 'light') continue;
       const toLight = unit({ x: l.pos.x - subject.x, y: l.pos.y - subject.y });
@@ -521,9 +531,14 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       const far = Math.hypot(flat, h - eyes);
       const graze = Math.max(0.15, (flat / far) * ((flat * flat + (h - FACE_CM) ** 2) / (far * far)));
       const lux = (luxFrom(l, subject, lit, self, [eyes])?.lux ?? 0) * graze;
-      keyLux += lux * facing;
-      all += lux;
+      out.push({ lux, seen: lux * facing });
     }
+    return out;
+  };
+  const keyAt = (subject: Vec2, eyes: number) => {
+    const on = faceLight(subject, eyes);
+    const keyLux = on.reduce((n, l) => n + l.seen, 0);
+    const all = on.reduce((n, l) => n + l.lux, 0);
     // With nothing lighting the front, don't open up so far that the haze and background burn out.
     return Math.max(keyLux, all * 0.35);
   };
@@ -537,6 +552,24 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     keyLux = Math.max(frameLux(camera, solids, lights), near ? keyAt(near.pos, near.seated ? near.seated.seatCm + 78 : 165) / 4 : 0);
   }
   keyLux = lights.length ? Math.max(5, keyLux) : 20;
+  const faces = () => {
+    const f = dirOf(cam.rotationDeg);
+    return people
+      .map((q) => {
+        const d = { x: q.pos.x - cam.pos.x, y: q.pos.y - cam.pos.y };
+        const along = d.x * f.x + d.y * f.y;
+        const across = d.x * -f.y + d.y * f.x;
+        return { q, across, seen: along > 30 && (Math.abs(Math.atan2(across, along)) * 180) / Math.PI < hfovDeg / 2 };
+      })
+      .filter((x) => x.seen)
+      .sort((a, b) => a.across - b.across)
+      .map(({ q }): FaceReading => {
+        const on = faceLight(q.pos, eyesOf(q)).map((l) => l.seen);
+        const lux = on.reduce((n, v) => n + v, 0);
+        const fill = lux - Math.max(0, ...on);
+        return { id: q.id, lux, ratio: fill > 0.5 ? lux / fill : null };
+      });
+  };
 
-  return { solids, people, lights, props, camera, keyLux, settings: resolveExposure(cam.camera?.exposure, keyLux) };
+  return { solids, people, lights, props, camera, keyLux, faces, settings: resolveExposure(cam.camera?.exposure, keyLux) };
 }

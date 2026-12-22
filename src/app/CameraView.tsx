@@ -1,8 +1,8 @@
 // What a camera sees: a real 3D view with its lights, shadows and haze (camera3d/), or, with
 // 3D turned off or not available, a flat sketch (see model/cameraView.ts) with gear in shot
 // outlined in red. Either way, gear that's in shot is listed.
-import { useRef, useState } from 'react';
-import { IRIS, ISO, ND, nearest, settingsFor, settingsLabel, SHUTTER, STOPS_MAX, STOPS_MIN, stopsOf, type Settings } from '../model/cameraExposure';
+import { useMemo, useRef, useState } from 'react';
+import { IRIS, ISO, luxOf, ND, nearest, settingsFor, settingsLabel, SHUTTER, STOPS_MAX, STOPS_MIN, stopsOf, type Settings } from '../model/cameraExposure';
 import { cameraFrame, type FrameShape } from '../model/cameraView';
 import { lightColor, rgbCss } from '../model/color';
 import type { Actor, Item } from '../model/types';
@@ -11,7 +11,8 @@ import { flownCamera, useFly, type FlyKey } from './flyCamera';
 import { displayLabel, itemName } from './PlanCanvas';
 import { sceneFor, useCamera3D, View3D } from './camera3d/View3D';
 import type { CameraViewer } from './camera3d/viewer';
-import { IconChevron, IconClose, IconExport, IconFit } from './icons';
+import { FALSE_COLORS, ratioLabel, stopsLabel } from './camera3d/falseColor';
+import { IconChevron, IconClose, IconExport, IconFalseColor, IconFit, IconShot } from './icons';
 
 const W = 320;
 const H = 180;
@@ -308,8 +309,56 @@ export async function cameraPictures(ids: string[], width: number): Promise<{ id
   return out;
 }
 
+/** What the false colours mean, and how each face in the frame is lit. */
+function FalseColorKey({ cam, items, actors }: { cam: Item; items: Item[]; actors: Actor[] }) {
+  const scene = sceneFor(cam, items, actors);
+  const faces = useMemo(() => scene.faces(), [scene]);
+  const at = luxOf(scene.settings);
+  const nameOf = (id: string) => {
+    const i = items.find((x) => x.id === id);
+    return i ? displayLabel(i, actors) || itemName(i) : '?';
+  };
+  return (
+    <div className="false-key">
+      <div className="false-scale" role="img" aria-label="Stops from middle grey, minus five to plus four">
+        {FALSE_COLORS.map((c) => (
+          <span key={c.stops} style={{ background: c.color, color: [-1, 0, 1, 2, 3].includes(c.stops) ? '#111' : '#fff' }}>
+            {c.label}
+          </span>
+        ))}
+      </div>
+      {faces.map((f) => (
+        <p key={f.id} className="false-face">
+          <b>{nameOf(f.id)}</b> {f.lux < 1 ? 'no light on the face' : `${stopsLabel(Math.log2(f.lux / at))} stops · key:fill ${ratioLabel(f.ratio)}`}
+        </p>
+      ))}
+      {!faces.length && <p className="false-face">Nobody in the frame.</p>}
+    </div>
+  );
+}
+
 function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: Actor[] }) {
-  const { undock, fly, slideEnd } = useCamera3D();
+  const { undock, fly, slideEnd, keepShot } = useCamera3D();
+  const [falseColor, setFalseColor] = useState(false);
+  const [keeping, setKeeping] = useState(false);
+  const keep = async () => {
+    // People and gear may still be loading: the still waits for them.
+    setKeeping(true);
+    const until = Date.now() + 8000;
+    while (Date.now() < until && shown.current && !shown.current.settled) await new Promise((r) => setTimeout(r, 100));
+    const v = shown.current;
+    let picture: HTMLCanvasElement | null = null;
+    try {
+      // Always the picture itself, whatever is showing.
+      v?.setFalseColor(false);
+      picture = v?.picture(640) ?? null;
+    } catch {
+      // The shot is still worth keeping without it.
+    }
+    v?.setFalseColor(falseColor);
+    setKeeping(false);
+    keepShot?.(cam, picture);
+  };
   const picture = useRef<HTMLDivElement>(null);
   const seen = sceneFor(cam, items, actors).camera;
   const manual = useFly(picture, {
@@ -340,6 +389,20 @@ function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: 
     <div className={`camera-window ${full ? 'full' : ''} ${manual.on ? 'fly-on' : ''}`} role="group" aria-label={`${name}: camera view`}>
       <div className="camera-window-head">
         <span className="camera-window-title">{name}</span>
+        {keepShot && (
+          <button
+            className="icon-btn"
+            disabled={keeping}
+            onClick={() => void keep()}
+            aria-label={`Keep ${name} as a shot`}
+            title="Keep this set-up in the shot list"
+          >
+            <IconShot />
+          </button>
+        )}
+        <button className={`icon-btn ${falseColor ? 'on' : ''}`} aria-pressed={falseColor} onClick={() => setFalseColor((f) => !f)} aria-label="False colour" title="False colour: how many stops over or under everything is">
+          <IconFalseColor />
+        </button>
         <button className="icon-btn" onClick={() => saveView(shown.current, name)} aria-label="Save this view as an image" title="Save view">
           <IconExport />
         </button>
@@ -351,7 +414,7 @@ function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: 
         </button>
       </div>
       <div ref={picture}>
-      <View3D cam={cam} items={items} actors={actors} onFail={() => undock(cam.id)} viewerRef={(v) => {
+      <View3D cam={cam} items={items} actors={actors} falseColor={falseColor} onFail={() => undock(cam.id)} viewerRef={(v) => {
           shown.current = v;
           if (v) openViews.set(cam.id, v);
           else openViews.delete(cam.id);
@@ -364,6 +427,7 @@ function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: 
           <span>{settingsLabel(sceneFor(cam, items, actors).settings)}</span>
         </div>
       )}
+      {falseColor && <FalseColorKey cam={cam} items={items} actors={actors} />}
       <div className="fly-row">
         <button
           className="btn fly-btn"

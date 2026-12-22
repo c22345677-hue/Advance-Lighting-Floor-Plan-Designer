@@ -1,5 +1,6 @@
 // Light meter: an estimate of the light falling on each person, from every light in the scene.
-// Output comes from the fixture's power (or a typical value for stand-ins) spread over its beam,
+// Output is what the maker measured where they publish it (photometrics.ts), otherwise the
+// fixture's power (or a typical value for stand-ins) spread over its beam,
 // then distance (with rigging height), where in the beam the person stands, modifiers, gels,
 // diffusion frames and anything blocking the light. These are planning numbers, not a meter.
 import { fabricById } from '../library/fabrics';
@@ -8,6 +9,7 @@ import { lightColor } from './color';
 import { itemFixture, itemLook, itemModifiers } from './gear';
 import { doorPass, doorsOf, lightStyle, skirtPass, tiltOf } from './emitter';
 import { aimAt } from './geometry';
+import { measuredBare, measuredCandela } from './photometrics';
 import { lightSource, occluders, overlapsLight, pointInPolygon, shadowDarkness, shadowPolygon } from './shadows';
 import { daylightLux, windowLights, type Sun } from './sun';
 import { assemblyOf, isMeter } from './attach';
@@ -76,6 +78,8 @@ const MODIFIER_PASS: Record<string, number> = { softbox: 0.55, lantern: 0.5, dom
 /** Estimated output of a light, lumens (before modifiers and gels). */
 export function lightLumens(light: Item): { lumens: number; estimated: boolean } {
   if (light.light?.bounce) return { lumens: light.light.bounce.lumens, estimated: true };
+  const bare = measuredBare(light);
+  if (bare) return { lumens: bare.candela * solidAngle(Math.min(360, bare.deg)), estimated: false };
   const f = itemFixture(light);
   if (f?.powerW) return { lumens: f.powerW * EFFICACY.led, estimated: false };
   const s = STAND_IN[light.catalogId ?? ''] ?? { w: 100, tech: 'led' as const };
@@ -129,7 +133,9 @@ export function luxFrom(light: Item, at: Vec2, all: readonly Item[], exclude: Re
   const coneDeg = src.coneDeg ?? src.beamDeg;
   const { lumens } = lightLumens(light);
   let pass = Math.min(1, Math.max(0, (light.light?.intensityPct ?? 100) / 100));
-  for (const m of itemModifiers(light)) pass *= MODIFIER_PASS[m.type] ?? 1;
+  // Measured as it's set up: the reflector or lens is already in the number.
+  const measured = measuredCandela(light);
+  if (measured == null) for (const m of itemModifiers(light)) pass *= MODIFIER_PASS[m.type] ?? 1;
   if (lightStyle(light) === 'cob-softbox') pass *= MODIFIER_PASS.softbox!;
   // Behind a lowered skirt only the pool straight below is lit.
   pass *= skirtPass(light, at);
@@ -153,7 +159,7 @@ export function luxFrom(light: Item, at: Vec2, all: readonly Item[], exclude: Re
       }),
     );
   }
-  const intensityCd = (lumens / solidAngle(Math.min(360, coneDeg))) * pass; // on the beam's axis
+  const intensityCd = (measured ?? lumens / solidAngle(Math.min(360, coneDeg))) * pass; // on the beam's axis
   let lux = (intensityCd * inBeam) / (d * d);
   // Through a diffusion frame (only for what's past it): the fabric glows like a lit panel the
   // size of the patch the beam covers. A uniformly lit diffuse disc of radius R gives

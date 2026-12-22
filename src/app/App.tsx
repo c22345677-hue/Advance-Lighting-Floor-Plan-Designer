@@ -1,5 +1,19 @@
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
-import { nextUnitId } from '../model/gear';
+import { adoptImages, imageIds, imagesOf, putImage, sweepImages, toJpeg } from './images';
+import { askToKeep, backupDue, backupLabel, backupOf, forgetBackup, noteChange, noteSaved, putOff, type Backup } from './backup';
+import type { PdfPages } from './pdf';
+import { isPdf, pdfPage, traceImage } from './traceFile';
+import { GestureSheet } from './GestureSheet';
+import { LooksMenu } from './LooksMenu';
+import { SharedCard } from './SharedCard';
+import { ShareDialog } from './ShareDialog';
+import { ShotListPanel } from './ShotListPanel';
+import { TraceBar } from './TraceBar';
+import { takeLook } from '../model/looks';
+import { SHARE_PREFIX, unpackProject } from '../model/share';
+import { framingOf, shotCode, type SceneShot } from '../model/shots';
+import { dist, setUnits, type Units } from './units';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
+import { itemLook, nextUnitId } from '../model/gear';
 import { assemblyOf, attachmentFor, canAttach, isMeter, withMeters } from '../model/attach';
 import { gearUsage, type GearList } from '../model/gearList';
 import {
@@ -46,7 +60,7 @@ import { GroupDock } from './GroupDock';
 import { useConfirm } from './confirm';
 import { Dialog } from './Dialog';
 import { EquipmentPanel } from './EquipmentPanel';
-import { aimed, liveScene, reducer, type SceneAction } from './doc';
+import { aimed, liveScene, reducer, type Action, type SceneAction } from './doc';
 import { GearListPanel } from './GearListPanel';
 import type { GearScope } from './gearScope';
 import {
@@ -85,6 +99,9 @@ import {
   IconSchedule,
   IconMeter,
   IconUndo,
+  IconShare,
+  IconShot,
+  IconTrace,
 } from './icons';
 import { Inspector } from './Inspector';
 import { clampScale, displayLabel, findAttachTarget, meterName, itemName, PlanCanvas, zoomAt, type ExportPng, type LayerState, type Tool, type View, type WallExtend } from './PlanCanvas';
@@ -226,12 +243,12 @@ function fitView(items: Item[], width: number, height: number, margin = 0.7): Vi
   };
 }
 
-/** Pick a round scale-bar length that draws between ~40 and ~160 px. */
-const fmtM = (cm: number) => `${(cm / 100).toFixed(2)} m`;
 
 
 /** Small per-device settings, kept in localStorage. */
 interface Prefs {
+  /** Lengths in metres or in feet and inches. */
+  units?: Units;
   grid: boolean;
   volts: 230 | 120;
   /** Draw walls: snap corners and angles. */
@@ -276,15 +293,27 @@ const MODE_HINT: Record<EditMode, string> = {
   notes: 'Only notes, arrows and drawings can be picked and moved',
 };
 
-type DialogKind = 'templates' | 'gear' | 'equipment' | 'help' | 'power' | 'schedule' | 'export' | null;
+/** What can still be done to a shared plan (never kept). */
+const LOOKING: SceneAction['type'][] = ['fly', 'exposure', 'haze', 'applyLook', 'recallShot'];
+
+type DialogKind = 'share' | 'shots' | 'templates' | 'gear' | 'equipment' | 'help' | 'power' | 'schedule' | 'export' | null;
 
 export function App() {
-  const [history, dispatch] = useReducer(reducer, undefined, () => ({
+  const [history, act] = useReducer(reducer, undefined, () => ({
     past: [],
     present: aimed(loadStartProject() ?? sampleProject()),
     future: [],
   }));
   const project = history.present;
+  /** A plan opened from a link: looked at, not changed, and not kept unless a copy is made. */
+  const [viewOnly, setViewOnly] = useState(false);
+  const looking = useRef(false);
+  looking.current = viewOnly;
+  // Looking at a shared plan, only what helps looking goes through: the cameras, haze and looks.
+  const dispatch = useCallback((a: Action) => {
+    if (looking.current && !(a.type === 'slideEnd' || (a.type === 'scene' && LOOKING.includes(a.action.type)))) return;
+    act(a);
+  }, []);
   const [sceneId, setSceneId] = useState(project.scenes[0]!.id);
   const savedScene: SceneDoc = project.scenes.find((s) => s.id === sceneId) ?? project.scenes[0]!;
   /** Mid-gesture changes from the plan (drag, turn, scale): everything shows them as they happen. */
@@ -343,6 +372,8 @@ export function App() {
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const theme = prefs.theme ?? 'dark';
+  // Before anything below draws a length.
+  setUnits(prefs.units ?? 'metric');
   const [gearLists, setGearLists] = useState<GearList[]>(loadGearLists);
   const exportRef = useRef<ExportPng | null>(null);
   const [planImage, setPlanImage] = useState<string | null>(null);
@@ -360,20 +391,43 @@ export function App() {
   // and at once when the page is left or another project opens.
   const unsaved = useRef<Project | null>(null);
   const saveFailed = useRef(false);
+  const kept = useRef<Project | null>(null);
+  const askedToKeep = useRef(false);
+  const [backup, setBackup] = useState<Backup>(() => backupOf(project.id));
   const saveNow = () => {
     if (!unsaved.current) return;
-    const ok = saveProject(unsaved.current);
+    const p = unsaved.current;
+    const ok = saveProject(p);
     unsaved.current = null;
+    // Counted for the reminder to save a file (opening a project isn't a change).
+    if (kept.current?.id === p.id && kept.current !== p) {
+      setBackup(noteChange(p.id));
+      if (!askedToKeep.current) askToKeep();
+      askedToKeep.current = true;
+    } else if (kept.current?.id !== p.id) setBackup(backupOf(p.id));
+    kept.current = p;
     if (!ok && !saveFailed.current) setToast("This device's storage is full, so changes aren't being kept. Save the project to a file.");
     saveFailed.current = !ok;
   };
   useEffect(() => {
     if (unsaved.current && unsaved.current.id !== project.id) saveNow();
+    if (viewOnly) {
+      unsaved.current = null;
+      return;
+    }
     unsaved.current = project;
     const t = setTimeout(saveNow, 150);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project]);
+  }, [project, viewOnly]);
+  // Pictures of deleted projects and shots go once things are quiet.
+  useEffect(() => {
+    const t = setTimeout(() => void sweepImages(new Set(listProjects().flatMap((m) => {
+      const p = loadProject(m.id);
+      return p ? imageIds(p) : [];
+    }))), 10_000);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => {
     const hide = () => saveNow();
     window.addEventListener('pagehide', hide);
@@ -883,6 +937,8 @@ export function App() {
       ...src,
       id: uid(),
       name: `${src.name} copy`,
+      looks: src.looks?.map((l) => ({ ...l, id: uid(), lights: Object.fromEntries(Object.entries(l.lights).map(([k, v]) => [ids.get(k) ?? k, v])) })),
+      shots: src.shots?.map((x) => ({ ...x, id: uid(), cameraId: ids.get(x.cameraId) ?? x.cameraId })),
       setItems: src.setItems.map(renew),
       items: src.items.map(renew),
     });
@@ -891,7 +947,8 @@ export function App() {
   };
 
   const openProject = (p: Project) => {
-    dispatch({ type: 'load', project: p });
+    setTracing(null);
+    act({ type: 'load', project: p });
     setSceneId(p.scenes[0]!.id);
     setSelected(null);
     setView(null);
@@ -914,8 +971,9 @@ export function App() {
 
 
   /** Download the project (with its gear list) as a file. */
-  const saveFile = () => {
-    const blob = new Blob([toProjectFile(project, gearLists)], { type: 'application/json' });
+  const saveFile = async () => {
+    const blob = new Blob([toProjectFile(project, gearLists, await imagesOf(project))], { type: 'application/json' });
+    if (!viewOnly) setBackup(noteSaved(project.id));
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -933,8 +991,132 @@ export function App() {
     }
     const list = r.gearList;
     if (list && !gearLists.some((l) => l.id === list.id)) setGearLists((ls) => [...ls, list]);
-    openProject(r.project);
+    openProject(await adoptImages(r.project, r.images, uid));
     if (r.dropped) setToast(`${r.dropped} damaged item${r.dropped > 1 ? 's' : ''} in this file couldn't be placed and ${r.dropped > 1 ? 'were' : 'was'} left out.`);
+  };
+
+  // ---- A plan opened from a link ----
+  const leaveShared = () => window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  useEffect(() => {
+    const open = async () => {
+      if (!window.location.hash.startsWith(SHARE_PREFIX)) return;
+      const r = await unpackProject(window.location.hash.slice(SHARE_PREFIX.length), uid);
+      if (!r.ok) {
+        leaveShared();
+        await confirm({ title: "Couldn't open the link", message: r.error, confirm: 'OK' });
+        return;
+      }
+      leaveWalls();
+      setDialog(null);
+      setMode('all');
+      setViewOnly(true);
+      openProject(r.project);
+    };
+    void open();
+    const again = () => void open();
+    window.addEventListener('hashchange', again);
+    return () => window.removeEventListener('hashchange', again);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /** Keep the shared plan as a project of one's own, to change. */
+  const keepShared = () => {
+    leaveShared();
+    setViewOnly(false);
+    setSelected(null);
+    setToast('Your own copy, kept on this device.');
+  };
+  const closeShared = () => {
+    leaveShared();
+    openProject(loadStartProject() ?? sampleProject());
+    setViewOnly(false);
+  };
+  /** A tap on a shared plan reads what's there. */
+  const lookAt = (at: Vec2) => {
+    const near = 22 / (view?.scale ?? 1);
+    const hit = items
+      .filter((i) => !i.hidden && !i.wall && !i.inWall)
+      .map((i) => ({ i, d: Math.hypot(i.pos.x - at.x, i.pos.y - at.y), r: Math.max(near, Math.max(itemLook(i).w, itemLook(i).d) / 2) }))
+      .filter((x) => x.d <= x.r)
+      // Small things on big ones (a light over a table) come first.
+      .sort((a, b) => a.r - b.r || a.d - b.d)[0];
+    setSelected(hit?.i.id ?? null);
+  };
+
+  // ---- Tracing a picture of the real place ----
+  const traceInput = useRef<HTMLInputElement>(null);
+  const [tracing, setTracingState] = useState<{ pdf?: PdfPages; page: number; busy: boolean } | null>(null);
+  const setTracing = (t: { pdf?: PdfPages; page: number; busy: boolean } | null) =>
+    setTracingState((was) => {
+      if (was?.pdf && was.pdf !== t?.pdf) was.pdf.close();
+      return t;
+    });
+  const startTrace = async (file: File) => {
+    leaveWalls();
+    setDrawingState(false);
+    setSelected(null);
+    setSheetOpen(false);
+    setToast('Opening the picture…');
+    let pdf: PdfPages | undefined;
+    try {
+      if (isPdf(file)) pdf = await (await import('./pdf')).openPdf(await file.arrayBuffer());
+      const src = pdf ? await pdfPage(pdf, 1, uid()) : await traceImage(file, uid());
+      const v = view ?? { x: 0, y: 0, scale: 1 };
+      const f = freeArea(size.width, size.height);
+      // As big as fits what's free on screen, until its scale is set.
+      const widthCm = Math.min(f.w, f.h / src.ratio) * 0.85 / v.scale;
+      const pos = { x: (f.x + f.w / 2 - v.x) / v.scale, y: (f.y + f.h / 2 - v.y) / v.scale };
+      sd({ type: 'trace', trace: { imageId: src.imageId, ratio: src.ratio, widthCm, pos, rotationDeg: 0, opacity: 0.6 } });
+      setTracing({ pdf, page: 1, busy: false });
+      setToast(src.temporary ? "This browser won't keep the picture: save the project to a file before you close it." : null);
+    } catch {
+      pdf?.close();
+      setToast("Couldn't open that. Use a PDF, or a JPEG or PNG picture.");
+    }
+  };
+  const tracePage = async (n: number) => {
+    const t = tracing;
+    if (!t?.pdf || !scene.trace) return;
+    setTracing({ ...t, page: n, busy: true });
+    try {
+      const src = await pdfPage(t.pdf, n, uid());
+      sd({ type: 'trace', trace: { ...scene.trace, imageId: src.imageId, ratio: src.ratio } });
+    } catch {
+      setToast("Couldn't read that page.");
+    }
+    setTracing({ ...t, page: n, busy: false });
+  };
+
+  // ---- Shot list ----
+  const keepShot = async (cam: Item, picture: HTMLCanvasElement | null) => {
+    let stillId: string | undefined;
+    if (picture) {
+      stillId = uid();
+      await putImage(stillId, toJpeg(picture, picture.width, picture.height, 640, 0.82).data);
+    }
+    const shots = scene.shots ?? [];
+    const label = displayLabel(cam, project.actors) || itemName(cam);
+    const heightCm = cam.camera?.heightCm;
+    const shot: SceneShot = {
+      id: uid(),
+      name: '',
+      cameraId: cam.id,
+      cameraLabel: label,
+      catalogId: cam.catalogId,
+      pos: { ...cam.pos },
+      rotationDeg: cam.rotationDeg,
+      camera: structuredClone({ ...cam.camera, ...(heightCm == null ? {} : { heightCm }) }),
+      framing: framingOf(cam, items, project.actors, (i) => displayLabel(i, project.actors) || itemName(i)),
+      stillId,
+    };
+    sd({ type: 'shots', shots: [...shots, shot] });
+    setToast(`Kept as shot ${shotCode(project.scenes.findIndex((s) => s.id === scene.id) + 1, shots.length)} (Reports › Shot list)`);
+  };
+  const recall = (id: string, shot: SceneShot) => {
+    const camId = project.scenes.find((s) => s.id === id)?.items.some((i) => i.id === shot.cameraId) ? shot.cameraId : uid();
+    setDialog(null);
+    if (id !== scene.id) setSceneId(id);
+    dispatch({ type: 'scene', sceneId: id, action: { type: 'recallShot', id: shot.id, newId: camId } });
+    if (prefs.camera3d !== false) camera3d.dock(camId);
   };
 
   const exportOpts = prefs.exportOpts ?? DEFAULT_EXPORT;
@@ -1046,12 +1228,15 @@ export function App() {
   /** The cameras of a scene whose live views are open. */
   const openCams = (all: Item[]) => all.filter((i) => i.kind === 'camera' && !i.hidden && !closedViews.includes(i.id)).slice(0, dockMax);
   const dockedKey = openCams(items).map((c) => c.id).join(',');
+  const keepShotNow = useRef(keepShot);
+  keepShotNow.current = keepShot;
   const camera3d = useMemo(
-    () => ({ on: prefs.camera3d !== false, haze: scene.haze ?? prefs.haze ?? 0.35, grid: prefs.grid !== false,
+    () => ({ on: prefs.camera3d !== false, haze: scene.haze ?? prefs.haze ?? 0.35, grid: prefs.grid !== false, feet: prefs.units === 'imperial',
       setHaze: (haze: number) => dispatch({ type: 'scene', sceneId: scene.id, action: { type: 'haze', haze } }),
       setExposure: (id: string, exposure: CameraExposure) => dispatch({ type: 'scene', sceneId: scene.id, action: { type: 'exposure', id, exposure } }),
       fly: (id: string, patch: Partial<Omit<Item, 'id'>>) => dispatch({ type: 'scene', sceneId: scene.id, action: { type: 'fly', id, patch } }),
       slideEnd: () => dispatch({ type: 'slideEnd' }),
+      keepShot: viewOnly ? null : (cam: Item, picture: HTMLCanvasElement | null) => void keepShotNow.current(cam, picture),
       docked: dockedKey ? dockedKey.split(',') : [],
       dock: (id: string) => {
         // Phones: the views take the top of the plan, so the sheet makes way.
@@ -1074,7 +1259,7 @@ export function App() {
           return { ...p, closedViews: [...new Set([...closed, ...sceneCams.filter((x) => !closed.includes(x)).slice(dockMax), id])] };
         }),
     }),
-    [prefs.camera3d, prefs.haze, prefs.grid, scene.id, scene.haze, dockedKey, sceneCams.join(','), dockMax],
+    [viewOnly, prefs.camera3d, prefs.haze, prefs.grid, prefs.units, scene.id, scene.haze, dockedKey, sceneCams.join(','), dockMax],
   );
 
   /** "Open project file…" from the File menu picks a file through this hidden input. */
@@ -1103,7 +1288,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (dialog || document.querySelector('.dialog') || (e.target as HTMLElement).closest('input, textarea, select')) return;
+      if (viewOnly || tracing || dialog || document.querySelector('.dialog') || (e.target as HTMLElement).closest('input, textarea, select')) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       // Ctrl (or Ctrl+Shift, where the browser keeps Ctrl+number for tabs) + 1–9 groups the
@@ -1183,15 +1368,55 @@ export function App() {
   const powerWarn = power.circuits.some((c) => c.status === 'over');
   const sheetTitle = configuring && selectedItem ? displayLabel(selectedItem, project.actors) || MODE_LABEL[mode] : MODE_LABEL[mode];
 
+  /** The File menu while looking at a shared plan. */
+  const sharedEntries = (pre: string) => [
+    { id: `${pre}-copy`, icon: <IconSave />, label: 'Make my own copy', hint: 'Kept on this device, to change', onClick: keepShared },
+    { id: `${pre}-shared-image`, icon: <IconImage />, label: `Download image (${imageLabel})`, hint: 'This scene, named and numbered', onClick: () => void exportImage() },
+    ...(pre === 'more'
+      ? [
+          { id: 'more-shared-shots', icon: <IconShot />, label: 'Shot list', hint: 'Camera set-ups', onClick: () => setDialog('shots') },
+          { id: 'more-shared-schedule', icon: <IconSchedule />, label: 'Lighting schedule', hint: 'Printable', onClick: () => void openSchedule() },
+          { id: 'more-shared-equipment', icon: <IconEquipment />, label: 'Equipment', hint: 'Everything to pack, with weights', onClick: () => setDialog('equipment') },
+        ]
+      : []),
+    { id: `${pre}-close`, icon: <IconClose />, label: 'Close this plan', hint: 'Back to your own projects', onClick: closeShared },
+  ];
+
   return (
     <Camera3DSettings.Provider value={camera3d}>
-    <div className={`app ${dockedKey && prefs.camera3d !== false ? 'cam-window-open' : ''}`}>
+    <div className={`app ${viewOnly ? 'view-only' : ''} ${tracing && scene.trace ? 'is-tracing' : ''} ${dockedKey && prefs.camera3d !== false ? 'cam-window-open' : ''}`}>
       <header className="topbar">
         <div className="topbar-left">
           <span className="brand-mark" aria-hidden="true" />
+          {viewOnly ? (
+            <div className="shared-head">
+              <span className="project-name">{project.name || 'Untitled project'}</span>
+              {project.scenes.length > 1 && (
+                <select
+                  aria-label="Scene"
+                  value={scene.id}
+                  onChange={(e) => {
+                    setSceneId(e.target.value);
+                    setSelected(null);
+                    setView(null);
+                  }}
+                >
+                  {project.scenes.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <span className="chip">View only</span>
+            </div>
+          ) : (
           <ProjectMenu
+            backup={backupLabel(backup)}
             view3d={prefs.camera3d !== false}
             onView3d={(on) => setPrefs((p) => ({ ...p, camera3d: on }))}
+            units={prefs.units ?? 'metric'}
+            onUnits={(units) => setPrefs((p) => ({ ...p, units }))}
             project={project}
             scene={scene}
             onSelectScene={(id) => {
@@ -1223,9 +1448,11 @@ export function App() {
             onDelete={() => {
               deleteProject(project.id);
               const next = listProjects()[0];
+              forgetBackup(project.id);
               openProject((next && loadProject(next.id)) || newProject());
             }}
           />
+          )}
         </div>
 
         <div className="modes" role="tablist" aria-label="Category">
@@ -1294,9 +1521,11 @@ export function App() {
             icon={<IconFile />}
             label="File"
             title="Save or open a project file, download the plan as an image"
-            entries={[
-              { id: 'file-save', icon: <IconSave />, label: 'Save project file', hint: 'Download it, to open again later', onClick: () => saveFile() },
+            entries={viewOnly ? sharedEntries('file') : [
+              { id: 'file-save', icon: <IconSave />, label: 'Save project file', hint: 'Download it, to open again later', onClick: () => void saveFile() },
               { id: 'file-open', icon: <IconOpen />, label: 'Open project file…', hint: 'A project saved from this app', onClick: () => openFileInput.current?.click() },
+              { id: 'file-trace', icon: <IconTrace />, label: scene.trace ? 'Trace another picture…' : 'Trace a plan or photo…', hint: 'A PDF or picture of the place, to scale, under the plan', onClick: () => traceInput.current?.click() },
+              { id: 'file-share', icon: <IconShare />, label: 'Share a link…', hint: 'For people who only need to look', onClick: () => setDialog('share') },
               { id: 'file-image', icon: <IconImage />, label: `Download image (${imageLabel})`, hint: 'This scene, named and numbered', disabled: items.length === 0, onClick: () => void exportImage() },
               { id: 'export-all-images', icon: <IconImage />, label: 'Download all scenes', hint: `One ${imageLabel} per scene`, onClick: () => void exportImage(true) },
               { id: 'export-settings', icon: <IconSliders />, label: 'Image settings', hint: 'Names, format, folder, area, quality, title', onClick: () => setDialog('export') },
@@ -1314,6 +1543,18 @@ export function App() {
               if (f) void openFile(f);
             }}
           />
+          <input
+            ref={traceInput}
+            id="trace-input"
+            type="file"
+            accept="image/*,.pdf,application/pdf"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void startTrace(f);
+            }}
+          />
           <button
             id="export-image"
             className="top-action"
@@ -1329,6 +1570,7 @@ export function App() {
             label="Reports"
             title="Gear list, equipment list and lighting schedule"
             entries={[
+              { id: 'open-shots', icon: <IconShot />, label: 'Shot list', hint: 'Camera set-ups with stills, printable as a storyboard', onClick: () => setDialog('shots') },
               { id: 'open-gear', icon: <IconGearList />, label: 'Gear list', hint: 'The gear on this job', on: !!gear.limit, onClick: () => setDialog('gear') },
               { id: 'open-equipment', icon: <IconEquipment />, label: 'Equipment', hint: 'Everything to pack, with weights', onClick: () => setDialog('equipment') },
               {
@@ -1355,11 +1597,14 @@ export function App() {
             icon={<IconMore />}
             label="More"
             title="More: project file, image settings, reports, help"
-            entries={[
-              { id: 'more-save', icon: <IconSave />, label: 'Save project file', hint: 'Download it, to open again later', onClick: () => saveFile() },
+            entries={viewOnly ? sharedEntries('more') : [
+              { id: 'more-save', icon: <IconSave />, label: 'Save project file', hint: 'Download it, to open again later', onClick: () => void saveFile() },
               { id: 'more-open', icon: <IconOpen />, label: 'Open project file…', hint: 'A project saved from this app', onClick: () => openFileInput.current?.click() },
+              { id: 'more-trace', icon: <IconTrace />, label: scene.trace ? 'Trace another picture…' : 'Trace a plan or photo…', hint: 'A PDF or picture of the place, to scale, under the plan', onClick: () => traceInput.current?.click() },
+              { id: 'more-share', icon: <IconShare />, label: 'Share a link…', hint: 'For people who only need to look', onClick: () => setDialog('share') },
               { id: 'more-all-images', icon: <IconImage />, label: 'Download all scenes', hint: `One ${imageLabel} per scene`, onClick: () => void exportImage(true) },
               { id: 'more-image-settings', icon: <IconSliders />, label: 'Image settings', hint: 'Names, format, area, quality, title', onClick: () => setDialog('export') },
+              { id: 'more-shots', icon: <IconShot />, label: 'Shot list', hint: 'Camera set-ups with stills', onClick: () => setDialog('shots') },
               { id: 'more-gear', icon: <IconGearList />, label: 'Gear list', hint: 'The gear on this job', onClick: () => setDialog('gear') },
               { id: 'more-equipment', icon: <IconEquipment />, label: 'Equipment', hint: 'Everything to pack, with weights', onClick: () => setDialog('equipment') },
               { id: 'more-schedule', icon: <IconSchedule />, label: 'Lighting schedule', hint: 'Printable', onClick: () => void openSchedule() },
@@ -1419,6 +1664,7 @@ export function App() {
               onDuplicateMany={duplicateMany}
               colors={colors}
               showGrid={prefs.grid}
+              units={prefs.units ?? 'metric'}
               showShadows={prefs.shadows}
               meter={prefs.meter ? prefs.camera : null}
               layers={prefs.layers}
@@ -1447,7 +1693,26 @@ export function App() {
             />
           )}
 
-          {drawing ? (
+          {viewOnly && view && (
+            <>
+              <GestureSheet label="Shared plan: drag to look around, tap anything to read how it's set" view={view} onView={setView} onTap={lookAt} cursor="grab" />
+              {selectedItem && <SharedCard item={selectedItem} items={items} actors={project.actors} onClose={() => setSelected(null)} />}
+            </>
+          )}
+          {!viewOnly && tracing && scene.trace && view && (
+            <TraceBar
+              key={scene.id}
+              trace={scene.trace}
+              view={view}
+              onView={setView}
+              onTrace={(trace, slide) => sd({ type: 'trace', trace, slide })}
+              onSlideEnd={() => dispatch({ type: 'slideEnd' })}
+              pages={tracing.pdf && { count: tracing.pdf.count, at: tracing.page, busy: tracing.busy, go: (n) => void tracePage(n) }}
+              onDone={() => setTracing(null)}
+            />
+          )}
+
+          {viewOnly || (tracing && scene.trace) ? null : drawing ? (
             <div className="canvas-topleft">
               <div className="tool-badge walls" role="status" aria-live="polite">
                 Drawing · pen, finger or mouse
@@ -1497,7 +1762,7 @@ export function App() {
             </div>
           )}
 
-          {selection.length > 0 && !wallTool && (
+          {selection.length > 0 && !wallTool && !viewOnly && (
             // Touch screens: the keyboard and Alt/Shift shortcuts as buttons, for the selection.
             <div ref={barRef} className={`selection-bar ${barDragging ? 'dragging' : ''} ${live ? 'faded' : ''}`} role="toolbar" aria-label="Selection" style={selectionBarAt ?? undefined}>
               <span className="bar-grip" title="Drag to move this bar" aria-hidden="true" {...gripProps}>
@@ -1569,17 +1834,32 @@ export function App() {
           )}
 
           <div className="view-controls" role="toolbar" aria-label="View">
-            <button className="icon-btn" onClick={() => zoomBy(1 / 1.25)} aria-label="Zoom out" title="Zoom out">
+            <button className="icon-btn zoom-btn" onClick={() => zoomBy(1 / 1.25)} aria-label="Zoom out" title="Zoom out">
               <IconMinus />
             </button>
             <button className="icon-btn" onClick={() => animateView(fitFree(items, size.width, size.height))} aria-label="Fit plan" title="Fit plan to screen">
               <IconFit />
             </button>
-            <button className="icon-btn" onClick={() => zoomBy(1.25)} aria-label="Zoom in" title="Zoom in">
+            <button className="icon-btn zoom-btn" onClick={() => zoomBy(1.25)} aria-label="Zoom in" title="Zoom in">
               <IconPlus />
             </button>
             <span className="vsep" aria-hidden="true" />
+            <LooksMenu
+              scene={scene}
+              readOnly={viewOnly}
+              onApply={(id) => sd({ type: 'applyLook', id })}
+              onKeep={(name, id) => sd({ type: 'keepLook', look: takeLook(scene, id ?? uid(), name) })}
+              onRename={(id, name) => sd({ type: 'renameLook', id, name })}
+              onDelete={(id) => sd({ type: 'deleteLook', id })}
+            />
             <LayersMenu
+              trace={scene.trace}
+              onTrace={viewOnly ? undefined : (trace) => sd({ type: 'trace', trace })}
+              onAdjustTrace={() => {
+                leaveWalls();
+                setSelected(null);
+                setTracing({ page: 1, busy: false });
+              }}
               layers={prefs.layers ?? {}}
               beams={prefs.beams !== false}
               onLayers={(layers) => setPrefs((p) => ({ ...p, layers }))}
@@ -1617,7 +1897,7 @@ export function App() {
             </button>
           </div>
 
-          {items.length === 0 && (
+          {items.length === 0 && !scene.trace && !viewOnly && (
             <div className="empty">
               <p>{scene.name} is empty.</p>
               <button className="btn primary" onClick={() => setDialog('templates')}>
@@ -1777,7 +2057,7 @@ export function App() {
           <span className="stat accent">{selection.length} selected</span>
         ) : selectedItem ? (
           <span className="stat accent">
-            {displayLabel(selectedItem, project.actors) || itemName(selectedItem)} · x {fmtM(selectedItem.pos.x)} · y {fmtM(selectedItem.pos.y)} · {Math.round(selectedItem.rotationDeg)}°
+            {displayLabel(selectedItem, project.actors) || itemName(selectedItem)} · x {dist(selectedItem.pos.x, 2)} · y {dist(selectedItem.pos.y, 2)} · {Math.round(selectedItem.rotationDeg)}°
           </span>
         ) : (
           <span className="stat hint">
@@ -1816,6 +2096,40 @@ export function App() {
             onOptions={(o) => setPrefs((p) => ({ ...p, exportOpts: o }))}
           />
         </Dialog>
+      )}
+      {dialog === 'share' && <ShareDialog project={project} onClose={() => setDialog(null)} onSaveFile={() => void saveFile()} />}
+      {dialog === 'shots' && (
+        <Dialog
+          title="Shot list"
+          onClose={() => setDialog(null)}
+          wide
+          footer={
+            <button className="btn primary" disabled={!project.scenes.some((s) => s.shots?.length)} onClick={() => window.print()}>
+              Print / save as PDF
+            </button>
+          }
+        >
+          <ShotListPanel
+            project={project}
+            readOnly={viewOnly}
+            onShots={(id, shots, slide) => dispatch({ type: 'scene', sceneId: id, action: { type: 'shots', shots, slide } })}
+            onSlideEnd={() => dispatch({ type: 'slideEnd' })}
+            onRecall={recall}
+          />
+        </Dialog>
+      )}
+      {!viewOnly && !dialog && !tracing && backupDue(backup) && (
+        <div className="backup-bar" role="status">
+          <span>
+            {backup.savedAt ? `${backup.changes} changes since this project was last saved to a file.` : "This project is only on this device."} A file keeps it safe if the browser's data is cleared.
+          </span>
+          <button className="btn small primary" onClick={() => void saveFile()}>
+            Save file
+          </button>
+          <button className="btn small" onClick={() => setBackup(putOff(project.id))}>
+            Later
+          </button>
+        </div>
       )}
       {exporting && <div className="export-busy">Saving image…</div>}
       {toast && (

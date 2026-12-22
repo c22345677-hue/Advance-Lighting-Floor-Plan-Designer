@@ -3,7 +3,10 @@ import { regrip } from '../model/goalPost';
 import { normDeg } from '../model/geometry';
 import { focusScene, newScene, type Project, type SceneDoc } from '../model/project';
 import type { Actor, CameraExposure, Item, Vec2 } from '../model/types';
+import { applyLook, type Look } from '../model/looks';
+import { recallShot, type SceneShot } from '../model/shots';
 import type { Sun } from '../model/sun';
+import type { Trace } from '../model/trace';
 
 export interface History {
   past: Project[];
@@ -32,6 +35,16 @@ export type SceneAction =
   /** Back to the template layout, or empty when the scene never had one. */
   | { type: 'reset' }
   | { type: 'sun'; sun: Sun | undefined }
+  /** Lighting looks: keep one (or put a new version in its place), light the scene that way, rename, drop. */
+  | { type: 'keepLook'; look: Look }
+  | { type: 'applyLook'; id: string }
+  | { type: 'renameLook'; id: string; name: string }
+  | { type: 'deleteLook'; id: string }
+  /** The shot list, as it should be; and going back to a shot. */
+  | { type: 'shots'; shots: SceneShot[]; slide?: string }
+  | { type: 'recallShot'; id: string; newId: string }
+  /** The picture under the plan; sliding or dragging it is one undo step. */
+  | { type: 'trace'; trace: Trace | undefined; slide?: boolean }
   /** Haze and camera exposure: a slide in one go is one undo step. */
   | { type: 'haze'; haze: number }
   | { type: 'exposure'; id: string; exposure: CameraExposure }
@@ -126,8 +139,30 @@ function applyEdit(s: SceneDoc, a: SceneAction): SceneDoc {
     case 'applyTemplate': {
       // A template replaces what's on the plan: never one layout on top of another (Undo brings it back).
       const { setItems, items } = a;
-      return { ...s, setItems, items, baseline: structuredClone({ setItems, items }) };
+      return { ...s, setItems, items, looks: undefined, baseline: structuredClone({ setItems, items }) };
     }
+    case 'keepLook': {
+      const looks = s.looks ?? [];
+      return { ...s, looks: looks.some((l) => l.id === a.look.id) ? looks.map((l) => (l.id === a.look.id ? a.look : l)) : [...looks, a.look] };
+    }
+    case 'applyLook': {
+      const look = s.looks?.find((l) => l.id === a.id);
+      return look ? applyLook(s, look) : s;
+    }
+    case 'renameLook':
+      return { ...s, looks: s.looks?.map((l) => (l.id === a.id ? { ...l, name: a.name.trim() || l.name } : l)) };
+    case 'deleteLook':
+      return { ...s, looks: s.looks?.filter((l) => l.id !== a.id) };
+    case 'shots':
+      return { ...s, shots: a.shots };
+    case 'recallShot': {
+      const shot = s.shots?.find((x) => x.id === a.id);
+      if (!shot) return s;
+      const r = recallShot(shot, [...s.setItems, ...s.items], a.newId);
+      return 'add' in r ? { ...s, items: [...s.items, r.add] } : mapItems(s, (i) => (i.id === r.patch.id ? { ...i, ...r.patch.patch } : i));
+    }
+    case 'trace':
+      return { ...s, trace: a.trace };
     case 'haze':
       return { ...s, haze: a.haze };
     case 'exposure': {
@@ -222,6 +257,8 @@ function edit(p: Project, a: Action): Project {
 function slideOf(a: Action): string | undefined {
   if (a.type !== 'scene') return undefined;
   if (a.action.type === 'update' && a.action.slide) return `${a.sceneId} ${a.action.slide} ${a.action.id}`;
+  if (a.action.type === 'trace' && a.action.slide) return `${a.sceneId} trace`;
+  if (a.action.type === 'shots' && a.action.slide) return `${a.sceneId} ${a.action.slide}`;
   if (a.action.type === 'haze') return `${a.sceneId} haze`;
   if (a.action.type === 'exposure') return `${a.sceneId} exposure ${a.action.id}`;
   if (a.action.type === 'fly') return `${a.sceneId} fly ${a.action.id}`;

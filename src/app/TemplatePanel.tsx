@@ -1,3 +1,4 @@
+import { small } from './units';
 import { useMemo, useState } from 'react';
 import type { ProjectKind } from '../model/project';
 import type { Setup } from '../model/setups';
@@ -194,8 +195,7 @@ function OptionField({
               −
             </button>
             <output id={id}>
-              {n}
-              {option.unit ? ` ${option.unit}` : ''}
+              {option.unit === 'cm' ? small(n) : `${n}${option.unit ? ` ${option.unit}` : ''}`}
             </output>
             <button id={`${id}-inc`} aria-label={`More ${option.label}`} disabled={n >= option.max} onClick={() => onChange(n + step)}>
               +

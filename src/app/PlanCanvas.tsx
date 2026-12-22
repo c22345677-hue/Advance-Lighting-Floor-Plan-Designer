@@ -1,3 +1,6 @@
+import { getImage } from './images';
+import type { Trace } from '../model/trace';
+import { dist, roomSize, scaleLabel, scaleSteps, units, type Units } from './units';
 import Konva from 'konva';
 
 // Phones have 3× (or more) screens: drawing the plan at 2× looks the same there and is less
@@ -18,7 +21,7 @@ import { scaleItem } from '../model/scale';
 import { beamAlpha, beamDegOf } from './beams';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { Fragment, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { Arc, Arrow, Circle, Ellipse, Group, Layer, Line, Rect, Stage, Text, Transformer, Wedge } from 'react-konva';
+import { Arc, Arrow, Circle, Ellipse, Group, Image as Picture, Layer, Line, Rect, Stage, Text, Transformer, Wedge } from 'react-konva';
 import { FABRIC_FILL, fabricById } from '../library/fabrics';
 import { isOpening, libraryItem } from '../library/items';
 import { itemFixture, itemLook, standById } from '../model/gear';
@@ -60,7 +63,8 @@ export type Tool = 'move' | 'rotate';
 
 export const MIN_SCALE = 0.05;
 export const MAX_SCALE = 8;
-const GRID_CM = 50;
+/** Grid squares: 50 cm, or a foot. */
+const gridCm = () => (units() === 'imperial' ? 30.48 : 50);
 /** People are drawn 1.5× their base symbol so they read clearly next to lights and gear. */
 const PERSON_SCALE = 1.5;
 /** Actors and crew on the plan: 15% bigger again than the people in a video village. */
@@ -160,6 +164,8 @@ interface Props {
   colors: CanvasColors;
   /** Show the 50 cm grid (hidden it gives a clean plan; it is also left out of exports then). */
   showGrid: boolean;
+  /** Metric or feet: what sizes and the grid are drawn in. */
+  units: Units;
   /** Draw shadows cast by the lights. */
   showShadows: boolean;
   /** Light meter readings under each person (camera settings), or off. */
@@ -844,7 +850,7 @@ export function PlanCanvas(p: Props) {
     onView({ ...zoomed, x: zoomed.x + center.x - last.center.x, y: zoomed.y + center.y - last.center.y });
   };
 
-  const grid = useMemo(() => gridLines(view, width, height, colors), [view, width, height, colors]);
+  const grid = useMemo(() => gridLines(view, width, height, colors), [view, width, height, colors, p.units]);
   const labelSize = Math.min(28, Math.max(9, 12 / view.scale));
 
   const renderItem = (item: Item) => {
@@ -1502,7 +1508,7 @@ export function PlanCanvas(p: Props) {
         y={c.y - labelSize * 0.5}
         width={600}
         align="center"
-        text={`${(w / 100).toFixed(2)} × ${(d / 100).toFixed(2)} m  ·  ${m2.toFixed(1)} m²`}
+        text={roomSize(w, d, m2)}
         fontSize={labelSize * 0.95}
         fontFamily="'IBM Plex Mono', monospace"
         fill={colors.label}
@@ -1636,6 +1642,7 @@ export function PlanCanvas(p: Props) {
           height={height / view.scale}
           fill={colors.canvas}
         />
+        {scene.trace && !scene.trace.hidden && <TracedPicture trace={scene.trace} />}
         {showGrid && grid}
         {windowLit.map((wl) => daylight(wl))}
         <LightLayer items={lightsFrom} beamIds={beamIds} showShadows={p.showShadows} showBeams={p.showBeams !== false} extra={windowSources} moving={!!p.savedScene && p.savedScene !== scene} liveRef={shadowLive} />
@@ -2236,7 +2243,7 @@ function WallDraft({
         <Text
           x={(hover.x + last.x) / 2 + 10 * px}
           y={(hover.y + last.y) / 2 + 10 * px}
-          text={`${(len / 100).toFixed(2)} m`}
+          text={dist(len, 2)}
           fontSize={13 * px}
           fontFamily="'IBM Plex Mono', monospace"
           fill={c.label}
@@ -2285,7 +2292,7 @@ function Dims({
               y={(from.y + to.y) / 2 + ny * off * side - 7 * px}
               width={60 * px}
               align="center"
-              text={`${(len / 100).toFixed(2)} m`}
+              text={dist(len, 2)}
               fontSize={13 * px}
               fontFamily="'IBM Plex Mono', monospace"
               fill={c.label}
@@ -2672,17 +2679,37 @@ function MeterCard({ r, title }: { r: Reading; title?: string }) {
   );
 }
 
+/** The photo or drawing being traced over, under everything else. */
+function TracedPicture({ trace: t }: { trace: Trace }) {
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void getImage(t.imageId).then((data) => {
+      if (!data || !alive) return;
+      const i = new Image();
+      i.onload = () => alive && setImg(i);
+      i.src = data;
+    });
+    return () => {
+      alive = false;
+    };
+  }, [t.imageId]);
+  if (!img) return null;
+  const h = t.widthCm * t.ratio;
+  return <Picture name="traced" image={img} x={t.pos.x} y={t.pos.y} width={t.widthCm} height={h} offsetX={t.widthCm / 2} offsetY={h / 2} rotation={t.rotationDeg} opacity={t.opacity} />;
+}
+
 /** Bottom-left of the plan (and of exports): a north arrow (with the sun when it's on) and a scale bar. */
 function PlanCorner({ view, height, colors: c, sun }: { view: View; height: number; colors: CanvasColors; sun?: { azimuthDeg: number } }) {
-  let cm = 10000;
-  for (const v of [10, 25, 50, 100, 200, 500, 1000, 2000, 5000]) {
+  let cm = scaleSteps().at(-1)!;
+  for (const v of scaleSteps()) {
     if (v * view.scale >= 60) {
       cm = v;
       break;
     }
   }
   const px = cm * view.scale;
-  const label = cm >= 100 ? `${cm / 100} m` : `${cm} cm`;
+  const label = scaleLabel(cm);
   const r = 20;
   const sunAt = sun ? { x: Math.sin((sun.azimuthDeg * Math.PI) / 180) * r, y: -Math.cos((sun.azimuthDeg * Math.PI) / 180) * r } : null;
   return (
@@ -2789,20 +2816,23 @@ function labelOffset(item: Item): number {
   return Math.max(18, Math.max(...turnedCorners(item).map((q) => q.y)) + 8);
 }
 
-/** Grid lines for the visible area: 50 cm squares, stronger every 1 m and 5 m. */
+/** Grid lines for the visible area: 50 cm squares, stronger every 1 m and 5 m (or 1, 2 and 10 feet). */
 function gridLines(view: View, width: number, height: number, c: CanvasColors) {
   const x0 = -view.x / view.scale;
   const y0 = -view.y / view.scale;
   const x1 = (width - view.x) / view.scale;
   const y1 = (height - view.y) / view.scale;
   // Skip lines that would be closer than ~6px on screen.
-  let step = GRID_CM;
-  while (step * view.scale < 6) step *= step === GRID_CM ? 2 : 5;
+  // Counted in squares, so the stronger lines fall right whatever a square is.
+  const cell = gridCm();
+  let step = 1;
+  while (step * cell * view.scale < 6) step *= step === 1 ? 2 : 5;
   const lines = [];
   const px = 1 / view.scale;
-  for (let x = Math.floor(x0 / step) * step; x <= x1; x += step) {
-    const major = x % 500 === 0;
-    const meter = x % 100 === 0;
+  for (let n = Math.floor(x0 / cell / step) * step; n * cell <= x1; n += step) {
+    const x = n * cell;
+    const major = n % 10 === 0;
+    const meter = n % 2 === 0;
     lines.push(
       <Line
         key={`x${x}`}
@@ -2813,9 +2843,10 @@ function gridLines(view: View, width: number, height: number, c: CanvasColors) {
       />,
     );
   }
-  for (let y = Math.floor(y0 / step) * step; y <= y1; y += step) {
-    const major = y % 500 === 0;
-    const meter = y % 100 === 0;
+  for (let n = Math.floor(y0 / cell / step) * step; n * cell <= y1; n += step) {
+    const y = n * cell;
+    const major = n % 10 === 0;
+    const meter = n % 2 === 0;
     lines.push(
       <Line
         key={`y${y}`}

@@ -11,17 +11,21 @@ export const Camera3DSettings = createContext<{
   haze: number;
   /** The plan's grid is showing (then it's on the 3D floor too). */
   grid: boolean;
+  /** Lengths and the grid in feet. */
+  feet: boolean;
   setHaze: (h: number) => void;
   setExposure: (cameraId: string, e: CameraExposure) => void;
   /** Manual control moves a camera. */
   fly: (cameraId: string, patch: Partial<Omit<Item, 'id'>>) => void;
   /** A slider was let go: what follows is a new undo step. */
   slideEnd: () => void;
+  /** Keeps a camera's set-up in the shot list, with its picture (null when just looking at a shared plan). */
+  keepShot: ((cam: Item, picture: HTMLCanvasElement | null) => void) | null;
   /** Cameras whose views are kept open in the dock beside the plan (all live). */
   docked: string[];
   dock: (id: string) => void;
   undock: (id: string) => void;
-}>({ on: true, haze: 0.35, grid: true, setHaze: () => {}, setExposure: () => {}, fly: () => {}, slideEnd: () => {}, docked: [], dock: () => {}, undock: () => {} });
+}>({ on: true, haze: 0.35, grid: true, feet: false, setHaze: () => {}, setExposure: () => {}, fly: () => {}, slideEnd: () => {}, keepShot: null, docked: [], dock: () => {}, undock: () => {} });
 export const useCamera3D = () => useContext(Camera3DSettings);
 
 /** Phones and small tablets get lighter shadows and haze (`?quality=low` or `high` in the address forces one). */
@@ -42,11 +46,11 @@ export function sceneFor(cam: Item, items: Item[], actors: Actor[]): Scene3D {
   return scene;
 }
 
-export function View3D({ cam, items, actors, onFail, viewerRef }: { cam: Item; items: Item[]; actors: Actor[]; onFail: () => void; viewerRef?: (v: CameraViewer | null) => void }) {
+export function View3D({ cam, items, actors, onFail, viewerRef, falseColor = false }: { falseColor?: boolean; cam: Item; items: Item[]; actors: Actor[]; onFail: () => void; viewerRef?: (v: CameraViewer | null) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewer = useRef<CameraViewer | null>(null);
   const [ready, setReady] = useState(false);
-  const { haze, grid } = useCamera3D();
+  const { haze, grid, feet } = useCamera3D();
   const scene = sceneFor(cam, items, actors);
 
   useEffect(() => {
@@ -77,7 +81,8 @@ export function View3D({ cam, items, actors, onFail, viewerRef }: { cam: Item; i
     return () => cancelAnimationFrame(f);
   }, [scene, ready]);
   useEffect(() => viewer.current?.setHaze(haze), [haze, ready]);
-  useEffect(() => viewer.current?.setGrid(grid), [grid, ready]);
+  useEffect(() => viewer.current?.setFalseColor(falseColor), [falseColor, ready]);
+  useEffect(() => viewer.current?.setGrid(grid, feet), [grid, feet, ready]);
   useEffect(() => {
     const c = canvas.current;
     if (!c || !ready) return;

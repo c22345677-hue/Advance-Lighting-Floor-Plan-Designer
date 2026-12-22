@@ -1546,6 +1546,10 @@ kbd {
   text-align: right;
 }
 
+.output-row {
+  display: block;
+}
+
 .attached {
   display: flex;
   align-items: center;
@@ -3360,4 +3364,288 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* ---- Looks ---- */
+.looks-pop {
+  display: grid;
+  gap: 10px;
+  width: 300px;
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+}
+.looks-pop .hint-text {
+  margin: 0;
+}
+.look-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+}
+.look-row .row,
+.look-row .text-input {
+  flex: 1;
+  min-width: 0;
+}
+.look-row .row.current {
+  color: var(--accent);
+}
+
+/* ---- Shot list ---- */
+.shots {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+}
+.shot {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  break-inside: avoid;
+}
+.shot-still {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: #0b0d10;
+}
+.shot-still.none {
+  display: grid;
+  place-items: center;
+  color: #9aa3ad;
+  font-size: 13px;
+}
+.shot-body {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+.shot-body p {
+  margin: 0;
+}
+.shot-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.shot-head .text-input {
+  flex: 1;
+  min-width: 0;
+}
+.shot-code {
+  font-size: 18px;
+}
+.shot-facts {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.shot-note {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+.shot-tools {
+  flex-wrap: wrap;
+}
+@media print {
+  .shots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shot-tools {
+    display: none;
+  }
+  .shot .text-input {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: #000;
+    resize: none;
+  }
+  .shot .text-input::placeholder {
+    color: transparent;
+  }
+  .shot-still {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+
+/* ---- False colour ---- */
+.false-key {
+  display: grid;
+  gap: 3px;
+  margin-top: 6px;
+}
+.false-scale {
+  display: flex;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.false-scale span {
+  flex: 1;
+  text-align: center;
+  font-size: 11px;
+  line-height: 18px;
+}
+.false-face {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+/* ---- Tracing a picture ---- */
+.gesture-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  touch-action: none;
+  user-select: none;
+}
+.trace-measure {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+}
+.trace-measure line {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.trace-measure circle {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.trace-bar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 6;
+  display: grid;
+  gap: 8px;
+  width: min(400px, calc(100% - 24px));
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.trace-bar p {
+  margin: 0;
+}
+.trace-bar .btn-row {
+  flex-wrap: wrap;
+}
+.trace-length,
+.trace-pages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.trace-length .text-input {
+  flex: 1;
+  min-width: 0;
+}
+.trace-sliders {
+  display: grid;
+  gap: 6px;
+}
+
+/* ---- A plan opened from a link ---- */
+.view-only :is(.panel, .modes, .tool-group, .btn-pair, #reset-scene) {
+  display: none;
+}
+.shared-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.shared-head .project-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shared-head .chip {
+  flex: none;
+  white-space: nowrap;
+}
+.shared-card {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 6;
+  width: min(320px, calc(100% - 24px));
+  max-height: 50%;
+  overflow-y: auto;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.shared-card .card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.share-link {
+  width: 100%;
+  font-size: 12px;
+  word-break: break-all;
+  resize: none;
+}
+
+/* ---- Reminder to save a file ---- */
+.backup-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  width: max-content;
+  max-width: min(720px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+  font-size: 14px;
+}
+.backup-bar span {
+  flex: 1 1 260px;
+}
+/* The picture needs the room: the cameras come back when it's lined up. */
+.is-tracing :is(.camera-dock, .view-controls) {
+  display: none;
+}
+@media (max-width: 760px) {
+  .shared-head .project-name {
+    max-width: 34vw;
+  }
+}
+.shot-list .section-title {
+  margin: 16px 0 8px;
+}
+.shared-card {
+  z-index: 7; /* over the cameras, which fill a phone's width */
+}
+/* Two fingers zoom; the buttons that are left fit the narrowest phones. */
+@media (max-width: 520px) {
+  .zoom-btn {
+    display: none;
+  }
 }

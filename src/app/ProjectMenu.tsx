@@ -3,6 +3,7 @@ import type { Project, ProjectKind, SceneDoc } from '../model/project';
 import { useConfirm } from './confirm';
 import { IconChevron } from './icons';
 import { listProjects } from './storage';
+import type { Units } from './units';
 
 interface Props {
   project: Project;
@@ -21,6 +22,10 @@ interface Props {
   /** Project file: save this project to a file, or open one. */
   onSaveFile: () => void;
   onOpenFile: (file: File) => void;
+  /** When it was last saved to a file. */
+  backup: string;
+  units: Units;
+  onUnits: (u: Units) => void;
   /** The 3D camera view (on unless turned off here). */
   view3d: boolean;
   onView3d: (on: boolean) => void;
@@ -193,6 +198,16 @@ export function ProjectMenu(props: Props) {
 
           <section className="section">
             <h3 className="section-title">Settings</h3>
+            <div className="field">
+              <span className="field-label">Lengths</span>
+              <div className="segmented" role="radiogroup" aria-label="Units">
+                {(['metric', 'imperial'] as Units[]).map((u) => (
+                  <button key={u} id={`units-${u}`} role="radio" aria-checked={props.units === u} onClick={() => props.onUnits(u)}>
+                    {u === 'metric' ? 'Metres' : 'Feet'}
+                  </button>
+                ))}
+              </div>
+            </div>
             <label className="field toggle">
               <span className="field-label">3D camera view</span>
               <input id="setting-3d" type="checkbox" checked={props.view3d} onChange={(e) => props.onView3d(e.target.checked)} />
@@ -202,7 +217,7 @@ export function ProjectMenu(props: Props) {
 
           <section className="section">
             <h3 className="section-title">Project file</h3>
-            <p className="hint-text">Move a project to another device (by Drive, email or USB), or keep a backup.</p>
+            <p className="hint-text">Move a project to another device (by Drive, email or USB), or keep a backup. {props.backup}</p>
             <div className="btn-row">
               <button
                 id="save-file"

@@ -19,6 +19,12 @@ Rule for every record: **unknown = `null`, never guessed.** Each record lists it
 | `batteries` | Battery types it runs on and **max output % on each**. `[]` = mains only, `null` = not stated |
 | `mount` | Accessory mount (bowens, mini-prolock, aputure-mount, godox-mount, g-mount, nl, fm, fe, be); `null` = not stated |
 
+## Measured output (`photometrics.json`)
+Rows of `[fixture id, set-up, beam °, lux, distance m, source page]`, at full output and 5600 K (or the
+nearest white the maker gives). Set-up: `bare`, `reflector`, `fresnel-flood` / `fresnel-spot`, or `flood` /
+`spot` for lights that focus by themselves. No source page = the first one in the fixture's `sources`.
+Lights without a row are estimated from their wattage.
+
 ## Modifier fields
 `type`, `weightKg`, `sizeCm`, `mounts` (fits any light with that mount) and `fitsFixtureIds`
 (fits only those models). A light's **rig weight** = head weight + attached modifiers.

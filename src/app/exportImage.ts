@@ -1,3 +1,4 @@
+import { scaleLabel, scaleSteps } from './units';
 // Image export (PNG or JPEG): file names, the title strip, and saving into a chosen folder (where the browser
 // lets a page pick one) or the Downloads folder.
 
@@ -72,7 +73,7 @@ function fitText(g: CanvasRenderingContext2D, s: string, width: number): string 
 
 /** Pick a round scale-bar length that draws between ~80 and ~240 px at `pxPerCm`. */
 function scaleBar(pxPerCm: number): { cm: number; px: number } {
-  for (const cm of [10, 20, 50, 100, 200, 500, 1000, 2000, 5000]) if (cm * pxPerCm >= 80) return { cm, px: cm * pxPerCm };
+  for (const cm of scaleSteps()) if (cm * pxPerCm >= 80) return { cm, px: cm * pxPerCm };
   return { cm: 5000, px: 5000 * pxPerCm };
 }
 
@@ -142,7 +143,7 @@ export async function composeImage(
       x += g.measureText(s).width;
     }
     // Scale bar at the right.
-    const label = bar.cm >= 100 ? `${bar.cm / 100} m` : `${bar.cm} cm`;
+    const label = scaleLabel(bar.cm);
     const lw = g.measureText(label).width;
     const x1 = c.width - pad - lw - 8 * o.k;
     const x0 = x1 - bar.px;

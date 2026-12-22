@@ -1,5 +1,6 @@
 // The side panel when nothing is selected. It always matches the top category:
 // what of that category is in the scene, then how to add more.
+import { dist, footprint } from './units';
 import type { Fixture } from '../catalog/schema';
 import { FABRIC_KIND_LABEL, fabricById } from '../library/fabrics';
 import { NOTE_COLORS, PEN_WIDTHS } from '../model/notes';
@@ -68,7 +69,7 @@ function summary(item: Item, actors: Actor[], all: Item[] = []): { sub: string; 
   if (item.note) return { sub: item.note.text || (item.note.points || item.note.strokes ? `${(item.note.strokes ?? [0]).length} stroke${(item.note.strokes ?? [0]).length > 1 ? 's' : ''}` : '(no text)') };
   if (item.wall) {
     const n = item.wall.closed ? item.wall.points.length : item.wall.points.length - 1;
-    return { sub: `${n} wall${n > 1 ? 's' : ''} · ${(wallLength(item) / 100).toFixed(1)} m${item.wall.closed ? ' · closed room' : ''}` };
+    return { sub: `${n} wall${n > 1 ? 's' : ''} · ${dist(wallLength(item))}${item.wall.closed ? ' · closed room' : ''}` };
   }
   if (item.kind === 'light') {
     const f = itemFixture(item);
@@ -88,7 +89,7 @@ function summary(item: Item, actors: Actor[], all: Item[] = []): { sub: string; 
   if (fabric) return { sub: FABRIC_KIND_LABEL[fabric.kind] };
   const lib = libraryItem(item.catalogId);
   const size = item.sizeCm ?? (lib ? { w: lib.sizeCm.w, d: lib.sizeCm.d } : null);
-  return { sub: size ? `${size.w} × ${size.d} cm` : '' };
+  return { sub: size ? footprint(size.w, size.d) : '' };
 }
 
 function Section({ title, children, count }: { title: string; children: React.ReactNode; count?: number }) {
@@ -204,7 +205,7 @@ function AddGrid({ category, onPlace, disabled }: { category: LibraryCategory; o
           <span className="tile-text">
             <span>{i.name}</span>
             <span className="tile-sub">
-              {i.sizeCm.w} × {i.sizeCm.d} cm
+              {footprint(i.sizeCm.w, i.sizeCm.d)}
             </span>
           </span>
         </button>

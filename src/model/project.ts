@@ -8,6 +8,9 @@ import { aimsItself as aimsAt, settleAttachments } from './attach';
 import { settlePoles } from './goalPost';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
 import { fitTwoShot, twoShotFovDeg } from './twoShot';
+import type { Look } from './looks';
+import type { SceneShot } from './shots';
+import type { Trace } from './trace';
 import type { Sun } from './sun';
 import type { EquipmentState } from './equipment';
 import type { Actor, CastRole, Gender, Item, Vec2 } from './types';
@@ -26,6 +29,12 @@ export interface SceneDoc {
   baseline?: { setItems: Item[]; items: Item[] };
   /** Groups 1–9 (Ctrl + number): items picked and moved as one. */
   groups?: ItemGroup[];
+  /** The same set-up lit in different ways (see looks.ts). */
+  looks?: Look[];
+  /** Camera set-ups kept for the shot list (see shots.ts). */
+  shots?: SceneShot[];
+  /** The picture being traced over (see trace.ts). */
+  trace?: Trace;
 }
 
 export interface ItemGroup {

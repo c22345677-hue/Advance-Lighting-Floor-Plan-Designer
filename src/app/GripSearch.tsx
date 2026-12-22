@@ -1,5 +1,6 @@
 // Grip from the library: free-text search plus a filter by kind, the same way lights are searched.
 // Tap to add in the middle of the view, or drag. (Stands come with what they carry.)
+import { footprint } from './units';
 import { useMemo, useState } from 'react';
 import { LIBRARY, type LibraryItem } from '../library/items';
 import { DRAG_TYPE, type PlaceRequest } from './CategoryPanel';
@@ -62,7 +63,7 @@ export function GripSearch({ onPlace }: { onPlace: (req: PlaceRequest) => void }
       {active && (
         <ul className="row-list scroll">
           {lib.length === 0 && <li className="row-empty">No match.</li>}
-          {lib.map((i) => row(i.id, `lib:${i.id}`, () => onPlace({ library: i }), i.name, `${i.sizeCm.w} × ${i.sizeCm.d} cm`))}
+          {lib.map((i) => row(i.id, `lib:${i.id}`, () => onPlace({ library: i }), i.name, footprint(i.sizeCm.w, i.sizeCm.d)))}
         </ul>
       )}
     </div>

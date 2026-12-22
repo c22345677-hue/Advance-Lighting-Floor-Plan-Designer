@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CATEGORIES, type Category } from '../model/project';
 import { IconLayers } from './icons';
+import type { Trace } from '../model/trace';
 import type { LayerState } from './PlanCanvas';
 
 interface Props {
@@ -9,9 +10,13 @@ interface Props {
   beams: boolean;
   onLayers: (l: Partial<Record<Category, LayerState>>) => void;
   onBeams: (on: boolean) => void;
+  /** The picture being traced, if there is one. */
+  trace?: Trace;
+  onTrace?: (t: Trace) => void;
+  onAdjustTrace: () => void;
 }
 
-export function LayersMenu({ layers, beams, onLayers, onBeams }: Props) {
+export function LayersMenu({ layers, beams, onLayers, onBeams, trace, onTrace, onAdjustTrace }: Props) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -55,6 +60,28 @@ export function LayersMenu({ layers, beams, onLayers, onBeams }: Props) {
                 </td>
                 <td />
               </tr>
+              {trace && onTrace && (
+                <tr>
+                  <td>Traced picture</td>
+                  <td>
+                    <label>
+                      <input id="trace-show" type="checkbox" checked={!trace.hidden} onChange={(e) => onTrace({ ...trace, hidden: !e.target.checked || undefined })} /> Show
+                    </label>
+                  </td>
+                  <td>
+                    <button
+                      id="trace-adjust"
+                      className="btn small"
+                      onClick={() => {
+                        setOpen(false);
+                        onAdjustTrace();
+                      }}
+                    >
+                      Adjust
+                    </button>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
           <p className="hint-text">Hidden layers still light the scene and cast shadows; they're just not drawn.</p>

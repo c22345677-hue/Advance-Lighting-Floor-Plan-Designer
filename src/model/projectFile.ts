@@ -2,6 +2,8 @@
 // JSON file that can be moved between devices by Drive, email or USB.
 import type { GearList } from './gearList';
 import type { Project } from './project';
+import type { Look } from './looks';
+import type { SceneShot } from './shots';
 import type { Item, Vec2 } from './types';
 
 export const PROJECT_FILE_EXT = '.floorplan.json';
@@ -12,6 +14,8 @@ interface ProjectFile {
   savedAt: string;
   project: Project;
   gearList?: GearList;
+  /** The project's pictures (a traced plan, stills), by id. */
+  images?: Record<string, string>;
 }
 
 export function projectFileName(p: Project): string {
@@ -19,19 +23,20 @@ export function projectFileName(p: Project): string {
   return `${safe}${PROJECT_FILE_EXT}`;
 }
 
-export function toProjectFile(project: Project, gearLists: readonly GearList[]): string {
+export function toProjectFile(project: Project, gearLists: readonly GearList[], images?: Record<string, string>): string {
   const file: ProjectFile = {
     app: 'lighting-floor-plan-designer',
     version: 1,
     savedAt: new Date().toISOString(),
     project,
     gearList: gearLists.find((l) => l.id === project.gearListId),
+    ...(images && Object.keys(images).length ? { images } : {}),
   };
   return JSON.stringify(file, null, 2);
 }
 
 /** `dropped`: items in the file too damaged to place (left out rather than breaking the plan). */
-export type OpenResult = { ok: true; project: Project; gearList?: GearList; dropped: number } | { ok: false; error: string };
+export type OpenResult = { ok: true; project: Project; gearList?: GearList; images: Record<string, string>; dropped: number } | { ok: false; error: string };
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 /** An item the plan can draw: ids and kind as text, a position in numbers. */
@@ -85,6 +90,20 @@ function tidyItem(i: Item): Item | null {
   return it;
 }
 
+const text = (v: unknown, or = '') => (isText(v) ? (v as string) : or);
+/** A look's lights pass the same check as the lights on the plan. */
+function tidyLook(l: Look): Look {
+  const lights = Object.entries(l.lights).map(([id, light]) => [id, { ...tidyItem({ id, kind: 'light', pos: { x: 0, y: 0 }, rotationDeg: 0, light } as Item)?.light, ...(light.hidden === true ? { hidden: true } : {}) }]);
+  return { id: l.id, name: text(l.name, 'Look'), lights: Object.fromEntries(lights), haze: num(l.haze) ? Math.min(1, Math.max(0, l.haze)) : undefined, sun: isObject(l.sun) ? (l.sun as unknown as Look['sun']) : undefined };
+}
+function tidyShot(x: SceneShot): SceneShot {
+  const camera = tidyItem({ id: x.id, kind: 'camera', pos: x.pos, rotationDeg: 0, camera: x.camera })?.camera ?? {};
+  const maybe = (v: unknown) => (isText(v) ? (v as string) : undefined);
+  return { ...x, camera, name: text(x.name), framing: text(x.framing), note: maybe(x.note), stillId: maybe(x.stillId), cameraLabel: maybe(x.cameraLabel), catalogId: maybe(x.catalogId) };
+}
+const soundTrace = (t: unknown): boolean =>
+  isObject(t) && isText(t.imageId) && isPoint(t.pos) && num(t.widthCm) && t.widthCm > 0 && num(t.ratio) && t.ratio > 0 && num(t.rotationDeg) && num(t.opacity);
+
 /**
  * Reads a project file. The project gets a fresh id (`newId`) so opening a file never
  * overwrites a project already on this device.
@@ -120,9 +139,13 @@ export function parseProjectFile(text: string, newId: string): OpenResult {
     const baseline = b && Array.isArray(b.items) && Array.isArray(b.setItems) ? { items: keep(b.items), setItems: keep(b.setItems) } : undefined;
     dropped = before; // only what's missing from the plan itself is worth a word
     const groups = Array.isArray(s.groups) ? s.groups.filter((g) => isObject(g) && num(g.slot) && listOf(g.ids, isText)) : undefined;
-    return { ...s, id, name: isText(s.name) ? s.name : `Scene ${k + 1}`, items: keep(s.items), setItems: keep(s.setItems), baseline, groups, sun: isObject(s.sun) ? s.sun : undefined, haze: num(s.haze) ? Math.min(1, Math.max(0, s.haze)) : undefined };
+    const looks = Array.isArray(s.looks) ? s.looks.filter((l) => isObject(l) && isText(l.id) && isObject(l.lights) && Object.values(l.lights).every(isObject)).map(tidyLook) : undefined;
+    const shots = Array.isArray(s.shots) ? s.shots.filter((x) => isObject(x) && isText(x.id) && isText(x.cameraId) && isPoint(x.pos) && num(x.rotationDeg)).map(tidyShot) : undefined;
+    return { ...s, looks, shots, trace: soundTrace(s.trace) ? s.trace : undefined, id, name: isText(s.name) ? s.name : `Scene ${k + 1}`, items: keep(s.items), setItems: keep(s.setItems), baseline, groups, sun: isObject(s.sun) ? s.sun : undefined, haze: num(s.haze) ? Math.min(1, Math.max(0, s.haze)) : undefined };
   });
   const actors = p.actors.filter((a) => !!a && typeof a === 'object' && typeof (a as { id?: unknown }).id === 'string').map((a) => (isText(a.name) ? a : { ...a, name: '' }));
   const gearList = data.gearList && Array.isArray(data.gearList.entries) ? data.gearList : undefined;
-  return { ok: true, project: { ...p, name: isText(p.name) ? p.name : 'Untitled project', scenes, actors, id: newId }, gearList, dropped };
+  // Only plain pictures: nothing that could run or point somewhere else.
+  const images = Object.fromEntries(Object.entries(isObject(data.images) ? data.images : {}).filter((e): e is [string, string] => isText(e[1]) && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(e[1] as string)));
+  return { ok: true, images, project: { ...p, name: isText(p.name) ? p.name : 'Untitled project', scenes, actors, id: newId }, gearList, dropped };
 }

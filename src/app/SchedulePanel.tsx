@@ -8,6 +8,7 @@ import { DEFAULT_LENS_MM } from '../model/lens';
 import { circuitLoads, lightWatts } from '../model/power';
 import { lightSource } from '../model/shadows';
 import type { Actor, Item } from '../model/types';
+import { small } from './units';
 import { displayLabel, itemName, meterName } from './PlanCanvas';
 
 interface Props {
@@ -89,7 +90,7 @@ export function SchedulePanel(p: Props) {
                       <span className="dot" style={{ background: rgbCss(c.rgb) }} aria-hidden="true" /> {c.label}
                     </td>
                     <td>
-                      {standById(l.light?.standId)?.model ?? '—'} · {src?.heightCm ?? '?'} cm
+                      {standById(l.light?.standId)?.model ?? '—'} · {src ? small(src.heightCm) : '?'}
                     </td>
                     <td>{actorName(p.actors, l.light?.aimActorId) ?? thing(l.light?.aimItemId) ?? '—'}</td>
                     <td>{src?.hardness ?? '—'}</td>
