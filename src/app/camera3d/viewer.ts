@@ -249,6 +249,8 @@ export class CameraViewer {
   private ambient: HemisphericLight;
   private mats = new Map<string, PBRMaterial>();
   private solids: Mesh[] = [];
+  /** People as seen, where a simpler figure casts their shadows. */
+  private skins: Mesh[] = [];
   private desc: Scene3D | null = null;
   private haze = 0.35;
   private dirty = true;
@@ -372,24 +374,22 @@ export class CameraViewer {
     const c = this.desc!.camera;
     const dist = Math.max(40, Math.hypot(p.pos.x - c.pos.x, p.pos.y - c.pos.y));
     const pxPerCm = this.engine.getRenderWidth() / (2 * dist * Math.tan(rad(c.hfovDeg) / 2));
-    return pxPerCm > 6 ? (this.q.coarse ? 1.2 : 1) : pxPerCm > 2.4 ? 1.55 : ROUGH;
+    return pxPerCm > 6 ? 1.25 : pxPerCm > 2.4 ? 1.7 : ROUGH;
   }
 
   /** A person, sculpted (see human.ts): parts under one node, copied from shared shapes. */
-  private person(p: Person3D, add: (m: Mesh) => void, root: TransformNode) {
+  private person(p: Person3D, add: (m: Mesh, receive: boolean, solid: boolean) => void, root: TransformNode) {
     const as = (grain: number) => lookOf(p.id, !!p.female, p.seated?.seatCm, grain);
     const look = as(this.grain(p));
     // Still being sculpted: what they last looked like stands in, or a rough one (quick to make).
     const made = humanParts(look);
     const last = this.lastLook.get(p.id);
     let shown = made ? { look, ...made } : last?.look.seatCm === look.seatCm ? last : undefined;
-    if (!shown) {
-      const rough = as(ROUGH);
-      const parts = humanParts(rough);
-      if (parts) shown = { look: rough, ...parts };
-    }
-    if (!made) this.pending = true;
-    else this.lastLook.set(p.id, { look, ...made });
+    const rough = as(ROUGH);
+    const parts = humanParts(rough);
+    if (!shown && parts) shown = { look: rough, ...parts };
+    if (!made || !parts) this.pending = true;
+    if (made) this.lastLook.set(p.id, { look, ...made });
     if (!shown) return;
     const { head, body } = shown;
     const node = new TransformNode(p.id, this.scene);
@@ -413,12 +413,24 @@ export class CameraViewer {
         const m = this.copy(`${p.id}-${part.kind}`, key, part.geometry);
         const [hex, rough] = mats[part.kind];
         m.material = this.mat(hex, rough);
-        add(m);
+        // The figure that casts the shadows is a simpler one, below.
+        add(m, true, !parts);
+        if (parts) this.skins.push(m);
         m.parent = node;
         if (isHead) m.position = new Vector3(at[0] / 100, at[1] / 100, at[2] / 100);
       });
     put(body, false);
     put(head, true);
+    if (parts) {
+      // Shadows and haze are drawn from many sides, so they use one rough shape for the whole
+      // person, slightly slimmer than what's seen (or it would shade its own skin).
+      const key = `cast ${JSON.stringify(rough)}`;
+      const cast = this.copy(`${p.id}-cast`, key, this.model(key, () => caster([...parts.body.map((q) => [q, [0, 0, 0]] as const), ...parts.head.map((q) => [q, headAt(rough.seatCm)] as const)])));
+      cast.layerMask = 0;
+      cast.material = this.mat('#ffffff', 0.9);
+      add(cast, false, true);
+      cast.parent = node;
+    }
   }
 
   /** Copies of a model's pieces, one mesh per material, under `parent`. */
@@ -623,6 +635,7 @@ export class CameraViewer {
     const root = (this.root = new TransformNode('plan', scene));
     this.solids = this.solids.slice(0, 1); // keep the floor
     this.used.clear();
+    this.skins = [];
     this.pending = false;
     /** `solid`: blocks light (casts shadows, shows in the depth maps). Fixtures and stands
      *  don't: a light sits inside its own head. */
@@ -645,7 +658,7 @@ export class CameraViewer {
     }
     for (const p of d.people) {
       const st = p.seated;
-      this.person(p, (m) => add(m), root);
+      this.person(p, add, root);
       if (st) {
         // The seat: their own chair (set back so they sit on it), or the one from the plan.
         const r = st.own ? p.rotationDeg : st.rotationDeg;
@@ -697,8 +710,10 @@ export class CameraViewer {
       const map = e.shadow?.getShadowMap();
       if (map) map.renderList = this.solids.filter((m) => m.name !== 'floor');
     }
-    this.camDepth.renderList = this.solids;
-    for (const m of this.solids) this.camDepth.setMaterialForRendering(m, this.camDepthMat);
+    // From the camera people have to be exactly as seen, or the haze would leave an outline.
+    const seen = [...this.solids.filter((m) => m.layerMask), ...this.skins];
+    this.camDepth.renderList = seen;
+    for (const m of seen) this.camDepth.setMaterialForRendering(m, this.camDepthMat);
 
     this.buildBeams(ranked.slice(0, Math.min(this.q.hazeLights, MAX_HAZE_LIGHTS)));
     this.placeCamera(d);
@@ -899,6 +914,26 @@ function shapeCone(s: SpotLight, l: Light3D) {
 }
 
 /** An upright prism over a convex footprint (plan cm), from h0 to h1 cm, with flat faces. */
+/** Several parts as one shape for casting shadows, drawn in by a few millimetres. */
+function caster(parts: (readonly [Part, readonly number[]])[]): Geometry {
+  const use = parts.filter(([q]) => q.kind !== 'eye');
+  const count = use.reduce((a, [q]) => a + q.geometry.positions.length, 0);
+  const positions = new Float32Array(count);
+  const normals = new Float32Array(count);
+  const indices = new Uint32Array(use.reduce((a, [q]) => a + q.geometry.indices.length, 0));
+  let v = 0;
+  let t = 0;
+  for (const [{ geometry: g }, at] of use) {
+    const base = v / 3;
+    for (let k = 0; k < g.positions.length; k++) positions[v + k] = g.positions[k]! - g.normals[k]! * 0.004 + at[k % 3]! / 100;
+    normals.set(g.normals, v);
+    for (let k = 0; k < g.indices.length; k++) indices[t + k] = base + g.indices[k]!;
+    v += g.positions.length;
+    t += g.indices.length;
+  }
+  return { positions, normals, indices };
+}
+
 function prism(name: string, pts: Vec2[], h0: number, h1: number, scene: Scene): Mesh {
   const P = pts.map((p) => W(p));
   const cx = P.reduce((a, p) => a + p.x, 0) / P.length;
