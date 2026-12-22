@@ -7,9 +7,11 @@ import { lightColor, type RGB } from './color';
 import { GENERIC } from '../catalog/generic';
 import { rotate } from './geometry';
 import { rigOf, RIGS, standPos } from './rig';
-import { isUprightTube, lightBeamDeg, lightStyle, type LightStyle } from './emitter';
+import { isDome, isUprightTube, lightBeamDeg, lightStyle, modSize, type LightStyle } from './emitter';
+import { fabricById } from '../library/fabrics';
+import type { ModifierType } from '../catalog/schema';
 import { luxFrom, withBounces } from './exposure';
-import { itemLook } from './gear';
+import { itemFixture, itemLook, itemModifiers } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
 import { lightSource, occluders } from './shadows';
 import { isSeated } from './project';
@@ -29,6 +31,23 @@ export interface Solid {
   h0: number;
   h1: number;
   color: string;
+  /** Only blocks light; what's seen is a model in `props` (a frame with its fabric). */
+  unseen?: boolean;
+  /** A prop with a model of its own: which one, and how it stands on the plan. */
+  model?: { id: string; pos: Vec2; rotationDeg: number; w: number; d: number };
+}
+
+/** Gear that isn't a light: cameras, stands, frames with their fabric, what holds flags up. */
+export interface Gear3D {
+  id: string;
+  model: 'camera' | 'c-stand' | 'combo-stand' | 'frame' | 'flag-stand';
+  pos: Vec2;
+  rotationDeg: number;
+  w: number;
+  /** Bottom and top, cm. */
+  h0: number;
+  h1: number;
+  fabric?: 'black' | 'diffusion' | 'bounce' | 'green' | 'blue';
 }
 
 export interface Person3D {
@@ -37,8 +56,9 @@ export interface Person3D {
   rotationDeg: number;
   /** Clothing. */
   color: string;
+  female?: boolean;
   /** Sitting: on the chair, sofa or stool from the plan they sit in, or on a chair of their own. */
-  seated?: { seatCm: number; kind: 'chair' | 'sofa' | 'stool'; own: boolean; w: number; d: number; rotationDeg: number; pos: Vec2 };
+  seated?: { seatCm: number; kind: 'chair' | 'sofa' | 'stool'; own: boolean; model: string; w: number; d: number; rotationDeg: number; pos: Vec2 };
 }
 
 /** Seats in the prop library: their kind and seat height, cm. */
@@ -67,7 +87,14 @@ export interface Light3D {
   sizeCm: number;
   /** The fixture itself, drawn in the scene (bounce boards are already there as boards):
    *  a head facing its way, a tube, a slab (panels, mats) or a ball (lanterns, balloons, bulbs). */
-  body?: { w: number; d: number; rotationDeg: number; form: 'head' | 'tube' | 'slab' | 'ball'; upright?: boolean;
+  body?: { w: number; d: number; rotationDeg: number;
+    /** Where the fixture is (its light may leave from a diffusion frame in front of it). */
+    pos: Vec2;
+    style: LightStyle;
+    /** How tall its face is, cm. */
+    h: number;
+    mods: { type: ModifierType; w: number; depth: number; dome?: boolean }[];
+    form: 'head' | 'tube' | 'slab' | 'ball'; upright?: boolean;
     /** Hung from an arm: where its stand is, how steeply the arm climbs, how far it goes past the stand. */
     rig?: { stand: Vec2; slope: number; tailCm: number; weight: boolean } };
 }
@@ -86,8 +113,8 @@ export interface Scene3D {
   solids: Solid[];
   people: Person3D[];
   lights: Light3D[];
-  /** Other cameras and stands, as simple blocks. */
-  props: { id: string; pos: Vec2; w: number; d: number; h: number; rotationDeg: number; color: string }[];
+  /** Other cameras, stands and frames. */
+  props: Gear3D[];
   camera: Camera3D;
   /** Light falling on the main subject, lux: the picture is exposed for it. */
   keyLux: number;
@@ -134,6 +161,40 @@ const FORM: Partial<Record<LightStyle, 'head' | 'tube' | 'slab' | 'ball'>> = {
   practical: 'ball',
 };
 
+/** How tall a light's face is (panels and mats lie on the plan by their width), cm. */
+function faceHeight(l: Item): number {
+  const { w } = itemLook(l);
+  const s = itemFixture(l)?.sizeCm;
+  const lib = libraryItem(l.catalogId);
+  switch (lightStyle(l)) {
+    case 'panel':
+    case 'mat':
+    case 'pocket':
+    case 'air-panel': {
+      const own = s ? Math.min(s.l ?? w, s.w ?? w) : (lib?.sizeCm.d ?? w);
+      return Math.max(own, w * 0.12, 6);
+    }
+    case 'cob-softbox':
+      // A strip box stands on end.
+      return w < 50 ? w * 2.6 : w;
+    default:
+      return w;
+  }
+}
+
+/** The modifiers on a light at the sizes they're drawn at, back to front. */
+function fittedMods(l: Item, lightW: number) {
+  const out: { type: ModifierType; w: number; depth: number; dome?: boolean }[] = [];
+  let front = lightW;
+  for (const m of itemModifiers(l)) {
+    const size = modSize(m, front);
+    if (!size) continue;
+    out.push({ type: m.type, w: size.w, depth: size.depth, dome: m.type === 'softbox' && isDome(m) });
+    if (m.type !== 'grid' && m.type !== 'diffusion' && m.type !== 'barndoors') front = size.w;
+  }
+  return out;
+}
+
 const SOLID_COLOR: Record<SolidKind, string> = {
   wall: '#c9c5bd',
   set: '#9c9790',
@@ -153,12 +214,20 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   // Solids: everything that blocks light in the plan, given a sensible height.
   // Who sits, and on what: a seat from the plan under them, or a chair of their own.
   const people: Person3D[] = [];
+  const inFootprint = (p: Vec2, t: Item) => {
+    const { w, d } = itemLook(t);
+    const q = rotate({ x: p.x - t.pos.x, y: p.y - t.pos.y }, -t.rotationDeg);
+    return Math.abs(q.x) <= w / 2 && Math.abs(q.y) <= d / 2;
+  };
+  const cars = items.filter((i) => i.catalogId === 'generic.prop.car');
   const usedSeats = new Set<string>();
   for (const i of items) {
     if (i.kind !== 'person') continue;
-    const color = actors.find((a) => a.id === i.actorId)?.color ?? '#6f757c';
+    const actor = actors.find((a) => a.id === i.actorId);
+    const color = actor?.color ?? '#6f757c';
+    const female = actor?.gender === 'female';
     if (!isSeated(i, actors)) {
-      people.push({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color });
+      people.push({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color, female });
       continue;
     }
     const seat = items.find((o) => {
@@ -172,19 +241,15 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       usedSeats.add(seat.id);
       const k = libraryItem(seat.catalogId)!.id.replace('generic.prop.', '');
       const look = itemLook(seat);
-      people.push({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color, seated: { ...SEATS[k]!, own: false, w: look.w, d: look.d, rotationDeg: seat.rotationDeg, pos: seat.pos } });
+      people.push({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color, female, seated: { ...SEATS[k]!, own: false, model: k, w: look.w, d: look.d, rotationDeg: seat.rotationDeg, pos: seat.pos } });
     } else {
-      people.push({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color, seated: { kind: 'chair', seatCm: 46, own: true, w: 46, d: 46, rotationDeg: i.rotationDeg, pos: i.pos } });
+      people.push({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color, female, seated: { kind: 'chair', seatCm: 46, own: true, model: cars.some((c) => inFootprint(i.pos, c)) ? 'car-seat' : 'chair', w: 46, d: 46, rotationDeg: i.rotationDeg, pos: i.pos } });
     }
   }
 
   const tables = items.filter((i) => i.kind === 'prop' && ['table', 'round-table', 'desk', 'counter', 'cabinet'].includes(libraryItem(i.catalogId)?.style ?? ''));
-  const inFootprint = (p: Vec2, t: Item) => {
-    const { w, d } = itemLook(t);
-    const q = rotate({ x: p.x - t.pos.x, y: p.y - t.pos.y }, -t.rotationDeg);
-    return Math.abs(q.x) <= w / 2 && Math.abs(q.y) <= d / 2;
-  };
   const solids: Solid[] = [];
+  const props: Gear3D[] = [];
   for (const o of occluders(items)) {
     const item = items.find((i) => i.id === o.id.split('#')[0]);
     if (!item || item.kind === 'person' || usedSeats.has(item.id)) continue;
@@ -210,16 +275,26 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     if (lib?.style === 'rug') continue;
     // A car: only its body below the windows, so the camera sees who's inside.
     if (item.catalogId === 'generic.prop.car') h1 = Math.min(h1, 90);
+    let raised = false;
     // A product: a prop a camera is focused on, placed on a table, stands on it.
     if (kind === 'prop' && item.id === cam.camera?.focusItemId) {
       const table = tables.find((t) => t.id !== item.id && inFootprint(item.pos, t));
       const top = table && occluders([table])[0]?.heightCm;
       if (top) {
+        raised = true;
         h0 = top;
         h1 = top + Math.min(40, h1, Math.max(look.w, look.d) * 1.5);
       }
     }
-    solids.push({ id: o.id, kind, points: o.points, h0, h1, color: item.catalogId === GENERIC.greenScreen ? '#35d868' : SOLID_COLOR[kind] });
+    const fabric = item.kind === 'grip' ? fabricById(item.grip?.fabric)?.kind : undefined;
+    const color = item.catalogId === GENERIC.greenScreen || fabric === 'green' ? '#35d868' : fabric === 'blue' ? '#2456d8' : fabric === 'bounce' ? '#f2f2ef' : SOLID_COLOR[kind];
+    const model =
+      lib?.category === 'props' || kind === 'screen'
+        ? { id: lib!.id.replace(/^generic\.(prop|camera)\./, ''), pos: item.pos, rotationDeg: item.rotationDeg, w: look.w, d: look.d }
+        : undefined;
+    solids.push({ id: o.id, kind, points: o.points, h0, h1, color, ...(model && !raised ? { model } : {}),
+      ...(item.kind === 'grip' && look.shape === 'frame' && !lib?.id.endsWith('vflat') ? { unseen: true } : {}) });
+    if (item.kind === 'grip' && look.shape === 'flag') props.push({ id: `${item.id}-stand`, model: 'flag-stand', pos: item.pos, rotationDeg: item.rotationDeg, w: look.w, h0, h1 });
   }
 
 
@@ -261,16 +336,24 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       rgb: lightColor(l).rgb,
       candela,
       sizeCm: src.sizeCm,
-      body: l.light?.bounce ? undefined : { w: look.w, d: Math.max(look.d, 4), rotationDeg: l.rotationDeg, form: FORM[lightStyle(l)] ?? 'head', upright: isUprightTube(l),
+      body: l.light?.bounce ? undefined : { w: look.w, d: Math.max(look.d, 4), rotationDeg: l.rotationDeg, pos: l.pos, style: lightStyle(l), h: faceHeight(l), mods: fittedMods(l, look.w), form: FORM[lightStyle(l)] ?? 'head', upright: isUprightTube(l),
         rig: rig ? { stand: standPos(l), slope: RIGS[rig.type].slope, tailCm: rig.tailCm, weight: rig.type !== 'c-arm' } : undefined },
     });
   }
 
-  const props: Scene3D['props'] = [];
   for (const i of items) {
     if (i.id === cam.id) continue;
-    if (i.kind === 'camera') props.push({ id: i.id, pos: i.pos, w: 30, d: 40, h: 150, rotationDeg: i.rotationDeg, color: '#202326' });
-    else if (i.kind === 'grip' && itemLook(i).shape === 'stand') props.push({ id: i.id, pos: i.pos, w: 6, d: 6, h: 180, rotationDeg: 0, color: '#3a3d42' });
+    const look = itemLook(i);
+    const at = { id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, w: look.w };
+    if (i.kind === 'camera') props.push({ ...at, model: 'camera', h0: 0, h1: EYE_HEIGHT_CM });
+    else if (i.kind !== 'grip') continue;
+    else if (look.shape === 'stand') props.push({ ...at, model: libraryItem(i.catalogId)?.id.endsWith('c-stand') ? 'c-stand' : 'combo-stand', h0: 0, h1: 180 });
+    else if (look.shape === 'frame' && !libraryItem(i.catalogId)?.id.endsWith('vflat')) {
+      // Off the floor when there's room for it, like a real frame on its stands.
+      const h = Math.min(244, Math.max(60, look.w));
+      const h0 = Math.min(60, Math.max(0, WALL_HEIGHT_CM - h - 10));
+      props.push({ ...at, model: 'frame', h0, h1: h0 + h, fabric: fabricById(i.grip?.fabric)?.kind });
+    }
   }
 
   // Exposure: the light on the subject's face as the camera sees it, shadows included. Lights

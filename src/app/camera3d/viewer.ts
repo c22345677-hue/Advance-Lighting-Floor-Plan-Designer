@@ -28,11 +28,8 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import '@babylonjs/core/Materials/multiMaterial';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
-import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
-import { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Effect } from '@babylonjs/core/Materials/effect';
@@ -41,7 +38,12 @@ import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTa
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import { PassPostProcess } from '@babylonjs/core/PostProcesses/passPostProcess';
-import type { Light3D, Scene3D } from '../../model/scene3d';
+import type { Gear3D, Light3D, Person3D, Scene3D } from '../../model/scene3d';
+import { headAt, humanParts, lookOf, partKey, whenSculpted, type Look, type Part } from './human';
+import type { Geometry } from './sculpt';
+import type { Model, Stuff } from './kit';
+import { cameraModel, fixtureModel, flagStand, frameModel, gripHead, sandbag, standModel } from './gear3d';
+import { propModel } from './furniture3d';
 import type { Vec2 } from '../../model/types';
 
 export interface Quality {
@@ -59,11 +61,13 @@ export interface Quality {
   hazeSteps: number;
   hazeLights: number;
   depthMap: number;
+  /** Fewer, larger triangles in the sculpted shapes. */
+  coarse: boolean;
 }
 
 export const QUALITY: Record<'high' | 'low', Quality> = {
-  high: { scale: 1, shadowMap: 1024, shadowLights: 4, softShadows: true, maxLights: 8, hazeRatio: 0.5, hazeSteps: 40, hazeLights: 4, depthMap: 256 },
-  low: { scale: 0.75, shadowMap: 512, shadowLights: 2, softShadows: false, maxLights: 4, hazeRatio: 0.34, hazeSteps: 20, hazeLights: 3, depthMap: 128 },
+  high: { scale: 1, shadowMap: 1024, shadowLights: 4, softShadows: true, maxLights: 8, hazeRatio: 0.5, hazeSteps: 40, hazeLights: 4, depthMap: 256, coarse: false },
+  low: { scale: 0.75, shadowMap: 512, shadowLights: 2, softShadows: false, maxLights: 4, hazeRatio: 0.34, hazeSteps: 20, hazeLights: 3, depthMap: 128, coarse: true },
 };
 
 /** Exposure: a mid-grey surface lit by the key renders mid-grey. */
@@ -74,6 +78,45 @@ const HAZE_GAIN = 0.06;
 const HAZE_PER_M = 0.16;
 const MAX_HAZE_LIGHTS = 4;
 const FAR = 60;
+/** The largest triangles people are sculpted with (see `Look.grain`). */
+const ROUGH = 3;
+
+/** How each material looks: colour, roughness, metal. */
+const STUFF: Record<Stuff, [string, number, number?]> = {
+  glow: ['#ffffff', 0.5],
+  glowSoft: ['#ffffff', 0.5],
+  shell: ['#2b2d31', 0.5],
+  metal: ['#3d4046', 0.4, 0.6],
+  steel: ['#a3a7ac', 0.36, 0.8],
+  silver: ['#c4c7cb', 0.28, 0.9],
+  black: ['#17181a', 0.5],
+  fabric: ['#1b1c1e', 0.95],
+  rubber: ['#141415', 0.85],
+  glass: ['#1a222c', 0.06],
+  screen: ['#0c1420', 0.12],
+  wood: ['#8a5f3c', 0.55],
+  darkWood: ['#4b3222', 0.5],
+  paleWood: ['#b89468', 0.5],
+  white: ['#dddcd8', 0.6],
+  cream: ['#d8c9a8', 0.8],
+  upholstery: ['#66727a', 0.95],
+  linen: ['#a9b2bb', 0.95],
+  leaf: ['#3f6b35', 0.6],
+  bark: ['#5a4636', 0.95],
+  pot: ['#b06a4a', 0.75],
+  paint: ['#46525f', 0.3],
+  diffusion: ['#d9d9d6', 0.95],
+  green: ['#35d868', 0.95],
+  chroma: ['#2456d8', 0.95],
+  blue: ['#2c3e5c', 0.9],
+  red: ['#a8231e', 0.35],
+  books1: ['#7a3a34', 0.8],
+  books2: ['#35506a', 0.8],
+  books3: ['#5c6b47', 0.8],
+};
+
+/** Props whose real height isn't the height they block light to. */
+const PROP_TOP: Record<string, number> = { car: 150, chair: 92, 'car-seat': 120, stool: 65, bench: 45 };
 
 const W = (p: Vec2, hCm = 0) => new Vector3(p.x / 100, hCm / 100, -p.y / 100);
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -287,139 +330,258 @@ export class CameraViewer {
     return m;
   }
 
-  /**
-   * A person about 1.75 m tall, built from shaped parts: shoes, legs and hips in trousers, a
-   * torso and sleeves in their colour, hands, neck and head in a skin tone, hair, and a nose so
-   * it's clear which way they face. Merged into one mesh (one draw) per person.
-   */
-  private person(id: string, clothing: string, seatM?: number): Mesh {
-    const scene = this.scene;
-    const h = [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
-    const skin = SKIN[h % SKIN.length]!;
-    const hairCol = HAIR[(h >>> 3) % HAIR.length]!;
-    const trousers = Color3.Lerp(col(clothing), col('#1d2230'), 0.6).toHexString();
-    const parts: Mesh[] = [];
-    const part = (m: Mesh, hex: string, rough = 0.85) => {
-      m.material = this.mat(hex, rough);
-      parts.push(m);
-      return m;
-    };
-    // Seated, everything above the hips comes down to sit on the seat, the thighs run forward
-    // and the shins down to the floor, the hands rest on the thighs.
-    const hipY = seatM !== undefined ? seatM + 0.07 : 0.94;
-    const up = hipY - 0.94;
-    for (const s of [-1, 1]) {
-      if (seatM === undefined) {
-        const shoe = part(CreateBox(`${id}-shoe`, { width: 0.1, height: 0.07, depth: 0.27 }, scene), '#26272a', 0.6);
-        shoe.position = new Vector3(s * 0.1, 0.035, 0.04);
-        const leg = part(CreateCapsule(`${id}-leg`, { height: 0.9, radiusTop: 0.078, radiusBottom: 0.052, tessellation: 10, subdivisions: 1 }, scene), trousers);
-        leg.position = new Vector3(s * 0.098, 0.5, 0);
-      } else {
-        const thigh = part(CreateCapsule(`${id}-thigh`, { height: 0.5, radiusTop: 0.08, radiusBottom: 0.062, tessellation: 10, subdivisions: 1 }, scene), trousers);
-        thigh.rotation.x = Math.PI / 2;
-        thigh.position = new Vector3(s * 0.1, hipY - 0.01, 0.2);
-        const shin = part(CreateCapsule(`${id}-shin`, { height: hipY + 0.02, radiusTop: 0.06, radiusBottom: 0.05, tessellation: 10, subdivisions: 1 }, scene), trousers);
-        shin.position = new Vector3(s * 0.1, (hipY + 0.02) / 2, 0.43);
-        const shoe = part(CreateBox(`${id}-shoe`, { width: 0.1, height: 0.07, depth: 0.27 }, scene), '#26272a', 0.6);
-        shoe.position = new Vector3(s * 0.1, 0.035, 0.49);
-      }
-      const arm = part(CreateCapsule(`${id}-arm`, { height: 0.64, radiusTop: 0.052, radiusBottom: 0.04, tessellation: 10, subdivisions: 1 }, scene), clothing);
-      arm.position = new Vector3(s * 0.205, 1.17 + up, seatM !== undefined ? 0.1 : 0);
-      arm.rotation.z = s * 0.06;
-      if (seatM !== undefined) arm.rotation.x = -0.55;
-      const hand = part(CreateSphere(`${id}-hand`, { diameter: 0.09, segments: 8 }, scene), skin, 0.6);
-      hand.position = seatM !== undefined ? new Vector3(s * 0.17, hipY + 0.08, 0.3) : new Vector3(s * 0.228, 0.83, 0.01);
-      hand.scaling = new Vector3(0.7, 1.2, 1);
+  /** Shared shapes (a person's head, a softbox…), sent to the GPU once and used by each scene. */
+  private masters = new Map<string, Mesh>();
+  /** A mesh with a shared shape. (Mesh.clone() would do, but copies every property, slowly.) */
+  private copy(name: string, key: string, g: Geometry): Mesh {
+    let master = this.masters.get(key);
+    if (!master) {
+      master = this.fromGeometry(key, g);
+      // Never drawn itself, but the engine still checks that it could be.
+      master.material = this.mat('#ffffff', 0.52);
+      master.setEnabled(false);
+      this.masters.set(key, master);
     }
-    // Shoulders and pelvis: rounded bars across, joining arms and legs to the body.
-    const shoulders = part(CreateCapsule(`${id}-shoulders`, { height: 0.46, radius: 0.068, tessellation: 12, subdivisions: 1 }, scene), clothing);
-    shoulders.rotation.z = Math.PI / 2;
-    shoulders.scaling = new Vector3(1, 1, 0.8);
-    shoulders.position = new Vector3(0, 1.455 + up, 0);
-    const hips = part(CreateCapsule(`${id}-hips`, { height: 0.3, radius: 0.092, tessellation: 12, subdivisions: 1 }, scene), trousers);
-    hips.rotation.z = Math.PI / 2;
-    hips.scaling = new Vector3(1, 1, 0.9);
-    hips.position = new Vector3(0, 0.94 + up, 0);
-    const torso = part(CreateCapsule(`${id}-torso`, { height: 0.62, radiusTop: 0.175, radiusBottom: 0.145, tessellation: 14, subdivisions: 2 }, scene), clothing);
-    torso.scaling = new Vector3(1.05, 1, 0.62);
-    torso.position = new Vector3(0, 1.23 + up, 0);
-    const neck = part(CreateCylinder(`${id}-neck`, { height: 0.1, diameter: 0.1, tessellation: 10 }, scene), skin, 0.6);
-    neck.position = new Vector3(0, 1.56 + up, 0);
-    const head = part(CreateSphere(`${id}-head`, { diameter: 0.21, segments: 20 }, scene), skin, 0.6);
-    head.scaling = new Vector3(0.82, 1.08, 0.95);
-    head.position = new Vector3(0, 1.67 + up, 0.005);
-    // Hair over the top and back of the head; set back so its line across the forehead is clean.
-    const hair = part(CreateSphere(`${id}-hair`, { diameter: 0.22, segments: 20 }, scene), hairCol, 0.95);
-    hair.scaling = new Vector3(0.9, 0.9, 0.96);
-    hair.position = new Vector3(0, 1.715 + up, -0.034);
-    const nose = part(CreateSphere(`${id}-nose`, { diameter: 0.03, segments: 6 }, scene), skin, 0.6);
-    nose.scaling = new Vector3(0.75, 1.1, 1);
-    nose.position = new Vector3(0, 1.655 + up, 0.094);
-    const merged = Mesh.MergeMeshes(parts, true, true, undefined, false, true);
-    return merged ?? parts[0]!;
+    this.used.add(key);
+    const m = new Mesh(name, this.scene);
+    master.geometry!.applyToMesh(m);
+    return m;
+  }
+  /** Shapes used since the last rebuild; the others are let go of. */
+  private used = new Set<string>();
+
+  private fromGeometry(name: string, g: Geometry): Mesh {
+    const m = new Mesh(name, this.scene);
+    const vd = new VertexData();
+    vd.positions = g.positions;
+    vd.normals = g.normals;
+    vd.indices = g.indices;
+    if (g.colors) vd.colors = g.colors;
+    vd.applyToMesh(m);
+    return m;
   }
 
-  /** An arm over a light: the stand off to one side with its legs, the arm (with a counterweight
-   *  on the far end of long ones) and the short drop the light hangs from. `half`: the fixture's
-   *  half height, metres. */
-  private arm(id: string, rig: NonNullable<NonNullable<Light3D['body']>['rig']>, at: Vector3, half: number, add: (m: Mesh) => void) {
-    const steel = this.mat('#4a4d53', 0.45, 0.7);
-    const rod = (a: Vector3, b: Vector3, diameter: number, material = steel) => {
-      const d = b.subtract(a);
-      const m = CreateCylinder(`${id}-rig`, { height: d.length(), diameter, tessellation: 8 }, this.scene);
-      m.position = a.add(b).scale(0.5);
-      m.rotationQuaternion = Quaternion.FromUnitVectorsToRef(Vector3.Up(), d.normalize(), new Quaternion());
-      m.material = material;
-      add(m);
+  /** Each person's shapes as last shown. */
+  private lastLook = new Map<string, { look: Look; head: Part[]; body: Part[] }>();
+  /** Some people are still being sculpted; the scene is rebuilt once they're done. */
+  private pending = false;
+  private stopWaiting: (() => void) | null = null;
+
+  /** How finely to sculpt someone: by how many pixels they take up in the picture. */
+  private grain(p: Person3D): number {
+    const c = this.desc!.camera;
+    const dist = Math.max(40, Math.hypot(p.pos.x - c.pos.x, p.pos.y - c.pos.y));
+    const pxPerCm = this.engine.getRenderWidth() / (2 * dist * Math.tan(rad(c.hfovDeg) / 2));
+    return pxPerCm > 6 && !this.q.coarse ? 1 : pxPerCm > 2.4 ? 1.55 : ROUGH;
+  }
+
+  /** A person, sculpted (see human.ts): parts under one node, copied from shared shapes. */
+  private person(p: Person3D, add: (m: Mesh) => void, root: TransformNode) {
+    const as = (grain: number) => lookOf(p.id, !!p.female, p.seated?.seatCm, grain);
+    const look = as(this.grain(p));
+    // Still being sculpted: what they last looked like stands in, or a rough one (quick to make).
+    const made = humanParts(look);
+    const last = this.lastLook.get(p.id);
+    let shown = made ? { look, ...made } : last?.look.seatCm === look.seatCm ? last : undefined;
+    if (!shown) {
+      const rough = as(ROUGH);
+      const parts = humanParts(rough);
+      if (parts) shown = { look: rough, ...parts };
+    }
+    if (!made) this.pending = true;
+    else this.lastLook.set(p.id, { look, ...made });
+    if (!shown) return;
+    const { head, body } = shown;
+    const node = new TransformNode(p.id, this.scene);
+    node.parent = root;
+    node.position = W(p.pos, 0);
+    node.rotation.y = rad(p.rotationDeg);
+    const at = headAt(shown.look.seatCm);
+    const trousers = Color3.Lerp(col(p.color), col('#1c212c'), 0.86).toHexString();
+    const mats: Record<Part['kind'], [string, number]> = {
+      skin: ['#ffffff', 0.58],
+      hair: ['#ffffff', 0.62],
+      eye: ['#ffffff', 0.07],
+      top: [p.color, 0.88],
+      trousers: [trousers, 0.82],
+      shoes: ['#2a2422', 0.45],
+      trim: ['#ffffff', 0.5],
     };
-    const tip = at.add(new Vector3(0, half + 0.1, 0));
+    const put = (parts: Part[], isHead: boolean) =>
+      parts.forEach((part) => {
+        const key = partKey(part);
+        const m = this.copy(`${p.id}-${part.kind}`, key, part.geometry);
+        const [hex, rough] = mats[part.kind];
+        m.material = this.mat(hex, rough);
+        add(m);
+        m.parent = node;
+        if (isHead) m.position = new Vector3(at[0] / 100, at[1] / 100, at[2] / 100);
+      });
+    put(body, false);
+    put(head, true);
+  }
+
+  /** Copies of a model's pieces, one mesh per material, under `parent`. */
+  private place(id: string, key: string, model: Model, parent: TransformNode, add: (m: Mesh) => void, own: Partial<Record<Stuff, PBRMaterial>> = {}) {
+    for (const { stuff, geometry } of model) {
+      const m = this.copy(`${id}-${stuff}`, `${key}|${stuff}`, geometry);
+      m.material = own[stuff] ?? this.stuff(stuff);
+      add(m);
+      m.parent = parent;
+    }
+  }
+
+  private stuff(s: Stuff): PBRMaterial {
+    const [hex, rough, metal = 0] = STUFF[s];
+    const m = this.mat(hex, rough, metal);
+    if (metal) {
+      // There's no room to reflect, so bare metal would read as black: treat part of it as paint.
+      m.metallic = Math.min(metal, 0.45);
+    }
+    return m;
+  }
+
+  /** Models already made, by name (they don't depend on where things are). */
+  private models = new Map<string, unknown>();
+  private model<T>(key: string, make: () => T): T {
+    let m = this.models.get(key) as T | undefined;
+    if (m === undefined) {
+      m = make();
+      // Dragging a size makes many; only the latest matter.
+      if (this.models.size > 120) this.models.delete(this.models.keys().next().value!);
+      this.models.set(key, m);
+    }
+    return m;
+  }
+
+  private nodeAt(id: string, at: Vector3, yaw: number, root: TransformNode): TransformNode {
+    const n = new TransformNode(id, this.scene);
+    n.parent = root;
+    n.position = at;
+    n.rotation.y = yaw;
+    return n;
+  }
+
+  private rod(id: string, a: Vector3, b: Vector3, diameter: number, stuff: Stuff, add: (m: Mesh) => void) {
+    const d = b.subtract(a);
+    if (d.length() < 0.002) return;
+    const m = CreateCylinder(id, { height: d.length(), diameter, tessellation: 12 }, this.scene);
+    m.position = a.add(b).scale(0.5);
+    m.rotationQuaternion = Quaternion.FromUnitVectorsToRef(Vector3.Up(), d.normalize(), new Quaternion());
+    m.material = this.stuff(stuff);
+    add(m);
+  }
+
+  /** A light's fixture on its stand, or hung from an arm (see gear3d.ts). */
+  private fixture(l: Light3D, body: NonNullable<Light3D['body']>, c: Color3, glow: number, root: TransformNode, add: (m: Mesh) => void) {
+    const lit = (name: string, k: number) => {
+      const m = new PBRMaterial(`${l.id}-${name}`, this.scene);
+      m.albedoColor = Color3.Black();
+      m.emissiveColor = c;
+      m.emissiveIntensity = glow * k;
+      m.environmentIntensity = 0;
+      return m;
+    };
+    const { style, w, d, h, upright, mods, rig } = body;
+    const key = JSON.stringify([style, w, d, h, !!upright, mods]);
+    const f = this.model(`fixture ${key}`, () => fixtureModel({ style, w, d, h, upright, mods }));
+    const at = W(body.pos, l.heightCm);
+    const yaw = Math.atan2(l.dir[0], -l.dir[1]);
+    const round = style === 'lantern' || style === 'balloon' || style === 'bulb' || style === 'practical' || (style === 'tube' && upright);
+    const pitch = round ? 0 : -Math.asin(Math.max(-1, Math.min(1, l.dir[2])));
+    const head = this.nodeAt(`${l.id}-head`, at, yaw, root);
+    head.rotation.x = pitch;
+    this.place(l.id, key, f.head, head, add, { glow: lit('glow', 1), glowSoft: lit('glowSoft', 0.45) });
+    // The tilting axis, wherever the tilt has put it.
+    const flat = (z: number, y = 0) => new Vector3(Math.sin(yaw) * z, y, Math.cos(yaw) * z);
+    const z = (f.pivot / 100) * Math.cos(pitch);
+    const axis = at.add(flat(z, (-f.pivot / 100) * Math.sin(pitch)));
+    if (f.yoke.length) {
+      const yoke = this.nodeAt(`${l.id}-yoke`, axis, yaw, root);
+      if (rig) yoke.rotation.z = Math.PI;
+      this.place(l.id, `${key}|yoke`, f.yoke, yoke, add);
+    }
+    let hold = axis;
+    if (f.behind) {
+      // Tilted, the back edge would run into the stand: a short arm keeps it clear.
+      hold = axis.add(flat(-0.05 - (Math.abs(Math.sin(pitch)) * h) / 200));
+      this.rod(`${l.id}-pin`, axis, hold, 0.022, 'silver', add);
+    }
+    if (rig) return this.arm(l.id, rig, hold.add(new Vector3(0, f.behind ? 0 : f.drop / 100, 0)), f.behind ? (h / 200) * Math.cos(pitch) + 0.06 : 0.04, root, add);
+    const top = Math.max(5, Math.round(hold.y * 100 - (f.behind ? 0 : f.drop)));
+    const kind = f.lamp ? 'lamp' : w > 90 || style === 'par' || style === 'fresnel' ? 'combo' : 'light';
+    // An upright tube is clamped along its back to the stand, not balanced on it.
+    const stand = this.nodeAt(`${l.id}-stand`, new Vector3(hold.x, 0, hold.z), yaw, root);
+    this.place(l.id, `stand ${kind} ${top}`, this.model(`stand ${kind} ${top}`, () => standModel(top, kind)), stand, add);
+  }
+
+  /** An arm over a light: the stand off to one side, the grip head, the arm (with a sandbag on
+   *  the far end of long ones) and the short drop the light hangs from. `at`: the top of the
+   *  fixture's mount; `up`: how far above it the arm's end is, metres. */
+  private arm(id: string, rig: NonNullable<NonNullable<Light3D['body']>['rig']>, at: Vector3, up: number, root: TransformNode, add: (m: Mesh) => void) {
+    const tip = at.add(new Vector3(0, up, 0));
     const foot = W(rig.stand, 0);
     const out = new Vector3(foot.x - at.x, 0, foot.z - at.z);
-    const reach = out.length();
+    const reach = Math.max(0.01, out.length());
     out.normalize();
+    const yaw = Math.atan2(out.x, out.z);
     // The arm climbs from the stand to the light; the stand never gets shorter than a metre.
     const drop = Math.max(0, Math.min(reach * rig.slope, tip.y - 1));
     const pivot = new Vector3(foot.x, tip.y - drop, foot.z);
     const tail = pivot.add(out.scale(rig.tailCm / 100)).add(new Vector3(0, (-drop / reach) * (rig.tailCm / 100), 0));
-    rod(tail, tip, rig.weight ? 0.042 : 0.018);
-    rod(at.add(new Vector3(0, half, 0)), tip, 0.022);
-    rod(new Vector3(foot.x, 0.05, foot.z), pivot.add(new Vector3(0, 0.05, 0)), 0.035);
-    for (const a of [30, 150, 270]) rod(new Vector3(foot.x, 0.3, foot.z), new Vector3(foot.x + Math.cos(rad(a)) * 0.45, 0.02, foot.z + Math.sin(rad(a)) * 0.45), 0.022);
-    if (rig.weight) {
-      const bag = CreateBox(`${id}-weight`, { width: 0.16, height: 0.24, depth: 0.16 }, this.scene);
-      bag.position = tail.add(new Vector3(0, -0.14, 0));
-      bag.material = this.mat('#2b2d31', 0.9);
-      add(bag);
-    }
+    this.rod(`${id}-arm`, tail, tip, rig.weight ? 0.042 : 0.018, 'silver', add);
+    this.rod(`${id}-drop`, at, tip.add(new Vector3(0, 0.03, 0)), 0.024, 'silver', add);
+    const kind = rig.weight ? 'combo' : 'c';
+    const top = Math.round(pivot.y * 100 - 4);
+    this.place(id, `stand ${kind} ${top}`, this.model(`stand ${kind} ${top}`, () => standModel(top, kind)), this.nodeAt(`${id}-stand`, foot, yaw, root), add);
+    const grip = this.model('grip head', gripHead);
+    // The discs face sideways, the arm runs through between them.
+    this.place(id, 'grip head', grip, this.nodeAt(`${id}-grip`, pivot, yaw + Math.PI / 2, root), add);
+    this.place(id, 'grip head', grip, this.nodeAt(`${id}-knuckle`, tip, yaw + Math.PI / 2, root), add);
+    if (rig.weight) this.place(id, 'sandbag', this.model('sandbag', sandbag), this.nodeAt(`${id}-weight`, tail, yaw + Math.PI / 2, root), add);
   }
 
-  /** A chair (seat, four legs, back), a sofa or armchair (cushions, back, arms) or a stool. */
-  private seat(id: string, kind: 'chair' | 'sofa' | 'stool', seatM: number, w: number, d: number): Mesh {
-    const scene = this.scene;
-    const parts: Mesh[] = [];
-    const box = (wx: number, hy: number, dz: number, x: number, y: number, z: number, hex: string) => {
-      const b = CreateBox(`${id}-seat`, { width: wx, height: hy, depth: dz }, scene);
-      b.position = new Vector3(x, y, z);
-      b.material = this.mat(hex, 0.8);
-      parts.push(b);
-    };
-    if (kind === 'sofa') {
-      const ww = Math.max(w, 0.8);
-      const dd = Math.max(d, 0.75);
-      box(ww, seatM, dd, 0, seatM / 2, 0, '#5c5550');
-      box(ww, 0.45, 0.18, 0, seatM + 0.22, -dd / 2 + 0.09, '#5c5550');
-      for (const s of [-1, 1]) box(0.16, 0.22, dd, s * (ww / 2 - 0.08), seatM + 0.11, 0, '#544d48');
-    } else if (kind === 'stool') {
-      box(0.36, 0.05, 0.36, 0, seatM - 0.025, 0, '#4a3f36');
-      box(0.05, seatM - 0.05, 0.05, 0, (seatM - 0.05) / 2, 0, '#2a2c30');
-    } else {
-      const ww = Math.min(Math.max(w, 0.42), 0.6);
-      const dd = Math.min(Math.max(d, 0.42), 0.6);
-      box(ww, 0.05, dd, 0, seatM - 0.025, 0, '#4a3f36');
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.035, seatM - 0.05, 0.035, sx * (ww / 2 - 0.03), (seatM - 0.05) / 2, sz * (dd / 2 - 0.03), '#2a2c30');
-      box(ww, 0.42, 0.035, 0, seatM + 0.24, -dd / 2 + 0.02, '#4a3f36');
+  /** A prop from the library as a model; false when it has none. */
+  private prop(id: string, m: { id: string; pos: Vec2; rotationDeg: number; w: number; d: number }, h: number, root: TransformNode, add: (m: Mesh) => void): boolean {
+    const key = `prop ${m.id} ${Math.round(m.w)} ${Math.round(m.d)} ${Math.round(h)}`;
+    const model = this.model(key, () => propModel({ id: m.id, w: Math.round(m.w), d: Math.round(m.d), h: Math.round(h), coarse: this.q.coarse }));
+    if (!model) return false;
+    this.place(id, key, model, this.nodeAt(id, W(m.pos, 0), rad(m.rotationDeg), root), add);
+    return true;
+  }
+
+  /** Cameras, stands, frames. */
+  private gear(p: Gear3D, d: Scene3D, root: TransformNode, solid: (m: Mesh) => void, loose: (m: Mesh) => void) {
+    const [w, h0, h1] = [p.w, p.h0, p.h1].map(Math.round) as [number, number, number];
+    const key = `${p.model} ${w} ${h0} ${h1} ${p.fabric ?? ''}`;
+    const fabric: Stuff | null = p.fabric === 'diffusion' ? 'diffusion' : p.fabric === 'black' ? 'fabric' : p.fabric === 'bounce' ? 'white' : p.fabric === 'green' ? 'green' : p.fabric === 'blue' ? 'chroma' : null;
+    const make = {
+      camera: () => cameraModel(h1),
+      'c-stand': () => standModel(h1, 'c'),
+      'combo-stand': () => standModel(h1, 'combo'),
+      frame: () => frameModel(w, h1 - h0, h0, fabric),
+      'flag-stand': () => flagStand(w, h0, h1),
+    }[p.model];
+    const node = this.nodeAt(p.id, W(p.pos, 0), rad(p.rotationDeg), root);
+    const own: Partial<Record<Stuff, PBRMaterial>> = {};
+    if (p.fabric === 'diffusion') {
+      // With a light behind it the whole cloth lights up.
+      const cloth = new PBRMaterial(`${p.id}-cloth`, this.scene);
+      cloth.albedoColor = col('#d9d9d6').toLinearSpace();
+      cloth.roughness = 0.95;
+      cloth.metallic = 0;
+      cloth.environmentIntensity = 0;
+      cloth.maxSimultaneousLights = this.q.maxLights;
+      const area = Math.max(0.2, (w * (h1 - h0)) / 10000);
+      for (const l of d.lights)
+        if (l.body && Math.hypot(l.pos.x - p.pos.x, l.pos.y - p.pos.y) < 2 && Math.hypot(l.pos.x - l.body.pos.x, l.pos.y - l.body.pos.y) > 4) {
+          cloth.emissiveColor = new Color3(l.rgb[0] / 255, l.rgb[1] / 255, l.rgb[2] / 255);
+          cloth.emissiveIntensity = Math.max(cloth.emissiveColor.r ? 0.0001 : 0, Math.min((1.5 * d.keyLux) / EXPOSURE_K, l.candela / area));
+        }
+      own.diffusion = cloth;
     }
-    return Mesh.MergeMeshes(parts, true, true, undefined, false, true) ?? parts[0]!;
+    // Cloth that stops light and the camera itself are solid; pipes and stands aren't worth the shadow.
+    this.place(p.id, key, this.model(key, make), node, (m) => (p.model === 'camera' || (fabric && p.fabric !== 'diffusion') ? solid(m) : loose(m)), own);
   }
 
   private depthMaterial(name: string) {
@@ -448,6 +610,8 @@ export class CameraViewer {
   resize() {
     this.engine.resize();
     this.camDepth.resize(this.hazeSize());
+    // A bigger picture may want its people finer.
+    if (this.desc?.people.some((p) => this.lastLook.get(p.id)?.look.grain !== this.grain(p))) this.update(this.desc);
     this.dirty = true;
   }
 
@@ -458,6 +622,8 @@ export class CameraViewer {
     this.root?.dispose(false, false);
     const root = (this.root = new TransformNode('plan', scene));
     this.solids = this.solids.slice(0, 1); // keep the floor
+    this.used.clear();
+    this.pending = false;
     /** `solid`: blocks light (casts shadows, shows in the depth maps). Fixtures and stands
      *  don't: a light sits inside its own head. */
     const add = (m: Mesh, receive = true, solid = true) => {
@@ -469,34 +635,34 @@ export class CameraViewer {
       return m;
     };
 
+    const solid = (m: Mesh) => void add(m);
+    const loose = (m: Mesh) => void add(m, true, false);
     for (const s of d.solids) {
+      if (s.unseen || (s.model && this.prop(s.id, s.model, PROP_TOP[s.model.id] ?? s.h1, root, solid))) continue;
       const m = prism(s.id, s.points, s.h0, s.h1, scene);
       m.material = s.kind === 'mirror' ? this.mat('#dfe6ee', 0.08, 1) : this.mat(s.color, s.kind === 'board' ? 0.95 : 0.85);
       add(m);
     }
     for (const p of d.people) {
       const st = p.seated;
-      const person = this.person(p.id, p.color, st ? st.seatCm / 100 : undefined);
-      person.position = W(p.pos, 0);
-      person.rotation.y = rad(p.rotationDeg);
-      add(person);
+      this.person(p, (m) => add(m), root);
       if (st) {
         // The seat: their own chair (set back so they sit on it), or the one from the plan.
-        const seat = this.seat(p.id, st.kind, st.seatCm / 100, st.w / 100, st.d / 100);
-        const r = rad(st.own ? p.rotationDeg : st.rotationDeg);
-        const back = st.own ? 0.06 : 0;
-        seat.position = W(st.pos, 0).add(new Vector3(-Math.sin(r) * back, 0, -Math.cos(r) * back));
-        seat.rotation.y = r;
-        add(seat);
+        const r = st.own ? p.rotationDeg : st.rotationDeg;
+        const back = st.own ? 6 : 0;
+        const pos = { x: st.pos.x - Math.sin(rad(r)) * back, y: st.pos.y + Math.cos(rad(r)) * back };
+        this.prop(`${p.id}-seat`, { id: st.model, pos, rotationDeg: r, w: st.w, d: st.d }, PROP_TOP[st.model] ?? st.seatCm, root, solid);
       }
     }
-    for (const p of d.props) {
-      const b = CreateBox(p.id, { width: p.w / 100, depth: p.d / 100, height: p.h / 100 }, scene);
-      b.position = W(p.pos, p.h / 2);
-      b.rotation.y = rad(p.rotationDeg);
-      b.material = this.mat(p.color, 0.7);
-      add(b);
-    }
+    for (const p of d.props) this.gear(p, d, root, solid, loose);
+
+    this.stopWaiting?.();
+    this.stopWaiting = this.pending ? whenSculpted(() => this.desc && this.update(this.desc)) : null;
+    for (const [key, m] of this.masters)
+      if (!this.used.has(key)) {
+        m.dispose();
+        this.masters.delete(key);
+      }
 
     // Exposure for the key light on the subject's face.
     this.exposure = EXPOSURE_K / d.keyLux;
@@ -516,58 +682,8 @@ export class CameraViewer {
       const c = new Color3(l.rgb[0] / 255, l.rgb[1] / 255, l.rgb[2] / 255);
       tint = tint.add(c.scale(l.candela));
       tintW += l.candela;
-      // The fixture: its body facing where it points, the face glowing, on a stand.
-      if (l.body) {
-        const fm = new PBRMaterial(`${l.id}-glow`, scene);
-        fm.albedoColor = Color3.Black();
-        fm.emissiveColor = c;
-        // Bright, but not so bright that a coloured light burns to white.
-        fm.emissiveIntensity = (1.8 * d.keyLux) / EXPOSURE_K;
-        fm.environmentIntensity = 0;
-        const w = Math.max(l.body.w, 6) / 100;
-        const dd = Math.max(l.body.d, 4) / 100;
-        const yaw = Math.atan2(l.dir[0], -l.dir[1]);
-        const pitch = -Math.asin(Math.max(-1, Math.min(1, l.dir[2])));
-        const at = W(l.pos, l.heightCm);
-        if (l.body.form === 'ball') {
-          const ball = CreateSphere(`${l.id}-ball`, { diameter: Math.min(w, 1.5), segments: 16 }, scene);
-          ball.position = at;
-          ball.material = fm;
-          add(ball, false, false);
-        } else if (l.body.form === 'tube') {
-          const tube = CreateCylinder(`${l.id}-tube`, { height: w, diameter: Math.max(dd, 0.03), tessellation: 12 }, scene);
-          tube.position = at;
-          // Standing upright on its stand (the usual way), or lying along the plan.
-          tube.rotation = l.body.upright ? new Vector3(0, yaw, 0) : new Vector3(0, yaw, Math.PI / 2);
-          tube.material = fm;
-          add(tube, false, false);
-        } else {
-          // Panels and mats are flat slabs (about as tall as wide, up to 60 cm); heads are boxes.
-          const h = l.body.form === 'slab' ? Math.min(w, 0.6) : Math.min(w * 0.8, 0.5);
-          const head = CreateBox(`${l.id}-head`, { width: w, depth: dd, height: h }, scene);
-          head.position = at;
-          head.rotation = new Vector3(pitch, yaw, 0);
-          head.material = this.mat('#1d1f22', 0.5);
-          add(head, false, false);
-          const face = CreateBox(`${l.id}-face`, { width: w * 0.94, depth: 0.01, height: h * 0.9 }, scene);
-          face.parent = head;
-          face.position = new Vector3(0, 0, dd / 2 + 0.006);
-          face.material = fm;
-          face.isPickable = false;
-        }
-        // Hung from an arm: the arm goes over the light, from a stand off to one side.
-        if (l.body.rig) {
-          const half = l.body.form === 'ball' ? Math.min(w, 1.5) / 2 : l.body.form === 'tube' ? (l.body.upright ? w / 2 : dd / 2) : l.body.form === 'slab' ? Math.min(w, 0.6) / 2 : Math.min(w * 0.8, 0.5) / 2;
-          this.arm(l.id, l.body.rig, at, half, (m) => add(m, false, false));
-        } else {
-        // The stand reaches the fixture (an upright tube: its bottom end).
-        const top = l.body.form === 'tube' && l.body.upright ? Math.max(0.05, l.heightCm / 100 - w / 2) : l.heightCm / 100;
-        const stand = CreateCylinder(`${l.id}-stand`, { height: top, diameter: 0.03, tessellation: 8 }, scene);
-        stand.position = W(l.pos, top * 50);
-        stand.material = this.mat('#2a2c30', 0.5, 0.6);
-        add(stand, false, false);
-        }
-      }
+      // The fixture itself, its face bright, but not so bright that a coloured light burns to white.
+      if (l.body) this.fixture(l, l.body, c, (1.8 * d.keyLux) / EXPOSURE_K, root, loose);
       e.light.position = W(l.pos, l.heightCm);
       if (e.light instanceof SpotLight) e.light.direction = new Vector3(l.dir[0], l.dir[2], -l.dir[1]);
       e.light.diffuse = c;
@@ -738,7 +854,7 @@ export class CameraViewer {
 
   /** The scene is loaded and what's shown is up to date. */
   get settled(): boolean {
-    return !!this.desc && !this.dirty && this.scene.isReady();
+    return !!this.desc && !this.pending && !this.dirty && this.scene.isReady();
   }
 
   /** The picture at any size (16:9), whatever size the view is on screen. */
@@ -764,6 +880,7 @@ export class CameraViewer {
   }
 
   dispose() {
+    this.stopWaiting?.();
     this.engine.stopRenderLoop();
     this.scene.dispose();
     this.engine.dispose();
@@ -780,10 +897,6 @@ function shapeCone(s: SpotLight, l: Light3D) {
   s.angle = rad(Math.min(170, l.coneDeg * 1.35));
   s.innerAngle = rad(Math.min(150, l.coneDeg * (0.85 - 0.6 * softness(l))));
 }
-
-/** Skin tones and hair colours, picked per person so a cast isn't all alike. */
-const SKIN = ['#c69c7d', '#8d5f45', '#e2b899', '#6b4532', '#b07d5b', '#f0c9aa'];
-const HAIR = ['#2b211b', '#4a3222', '#141414', '#7a5a35', '#3b2a20', '#a7855a'];
 
 /** An upright prism over a convex footprint (plan cm), from h0 to h1 cm, with flat faces. */
 function prism(name: string, pts: Vec2[], h0: number, h1: number, scene: Scene): Mesh {

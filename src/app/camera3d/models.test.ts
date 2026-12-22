@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { fixtureModel, standModel, type FixtureSpec } from './gear3d';
+import { propModel } from './furniture3d';
+import { LIBRARY } from '../../library/items';
+import { humanPartsNow, lookOf } from './human';
+import type { Geometry } from './sculpt';
+
+/** No holes in the numbers, triangles facing the way their normals do (bar a few slivers in sharp creases). */
+function check(g: Geometry) {
+  expect(g.indices.length).toBeGreaterThan(0);
+  expect(g.positions.every(Number.isFinite)).toBe(true);
+  expect(g.normals.every(Number.isFinite)).toBe(true);
+  let wrong = 0;
+  let all = 0;
+  for (let t = 0; t < g.indices.length; t += 3) {
+    const [a, b, c] = [g.indices[t]! * 3, g.indices[t + 1]! * 3, g.indices[t + 2]! * 3];
+    const p = g.positions;
+    const u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!) as [number, number, number];
+    const v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!) as [number, number, number];
+    // Clockwise from outside (the engine is left-handed), so the cross product points inwards.
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const area = Math.hypot(n[0]!, n[1]!, n[2]!);
+    if (area < 1e-9) continue;
+    const m = [0, 1, 2].map((k) => g.normals[a + k]! + g.normals[b + k]! + g.normals[c + k]!);
+    all++;
+    if (n[0]! * m[0]! + n[1]! * m[1]! + n[2]! * m[2]! > 0) wrong++;
+  }
+  expect(wrong / all).toBeLessThan(0.05);
+}
+const span = (gs: Geometry[], axis: number) => {
+  const v = gs.flatMap((g) => Array.from(g.positions).filter((_, i) => i % 3 === axis));
+  return [v.reduce((a, b) => Math.min(a, b), 1e9), v.reduce((a, b) => Math.max(a, b), -1e9)] as const;
+};
+
+describe('people', () => {
+  it.each([undefined, 46])('stand and sit on the floor (seat %s)', (seat) => {
+    const { head, body } = humanPartsNow(lookOf('someone', true, seat, 1.55));
+    for (const p of [...head, ...body]) check(p.geometry);
+    const [lo, hi] = span(body.map((p) => p.geometry), 1);
+    expect(lo).toBeGreaterThan(-0.03);
+    expect(lo).toBeLessThan(0.05);
+    expect(hi).toBeLessThan(1.65);
+  });
+  it('look the same every time', () => {
+    expect(lookOf('p1', false, undefined, 1)).toEqual(lookOf('p1', false, undefined, 1));
+  });
+});
+
+describe('fixtures', () => {
+  const styles: FixtureSpec['style'][] = ['monolight', 'compact', 'cob-reflector', 'cob-softbox', 'fresnel', 'par', 'spot', 'panel', 'pocket', 'ring', 'tube', 'mat', 'air-panel', 'air-tube', 'balloon', 'lantern', 'bulb', 'practical'];
+  it.each(styles)('%s has a model that glows', (style) => {
+    const f = fixtureModel({ style, w: 60, d: 30, h: 40, mods: [] });
+    for (const m of [...f.head, ...f.yoke]) check(m.geometry);
+    expect(f.head.some((m) => m.stuff === 'glow')).toBe(true);
+  });
+  it('a softbox makes the light wider', () => {
+    const at = (mods: FixtureSpec['mods']) => span(fixtureModel({ style: 'monolight', w: 22, d: 38, h: 22, mods }).head.map((m) => m.geometry), 0)[1];
+    expect(at([{ type: 'softbox', w: 90, depth: 50 }])).toBeGreaterThan(0.44);
+    expect(at([])).toBeLessThan(0.2);
+  });
+  it('a stand reaches its height', () => {
+    expect(span(standModel(180).map((m) => m.geometry), 1)[1]).toBeCloseTo(1.8, 1);
+  });
+});
+
+describe('props', () => {
+  // Everything in the library but the rug, which lies flat.
+  const ids = LIBRARY.filter((i) => (i.category === 'props' || /camera\.(monitor|video)/.test(i.id)) && i.style !== 'rug').map((i) => i.id.replace(/^generic\.(prop|camera)\./, ''));
+  it.each(ids)('%s has a model', (id) => {
+    const m = propModel({ id, w: id === 'car' ? 180 : 120, d: id === 'car' ? 450 : 70, h: 100, coarse: true });
+    expect(m).not.toBeNull();
+    for (const p of m!) check(p.geometry);
+  });
+  it('unknown props have none', () => expect(propModel({ id: 'nope', w: 10, d: 10, h: 10, coarse: true })).toBeNull());
+});

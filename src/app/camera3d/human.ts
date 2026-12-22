@@ -1,0 +1,715 @@
+// People for the camera views, sculpted from formulas (see sculpt.ts): a head with a modelled
+// face (brow, eyes behind lids, nose, lips, ears), hair in a few cuts, hands with fingers, and
+// clothes that hang and fold. About 1.78 m tall, facing +z, feet on the floor at y = 0. All
+// measures here are centimetres; what comes out is metres.
+import { ball, ell, limb, noise, rbox, sculpt, smax, smin, type Bounds, type Geometry, type P3 } from './sculpt';
+
+export type HairStyle = 'short' | 'side' | 'curly' | 'bob' | 'long' | 'bun' | 'buzz';
+export type TopStyle = 'tee' | 'sweater' | 'shirt';
+
+export interface Look {
+  female: boolean;
+  hair: HairStyle;
+  top: TopStyle;
+  beard: boolean;
+  /** Linear RGB. */
+  skin: RGB;
+  hairColor: RGB;
+  iris: RGB;
+  /** Height of the seat they sit on, cm; missing: standing. */
+  seatCm?: number;
+  /** How large the triangles are: 1 for a close-up, up to 3 for someone far off. */
+  grain: number;
+}
+export type RGB = readonly [number, number, number];
+
+export type PartKind = 'skin' | 'hair' | 'eye' | 'top' | 'trousers' | 'shoes' | 'trim';
+export interface Part {
+  kind: PartKind;
+  geometry: Geometry;
+}
+const keys = new WeakMap<Geometry, string>();
+let nextKey = 0;
+/** A name for a part's shape: people with the same shape share it. */
+export function partKey(p: Part): string {
+  let k = keys.get(p.geometry);
+  if (!k) keys.set(p.geometry, (k = `human${nextKey++}`));
+  return k;
+}
+
+const HEAD_Y = 165.6;
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const step = (a: number, b: number, v: number) => {
+  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const tint = (c: [number, number, number], to: RGB, t: number) => {
+  c[0] = mix(c[0], to[0], t);
+  c[1] = mix(c[1], to[1], t);
+  c[2] = mix(c[2], to[2], t);
+};
+
+// ---- Head -----------------------------------------------------------------------------------
+// Origin between the eyes; x to their left/right (symmetric), y up, z out of the face.
+
+const EYE: P3 = [3.15, 0, 7.0];
+const EYE_R = 1.22;
+
+function headSdf(female: boolean) {
+  const jaw = female ? 0.86 : 0.95;
+  const neckR = female ? 4.0 : 4.95;
+  const lip = female ? 1.18 : 1;
+  const nose = female ? 0.88 : 1;
+  const brow = female ? 0.45 : 0.85;
+  return (sx: number, y: number, z: number): number => {
+    const x = Math.abs(sx);
+    // Skull and face.
+    let d = ell(x, y - 3.3, z + 0.9, 7.35, 8.2, 9.5);
+    d = smin(d, ell(x, y + 3.4, z - 2.3, 5.9 * jaw, 7.0, 6.0), 3);
+    // Jaw line and chin.
+    d = smin(d, limb(x, y, z, [5.0 * jaw, -5.2, 0.2], [1.35, -9.6, 6.9], 1.35, 1.25), 2.6);
+    d = smin(d, ell(x, y + 9.9, z - 7.5, 1.9, 1.35, 1.35), 1.8);
+    // Cheekbones and brow.
+    d = smin(d, ell(x - (female ? 4.0 : 4.15), y + 2.4, z - 5.0, 2.0, 1.4, 2.3), 2.6);
+    d = smin(d, ell(x - 3.0, y + 5.4, z - 4.5, 2.7, 3.1, 2.9), 2.4);
+    d = smin(d, limb(x, y, z, [1.3, 1.75, 8.0], [5, 1.7, 5.9], brow, brow * 0.7), 1.4);
+    // Neck, with the muscles that run from behind the ears to the collarbones.
+    if (y < -2) {
+      d = smin(d, limb(x, y, z, [0, -6, -2.6], [0, -21, -3.6], neckR, neckR * 1.08), 2.2);
+      d = smin(d, limb(x, y, z, [5.4, -5, -2.4], [1.5, -17.5, 0.5], 0.85, 0.3), 2);
+      if (!female) d = smin(d, ell(x, y + 13.2, z - 1.3, 0.8, 1.6, 0.9), 2);
+    }
+    if (z > 2) {
+      // Eye sockets, then the lids over the eyeballs, parted in an almond.
+      d = smax(d, -ball(x - EYE[0], y + 0.1, z - 9.95, 1.85), 1.5);
+      const lids = ball(x - EYE[0], y - EYE[1], z - EYE[2], EYE_R + 0.2);
+      d = smin(d, lids, 0.5);
+      const ex = x - EYE[0] - 0.02;
+      const slant = y - 0.02 - ex * 0.07;
+      const open = 0.47 * (1 - (ex / 1.5) ** 2);
+      const slit = Math.max(Math.abs(slant) - open, Math.abs(ex) - 1.5, 6.6 - z);
+      d = smax(d, -slit, 0.16);
+      // Crease above the upper lid.
+      d += 0.13 * Math.exp(-(((slant - 0.95 + ex * ex * 0.12) / 0.2) ** 2)) * step(1.9, 1.2, Math.abs(ex));
+      // Nose: bridge, tip, wings, nostrils.
+      d = smin(d, limb(x, y, z, [0, 0.9, 8.15], [0, -3.6, 9.95 * (0.93 + nose * 0.07)], 0.62 * nose, 0.8 * nose), 1.3);
+      d = smin(d, ell(x, y + 3.85, z - 9.85, 0.98 * nose, 0.85 * nose, 0.95), 0.8);
+      d = smin(d, ell(x - 1.15 * nose, y + 4.3, z - 8.75, 0.66 * nose, 0.66, 1.0), 0.95);
+      d = smax(d, -ell(x - 0.58 * nose, y + 4.95, z - 9.4, 0.3, 0.36, 0.5), 0.25);
+      // Mouth: the muzzle, both lips, the line between them and the dip above the upper lip.
+      d = smin(d, ell(x, y + 6.9, z - 6.3, 3.1, 2.5, 2.45), 1.6);
+      d = smin(d, limb(x, y, z, [0.45, -6.42, 8.65], [2.25, -6.95, 7.75], 0.4 * lip, 0.18), 0.5);
+      d = smin(d, limb(x, y, z, [0, -7.55, 8.5], [1.95, -7.1, 7.75], 0.52 * lip, 0.2), 0.5);
+      d += 0.2 * Math.exp(-(((y + 6.93 + x * x * 0.012) / 0.14) ** 2)) * step(2.7, 2.1, x) * step(6, 7, z);
+      d += 0.14 * Math.exp(-((x / 0.32) ** 2)) * step(-6.2, -5.7, y) * step(-4.9, -5.4, y);
+      d += 0.16 * Math.exp(-(((y + 8.6) / 0.45) ** 2)) * step(2.4, 0.8, x);
+      // The fold from nose to mouth corner, just hinted.
+      const fold = limb(x, y, z, [1.95, -4.4, 8.3], [3.1, -6.9, 6.9], 0, 0);
+      d += 0.09 * Math.exp(-((fold / 0.4) ** 2));
+    }
+    // Ears: a tilted shell with a rim and a hollow.
+    if (x > 5.5 && z < 4) {
+      const ez = z + 0.7 + (y + 1.4) * 0.18;
+      const ex = x - 7.35 + (ez + 1) * 0.32;
+      let ear = ell(ex, y + 1.4 - 0.2 * ez, ez, 0.7, 2.8, 1.65);
+      ear = smax(ear, -ell(ex - 0.72, y + 1.2, ez - 0.2, 0.66, 1.95, 1.0), 0.35);
+      ear = smin(ear, ell(ex - 0.1, y + 1.7, ez - 1.35, 0.35, 0.65, 0.3), 0.35);
+      d = smin(d, ear, 0.5);
+    }
+    return d;
+  };
+}
+
+/** Hairline: how far a point is into where hair grows (cm, positive inside). */
+function scalp(x: number, y: number, z: number, high = 0): number {
+  // The face and forehead cut out of the front, everything under the nape cut off below.
+  const face = ell(x, y + 3.9 - high, z - 9.2, 7.35, 10.1, 8.6);
+  const nape = y + 1.2 - Math.max(-1, Math.min(1, (z - 1) / 9)) * 5.6;
+  const ear = ell(x - 7.6, y + 1.9, z + 0.6, 2.6, 3.4, 2.3);
+  return Math.min(face, nape, ear);
+}
+
+function hairSdf(style: HairStyle) {
+  const strand = (x: number, y: number, z: number, amp: number) => {
+    // Locks fall from the crown: fine across, long along the fall.
+    const a = Math.atan2(x, z + 1.5) * 7.5;
+    return amp * (noise(a * 1.5, y * 0.2 + 3, 1) * 0.6 + noise(a * 3.4, y * 0.35, 7) * 0.4);
+  };
+  return (sx: number, y: number, z: number): number => {
+    const x = Math.abs(sx);
+    // Thin at the hairline, filling out over a couple of centimetres.
+    const grow = 0.12 + 0.88 * step(-0.1, 2.4, scalp(x, y, z));
+    const skull = (full: number) => {
+      const g = full * grow;
+      return ell(x, y - 3.3, z + 0.9, 7.35 + g, 8.2 + g, 9.5 + g);
+    };
+    switch (style) {
+      case 'buzz':
+        return smax(skull(0.28) + 0.05 * noise(sx * 4, y * 4, z * 4), -scalp(x, y, z, 0.3), 0.25);
+      case 'curly': {
+        const c = noise(sx * 0.75, y * 0.75, z * 0.75) * 0.55 + noise(sx * 1.7, y * 1.7, z * 1.7) * 0.3;
+        const d = smin(skull(1.35), ell(x, y - 7.2, z + 0.2, 7.2, 5.9, 8.2), 1.5) - c * 0.6;
+        return smax(d, -scalp(x, y, z), 0.9);
+      }
+      case 'side': {
+        // Longer on top, swept from a parting on one side; close at the sides.
+        const top = step(3.5, 8, y);
+        const part = Math.exp(-(((sx - 3.4 - (z - 2) * 0.05) / 0.42) ** 2)) * step(6, 9, y) * step(-6, 0, z);
+        const sweep = noise((sx * 0.55 + z * 1.25) * 1.2, y * 0.35, sx * 0.25) * 0.34 + noise((sx * 0.6 + z * 1.4) * 2.8, y * 0.6, 4) * 0.16;
+        let d = skull(mix(0.5, 1.05, top));
+        d = smin(d, ell(sx + 1.0, y - 9.0, z - 2.4, 5.4, 3.2, 5.6), 2.2);
+        d += part * 0.55 - sweep * mix(0.35, 1, top);
+        return smax(d, -scalp(x, y, z), 0.7);
+      }
+      case 'bob':
+      case 'long': {
+        const end = style === 'bob' ? -10.5 : -21;
+        let d = skull(1.15);
+        // The curtain: down the sides and back, open in front.
+        const drop = Math.max(0, -y);
+        const back = ell(x, 0, z + 2.4, 8.1 + drop * (style === 'bob' ? 0.09 : 0.05), 100, 8.6 - drop * 0.06);
+        const ragged = end + 1.5 * noise(Math.atan2(x, z + 1.5) * 9, 2, 2) + 0.05 * Math.max(0, z) ** 2;
+        const curtain = smax(smax(back, y - 3, 3), ragged - y, style === 'long' ? 3.5 : 2);
+        d = smin(d, curtain, 1.5);
+        d -= strand(sx, y, z, 0.42);
+        const part = Math.exp(-(((sx - 1.2) / 0.35) ** 2)) * step(7, 10, y) * step(-5, 1, z);
+        d += part * 0.4;
+        // Open over the face; the front locks frame the cheeks and pass in front of the ears.
+        const face = ell(x, y + 4.4, z - 9.6, 6.6, 10.7, 8.6);
+        const under = z - mix(7, style === 'long' ? 3.2 : 1.8, step(-2, -7.5, y));
+        const neck = y < -7 ? -limb(x, y, z, [0, -6, -1.6], [0, -30, -1.6], 6, 6.6) : -9;
+        return smax(smax(smax(d, -face, 0.8), under, 1.6), neck, 0.8);
+      }
+      case 'bun': {
+        const comb = noise(Math.atan2(y - 3, x) * 9, z * 0.16, 2) * 0.13;
+        let d = skull(0.55) - comb;
+        d = smax(d, -scalp(x, y, z, -0.2), 0.45);
+        const knot = ell(sx, y - 7.6, z + 10.4, 3.3, 3.1, 2.9);
+        return smin(d, knot - 0.22 * Math.sin(Math.atan2(y - 7.6, sx) * 3 + z * 1.6) - 0.1 * noise(sx * 2, y * 2, z * 2), 0.6);
+      }
+      default: {
+        // Short: fuller on top, faded into the neck, a little texture forward.
+        const top = step(2, 9, y);
+        const tex = (noise(sx * 1.5, y * 0.7, z * 0.45) * 0.4 + noise(sx * 3.4, y * 1.3, z * 0.8) * 0.26) * grow;
+        let d = skull(mix(0.35, 1.15, top));
+        d = smin(d, ell(sx, y - 8.7, z - 2.2, 5.6, 3.1, 5.4), 2.2);
+        return smax(d - tex * mix(0.2, 1, top), -scalp(x, y, z), 0.6);
+      }
+    }
+  };
+}
+
+const LIP: Record<'m' | 'f', RGB> = { m: [0.42, 0.13, 0.11], f: [0.5, 0.09, 0.1] };
+
+function* headParts(o: Look): Generator<Part> {
+  const cell = 0.27 * o.grain;
+  const f = headSdf(o.female);
+  const blush: RGB = [o.skin[0] * 1.02, o.skin[1] * 0.72, o.skin[2] * 0.66];
+  const deep: RGB = [o.skin[0] * 0.55, o.skin[1] * 0.42, o.skin[2] * 0.36];
+  const lips = LIP[o.female ? 'f' : 'm'];
+  const lipTone: RGB = [mix(o.skin[0], lips[0], 0.5), mix(o.skin[1], lips[1], 0.6), mix(o.skin[2], lips[2], 0.55)];
+  const face = sculpt(f, [-9.4, -21, -11.6, 9.4, 12.4, 12.2], cell, 0.01, (sx, y, z, c) => {
+    const x = Math.abs(sx);
+    c[0] = o.skin[0];
+    c[1] = o.skin[1];
+    c[2] = o.skin[2];
+    const mottle = 1 + 0.035 * noise(sx * 0.9, y * 0.9, z * 0.9);
+    if (z > 0) {
+      tint(c, blush, 0.45 * Math.exp(-(((x - 4.4) / 1.9) ** 2) - ((y + 3.4) / 1.6) ** 2));
+      tint(c, blush, 0.4 * Math.exp(-((x / 1.5) ** 2) - ((y + 4.1) / 1) ** 2) * step(8.5, 9.8, z));
+      if (z > 6.5) {
+        // Lips: up to the cupid's bow above, a fuller curve below.
+        const upper = -6.0 - 0.2 * Math.exp(-((x / 0.35) ** 2)) - (x / 2.45) ** 2 * 0.95;
+        const lower = -8.1 + (x / 2.45) ** 2 * 1.05;
+        const inLip = Math.min(step(0.14, -0.14, y - upper), step(-0.14, 0.14, y - lower)) * step(2.55, 2.3, x);
+        tint(c, lipTone, inLip);
+        tint(c, deep, 0.65 * Math.exp(-(((y + 6.93 + x * x * 0.012) / 0.13) ** 2)) * step(2.6, 2.2, x));
+      }
+      // Around the eyes: a little darker, and the lash line at the edge of the lids.
+      const ex = x - EYE[0];
+      const e = Math.hypot(ex / 1.55, (y - ex * 0.07) / 0.72);
+      tint(c, deep, 0.28 * step(1.9, 1, e));
+      if (z > 6.5) tint(c, [0.02, 0.014, 0.012], (y > ex * 0.07 ? (o.female ? 0.9 : 0.7) : 0.3) * step(1.13, 0.98, e));
+      // Eyebrows.
+      const bx = (x - 1.35) / 3.7;
+      if (bx > -0.1 && bx < 1.1 && y > 0) {
+        const by = 1.72 + 0.62 * Math.sin(Math.min(1, Math.max(0, bx)) * 2.3) - bx * 0.35;
+        const thick = (o.female ? 0.3 : 0.44) * (1 - 0.55 * Math.max(0, bx));
+        const hairs = 0.82 + 0.18 * noise(sx * 5, y * 3, 1);
+        tint(c, [o.hairColor[0] * 0.7, o.hairColor[1] * 0.7, o.hairColor[2] * 0.7], 0.96 * hairs * step(thick + 0.14, thick - 0.1, Math.abs(y - by)) * step(-0.08, 0.05, bx) * step(1.06, 0.9, bx));
+      }
+    }
+    // Under the hair the scalp takes its colour, so the hairline fades in.
+    const dense = o.hair === 'buzz' ? 0.8 : 0.92;
+    const edge = noise(sx * 3, y * 3, z * 3) * 0.35;
+    if (y > -9) tint(c, o.hairColor, dense * step(-0.55, 0.7, scalp(x, y, z, o.hair === 'buzz' ? 0.3 : o.hair === 'bun' ? -0.2 : 0) + edge));
+    if (!o.female) {
+      // Shaved beard, or a short one.
+      const line = step(-4.6, -6.4, y + (x < 2.6 && z > 6 ? 0.4 : 0) - Math.max(0, x - 4) * 0.9);
+      const lipGap = z > 6 ? step(0.9, 1.35, Math.hypot(x / 2.4, (y + 7.05) / 1.05)) : 1;
+      const area = line * lipGap * step(-13, -10.6, y) * step(-1.5, 0.8, z);
+      if (o.beard) tint(c, o.hairColor, area * (0.72 + 0.16 * noise(sx * 4, y * 4, z * 4)));
+      else tint(c, [o.skin[0] * 0.62, o.skin[1] * 0.62, o.skin[2] * 0.64], area * 0.3);
+    }
+    c[0] *= mottle;
+    c[1] *= mottle;
+    c[2] *= mottle;
+  });
+  yield { kind: 'skin', geometry: face };
+  const h = hairSdf(o.hair);
+  const long = o.hair === 'long' ? -23 : o.hair === 'bob' ? -13 : -9;
+  const hair = sculpt(h, [-11.5, long, -15, 11.5, 15.5, 11], cell * 1.1, 0.01, (x, y, z, c) => {
+    // Locks vary a little in tone; the roots are darker.
+    const a = Math.atan2(x, z + 1.5) * 7.5;
+    const t = 1 + 0.28 * noise(a * 2.6, y * 0.3, 5) + 0.12 * noise(x * 3, y * 1.2, z * 3);
+    c[0] = o.hairColor[0] * t;
+    c[1] = o.hairColor[1] * t;
+    c[2] = o.hairColor[2] * t;
+  });
+  yield { kind: 'hair', geometry: hair };
+  yield { kind: 'eye', geometry: eyeball(o.iris, -1) };
+  yield { kind: 'eye', geometry: eyeball(o.iris, 1) };
+}
+
+/** An eyeball with its pupil, iris and white, the clear front bulging a little. */
+function eyeball(iris: RGB, side: number): Geometry {
+  const rings = [0, 7, 11.5, 12.5, 19, 25.5, 28, 30, 36, 48, 65, 90];
+  const seg = 28;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const toe = side * -0.012;
+  rings.forEach((deg, r) => {
+    const a = (deg * Math.PI) / 180;
+    const bulge = 1 + 0.045 * step(32, 10, deg);
+    for (let s = 0; s <= seg; s++) {
+      const b = (s / seg) * Math.PI * 2;
+      const n: P3 = [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)];
+      positions.push((side * EYE[0] + (n[0] + toe * n[2]) * EYE_R * bulge) * 0.01, (EYE[1] + n[1] * EYE_R * bulge) * 0.01, (EYE[2] + n[2] * EYE_R * bulge) * 0.01);
+      normals.push(...n);
+      const c: [number, number, number] = [0.4, 0.37, 0.35];
+      if (deg < 12) c.splice(0, 3, 0.004, 0.004, 0.004);
+      else if (deg < 27) {
+        const k = (deg < 20 ? 1.25 : 0.8) * (0.85 + 0.15 * Math.sin(s * 2.9));
+        c.splice(0, 3, iris[0] * k, iris[1] * k, iris[2] * k);
+      } else if (deg < 29) c.splice(0, 3, iris[0] * 0.25, iris[1] * 0.25, iris[2] * 0.25);
+      colors.push(...c, 1);
+      if (r && s < seg) {
+        const p = (r - 1) * (seg + 1) + s;
+        const q = r * (seg + 1) + s;
+        indices.push(p, q + 1, q, p, p + 1, q + 1);
+      }
+    }
+  });
+  return { positions: Float32Array.from(positions), normals: Float32Array.from(normals), colors: Float32Array.from(colors), indices: Uint32Array.from(indices) };
+}
+
+// ---- Hands ----------------------------------------------------------------------------------
+// Local: the wrist at the origin, fingers along −y, the palm facing −x (towards the body on
+// their left hand), the thumb on +z.
+
+function handSdf(flat: boolean) {
+  const curl = flat ? 0.12 : 0.42;
+  const fingers: [P3, P3, P3, P3, number][] = [];
+  [
+    [2.55, 7.6, 0.82],
+    [0.85, 8.4, 0.85],
+    [-0.8, 7.8, 0.8],
+    [-2.3, 6.1, 0.7],
+  ].forEach(([z, len, r], k) => {
+    const c = curl * (1 + k * 0.12);
+    const base: P3 = [0, -8.9 + Math.abs(k - 1) * 0.35, z!];
+    const fan = (1.2 - k) * 0.05;
+    const next = (p: P3, l: number, a: number): P3 => [p[0] - Math.sin(a) * l, p[1] - Math.cos(a) * l, p[2] + fan * l];
+    const p1 = next(base, len! * 0.47, c * 0.55);
+    const p2 = next(p1, len! * 0.31, c * 1.5);
+    const p3 = next(p2, len! * 0.22, c * 2.2);
+    fingers.push([base, p1, p2, p3, r!]);
+  });
+  return (x: number, y: number, z: number): number => {
+    let palm = rbox(x + 0.1, y + 5.2, z - 0.1, 1.25, 4.4, 3.7 - Math.max(0, -y - 1) * 0 , 1.2);
+    palm = smax(palm, Math.abs(z) - 2.7 - Math.min(9, Math.max(0, -y)) * 0.13, 1);
+    // Wrist and the heel of the thumb.
+    let d = smin(palm, limb(x, y, z / 1.25, [0, 6, 0], [0, -1.5, 0], 2.35, 2.2), 2);
+    d = smin(d, limb(x, y, z, [-0.3, -2.4, 2.1], [-1.1, -5.6, 3.9], 1.25, 1.05), 1.1);
+    d = smin(d, limb(x, y, z, [-1.1, -5.6, 3.9], [-1.5, -8.4, 4.7], 0.95, 0.88), 0.5);
+    d = smin(d, limb(x, y, z, [-1.5, -8.4, 4.7], [-1.9, -10.7, 4.8], 0.86, 0.66), 0.35);
+    let fs = 99;
+    for (const [a, b, c, e, r] of fingers) {
+      if (Math.abs(z - a[2]) > 3) continue;
+      let q = limb(x, y, z, a, b, r, r * 0.94);
+      q = smin(q, limb(x, y, z, b, c, r * 0.96, r * 0.86), 0.25);
+      q = smin(q, limb(x, y, z, c, e, r * 0.88, r * 0.7), 0.25);
+      fs = Math.min(fs, q);
+    }
+    return smin(d, fs, 0.7);
+  };
+}
+
+/** Moves geometry: `m` is the columns of a rotation (x, y, z axes) and an origin, metres. */
+function place(g: Geometry, axes: [P3, P3, P3], at: P3, mirror: boolean): Geometry {
+  const n = g.positions.length;
+  const positions = new Float32Array(n);
+  const normals = new Float32Array(n);
+  const turn = (src: Float32Array, i: number, dst: Float32Array, off: P3) => {
+    const x = (mirror ? -1 : 1) * src[i]!;
+    const y = src[i + 1]!;
+    const z = src[i + 2]!;
+    for (let k = 0; k < 3; k++) dst[i + k] = axes[0][k]! * x + axes[1][k]! * y + axes[2][k]! * z + off[k]!;
+  };
+  for (let i = 0; i < n; i += 3) {
+    turn(g.positions, i, positions, at);
+    turn(g.normals, i, normals, [0, 0, 0]);
+  }
+  let indices = g.indices;
+  if (mirror) {
+    indices = Uint32Array.from(indices);
+    for (let i = 0; i < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2]!, indices[i + 1]!];
+  }
+  return { positions, normals, indices, colors: g.colors };
+}
+
+const sub = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: P3, b: P3, k = 1): P3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const len = (a: P3) => Math.hypot(...a);
+const norm = (a: P3): P3 => {
+  const l = len(a) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a: P3, b: P3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** The elbow between a shoulder and a wrist, bending towards `pole`. */
+function elbow(s: P3, w: P3, upper: number, fore: number, pole: P3): P3 {
+  const d = Math.min(len(sub(w, s)), upper + fore - 0.2);
+  const dir = norm(sub(w, s));
+  const a = (upper * upper - fore * fore + d * d) / (2 * d);
+  const h = Math.sqrt(Math.max(0, upper * upper - a * a));
+  const side = norm(add(pole, dir, -dot(pole, dir)));
+  return add(add(s, dir, a), side, h);
+}
+
+// ---- Body and clothes -----------------------------------------------------------------------
+
+function* bodyParts(o: Look): Generator<Part> {
+  const F = o.female;
+  const seated = o.seatCm !== undefined;
+  const hipY = seated ? o.seatCm! + 9.5 : 94;
+  const up = seated ? o.seatCm! + 7 - 94 : 0;
+  const cell = 0.88 * o.grain;
+  const fine = Math.min(0.72, 0.36 * o.grain);
+
+  // The skeleton (their left side; the right mirrors it, bar small differences in the arms).
+  const shoulder: P3 = [F ? 13.9 : 16, 141 + up, -1.5];
+  const wristAt = (s: number): P3 =>
+    seated ? [F ? 11.5 : 12.5, hipY + 10.2, 27 + (s > 0 ? 2 : -1)] : [F ? 21 : 23.5, 88.5 + up, s > 0 ? 4 : 2.5];
+  const arms = [-1, 1].map((s) => {
+    const w = wristAt(s);
+    return { s, wrist: w, elbow: elbow(shoulder, w, 28.5, 26, seated ? [0.75, 0, -0.6] : [0.35, 0, -1]) };
+  });
+  const hip: P3 = [F ? 9.2 : 9, hipY, -0.5];
+  const kneeY = seated ? Math.min(hipY - 0.5, 54) : 50.5;
+  const knee: P3 = seated ? [12, kneeY, Math.sqrt(Math.max(100, 43 * 43 - (hipY - kneeY) ** 2))] : [10, 50.5, 1];
+  const ankle: P3 = seated ? [12.5, Math.max(9.5, kneeY - 43), knee[2] + 1.5] : [10.8, 9.5, -2.2];
+
+  // Torso under the clothes.
+  const neckR = F ? 4.4 : 5.4;
+  const torso = (x: number, y: number, z: number): number => {
+    let d = ell(x, y - 126, z + 0.8, F ? 13.4 : 15.4, 21, F ? 9.4 : 10.8);
+    d = smin(d, ell(x, y - 107, z - 0.2, F ? 11.6 : 13.8, 14, F ? 8.8 : 10), 6);
+    d = smin(d, ell(x, y - 95, z + 0.8, F ? 16.2 : 15.2, 11, F ? 10.6 : 10.4), 6);
+    d = smin(d, limb(x, y, z, [3, 152, -3.4], [shoulder[0] - 2, 142.6, -2.2], 3.6, 4.2), 5);
+    // Collarbones and the base of the neck.
+    d = smin(d, ell(x, y - 142, z + 1.6, F ? 11 : 12.5, 6.5, F ? 7 : 7.8), 4);
+    d = smin(d, limb(x, y, z, [0, 138, -2], [0, 156, -3.1], neckR, neckR), 3.4);
+    if (F) d = smin(d, ell(x - 5.6, y - 127, z - 5.6, 6.6, 6.6, 5.2), 6);
+    else d = smin(d, ell(x - 5.5, y - 132, z - 5.2, 8.6, 7, 4.4), 6);
+    return smin(d, ell(x - 7, y - 134, z + 7.4, 7, 9, 3.4), 4);
+  };
+  const long = o.top !== 'tee';
+  const loose = o.top === 'sweater' ? 1.5 : o.top === 'shirt' ? 1.1 : 0.8;
+  const hem = (o.top === 'shirt' ? 90 : 91.5) + up;
+  const collar = o.top === 'shirt' ? 0.2 : Math.min(1.8, 0.75 + 0.35 * o.grain);
+
+  const top = (sx: number, y: number, z: number): number => {
+    const x = Math.abs(sx);
+    const ty = y - up;
+    // Cloth hangs off the chest: looser towards the waist, with folds that run down and round.
+    const low = step(130, 100, ty);
+    const fold =
+      0.42 * low * noise(sx * 0.16, ty * 0.05, z * 0.16 + 9) + 0.3 * noise(sx * 0.3 + ty * 0.1, ty * 0.12, z * 0.3) + (seated ? 0.7 * step(112, 98, ty) * Math.sin(ty * 0.85 + noise(sx * 0.12, 1, z * 0.12) * 3) : 0);
+    let d = torso(x, ty, z) - loose - low * (F ? 0.7 : 1) - fold;
+    const arm = arms[sx < 0 ? 0 : 1]!;
+    const e = arm.elbow;
+    const w = arm.wrist;
+    const bulk = F ? 0.85 : 1;
+    // Sleeves: creases gather at the elbow and the cuff.
+    const nearElbow = Math.exp(-(((y - e[1]) ** 2 + (z - e[2]) ** 2 + (x - e[0]) ** 2) / 60));
+    const crease = (0.28 + nearElbow * 0.75) * noise(sx * 0.2, y * 0.42 + z * 0.3, 3 + z * 0.12);
+    let sleeve = limb(x, y, z, shoulder, e, 5.3 * bulk + loose * 0.55, 4.6 * bulk + loose * 0.8);
+    if (long) sleeve = smin(sleeve, limb(x, y, z, e, w, 4.5 * bulk + loose * 0.75, 3 * bulk + loose * 0.55), 2);
+    sleeve -= crease;
+    if (long) {
+      // Cuffed at the wrist.
+      const along = dot(sub([x, y, z], e), norm(sub(w, e))) - len(sub(w, e));
+      if (along > -8) sleeve = Math.max(sleeve, along - 0.6);
+    } else {
+      const dir = norm(sub(e, shoulder));
+      sleeve = smax(sleeve, dot(sub([x, y, z], shoulder), dir) - 20, 0.6);
+    }
+    d = smin(d, sleeve, 4);
+    // Sitting, the front rides up over the lap.
+    d = smax(d, hem + (seated ? 13 * step(-10, 1, z) : 0) - y, 0.7);
+    // Neck opening, with its band; a shirt's is open at the throat.
+    const ring = Math.hypot(x, z + 2.4) - neckR - 0.75;
+    const slope = ty - 149.2 + (z + 2.4) * 0.3;
+    d = smax(d, -Math.max(ring, -slope - 4), 0.4);
+    d = smax(d, slope, 0.6);
+    if (o.top === 'shirt') d = smax(d, -Math.max((x - (ty - 141.5) * 0.36) * 0.9, -z), 0.3);
+    else d = smin(d, Math.hypot(ring - 0.35, (slope + 0.2) * 0.75) - collar, 0.9);
+    return d;
+  };
+
+  const armX = Math.max(...arms.map((a) => Math.max(a.elbow[0], a.wrist[0]))) + 9;
+  const zMin = Math.min(-19, ...arms.map((a) => a.elbow[2] - 9));
+  const topZ = Math.max(19, long ? Math.max(...arms.map((a) => a.wrist[2])) + 8 : 0, ...arms.map((a) => a.elbow[2] + 9));
+  const buttons = o.top === 'shirt';
+  const topB: Bounds = [-armX, Math.min(hem, long ? Math.min(...arms.map((a) => a.wrist[1])) : hem) - 7, zMin, armX, 159 + up, topZ];
+  yield {
+    kind: 'top',
+    geometry: sculpt(top, topB, cell, 0.01, (x, y, z, c) => {
+      // Knit bands and seams a touch darker; a placket down a shirt.
+      const ty = y - up;
+      let k = 1 + 0.05 * noise(x * 0.5, y * 0.5, z * 0.5);
+      if (ty - hem + up < 3.5 && Math.hypot(x, z) < 22 && o.top === 'sweater') k *= 0.88;
+      if (buttons && z > 5 && ty < 148) k *= 1 - 0.3 * Math.exp(-(((x - 1.7) / 0.45) ** 2));
+      c[0] = c[1] = c[2] = k;
+    }),
+  };
+
+  if (buttons) {
+    yield {
+      kind: 'skin',
+      geometry: sculpt((x, y, z) => Math.max(torso(Math.abs(x), y - up, z) + 0.15, y - up - 151, 139 - y + up), [-7, 138 + up, -2, 7, 152 + up, 13], cell * 0.8, 0.01, (_x, _y, _z, c) => {
+        c[0] = o.skin[0];
+        c[1] = o.skin[1];
+        c[2] = o.skin[2];
+      }),
+    };
+    // The collar: two stiff leaves round the neck, open at the throat.
+    const leaf = (sx: number, y: number, z: number): number => {
+      const x = Math.abs(sx);
+      const ty = y - up;
+      const r = Math.hypot(x, z + 2.4);
+      const s = ty - 151.4 + (z + 2.4) * 0.34;
+      // Up from the band, folded over and down, the points longer in front.
+      const drop = 2.7 + step(1, 7, z) * 1.3;
+      const out = neckR + 1.15 + Math.max(0, 0.9 - s) * (0.45 + step(3, 8, z) * 0.35) + Math.max(0, x - 5) * 0.12;
+      let d = Math.max(Math.abs(r - out) - 0.4, s - 1.3, -s - drop);
+      d = Math.max(d, z > 0 ? 0.5 + (1.3 - s) * 0.42 - x : -9);
+      return d * 0.8;
+    };
+    yield { kind: 'top', geometry: sculpt(leaf, [-11, 140 + up, -13, 11, 158 + up, 10], cell * 0.36, 0.01) };
+  }
+
+  // Bare arms under short sleeves.
+  if (!long) {
+    for (const a of arms) {
+      const m = (x: number, y: number, z: number): number => {
+        const b = F ? 0.82 : 1;
+        const mid = add(a.elbow, sub(a.wrist, a.elbow), 0.28);
+        let d = limb(x, y, z, shoulder, a.elbow, 4.9 * b, 4.1 * b);
+        d = smin(d, limb(x, y, z, a.elbow, mid, 4 * b, 4.15 * b), 1.5);
+        return smin(d, limb(x, y, z, mid, a.wrist, 4.1 * b, 2.6 * b), 2);
+      };
+      const lo = [0, 1, 2].map((k) => Math.min(shoulder[k]!, a.elbow[k]!, a.wrist[k]!) - 7);
+      const hi = [0, 1, 2].map((k) => Math.max(shoulder[k]!, a.elbow[k]!, a.wrist[k]!) + 7);
+      const g = sculpt(m, [lo[0]!, lo[1]!, lo[2]!, hi[0]!, hi[1]!, hi[2]!], cell * 0.8, 0.01, (_x, _y, _z, c) => {
+        c[0] = o.skin[0];
+        c[1] = o.skin[1];
+        c[2] = o.skin[2];
+      });
+      yield { kind: 'skin', geometry: a.s < 0 ? place(g, [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0, 0, 0], true) : g };
+    }
+  }
+
+  // Hands, in line with the forearm (resting flat on the thigh when seated).
+  const hand = sculpt(handSdf(seated), [-6, -18.5, -5.2, 3.4, 4.5, 6.8], fine, F ? 0.0088 : 0.0098, (x, y, z, c) => {
+    const knuckle = Math.exp(-(((y + 8.9) / 0.8) ** 2)) * step(0, 1, x);
+    c[0] = o.skin[0] * (1 - knuckle * 0.06);
+    c[1] = o.skin[1] * (1 - knuckle * 0.18);
+    c[2] = o.skin[2] * (1 - knuckle * 0.2);
+    void z;
+  });
+  for (const a of arms) {
+    const down: P3 = seated ? norm([-0.12, -0.13, 1]) : norm(add(norm(sub(a.wrist, a.elbow)), [0, -1, 0.05], 0.6));
+    const y: P3 = [-down[0], -down[1], -down[2]];
+    // Which way the back of the hand faces: up when it rests, outwards when it hangs.
+    const back: P3 = seated ? [0.15, 1, 0.1] : [1, 0, 0.35];
+    const x = norm(add(back, y, -dot(back, y)));
+    const z = cross(x, y);
+    const at = add(a.wrist, down, -0.5);
+    // Worked out for their left hand, then mirrored across the body.
+    const g = place(hand, [x, y, z], [at[0] / 100, at[1] / 100, at[2] / 100], false);
+    yield { kind: 'skin', geometry: a.s < 0 ? place(g, [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0, 0, 0], true) : g };
+  }
+
+  // Trousers: hips and two legs, creased at the hip, behind the knee and over the shoe.
+  const legs = (sx: number, y: number, z: number): number => {
+    const x = Math.abs(sx);
+    let d: number;
+    const ty = y - up;
+    d = ell(x, ty - 95, z + 0.8, F ? 16.7 : 15.7, 10.5, F ? 11 : 10.8);
+    d = smin(d, ell(x - 7.5, ty - 91, z + 5.6, 8, 8, 6.6), 4);
+    const t = F ? 0.94 : 1;
+    const bend = Math.exp(-((y - knee[1]) ** 2 + (z - knee[2]) ** 2) / 90);
+    const cuff = step(ankle[1] + 14, ankle[1], y);
+    const crease = (0.25 + bend * 0.25 + cuff * 0.8) * noise(sx * 0.16 + 5, y * 0.34 + (seated ? z * 0.2 : 0), z * 0.17);
+    let leg = limb(x, y, z, hip, knee, 9.3 * t, 6.9 * t);
+    leg = smin(leg, limb(x, y, z, knee, ankle, 6.6 * t, F ? 5 : 5.6), seated ? 5 : 2);
+    leg = smin(leg, limb(x, y, z, add(knee, [0, -7, -2]), add(knee, [0, -20, -2.4]), 5.6 * t, 5 * t), 3);
+    d = smin(d, leg - crease, 3.5);
+    // Front crease of the lap.
+    if (seated) d += 0.5 * Math.exp(-(((z - 9) / 1.6) ** 2)) * step(hipY + 2, hipY + 8, y);
+    d = smax(d, ankle[1] - 3.6 - y, 0.5);
+    // Tucked in under the top.
+    d += 1.6 * step(88, 95, ty);
+    return smax(d, ty - 100, 0.8);
+  };
+  const legZ = Math.max(17, knee[2] + 12);
+  yield {
+    kind: 'trousers',
+    geometry: sculpt(legs, [-23, ankle[1] - 6, -20, 23, 105 + up, legZ], cell, 0.01, (x, y, z, c) => {
+      const k = 1 + 0.06 * noise(x * 0.4, y * 0.4, z * 0.4) - 0.22 * Math.exp(-(((Math.abs(x) - 0.2) / 0.35) ** 2)) * (z > 0 ? 1 : 0.6) * step(80 + up, 90 + up, y);
+      c[0] = c[1] = c[2] = k;
+    }),
+  };
+
+  // Shoes: a rounded upper on a sole, turned out a little.
+  const shoe = (x: number, y: number, z: number): number => {
+    const w = 1 + 0.1 * Math.sin((z + 6) * 0.17);
+    let d = limb(x / w, (y - 0.4) * 1.05, z, [0, 4.2, -4.2], [0.3, 3.1, 14.5], 3.9, 3.3);
+    d = smin(d, limb(x, y, z, [0, 5, -3], [0, 9.5, -2.4], 4, 4.1), 2.4);
+    d = smin(d, limb(x, y, z, [0, 7.4, 0], [0.2, 4.4, 8.6], 3.1, 2.8), 2);
+    d = smax(d, y - 10.2, 0.5);
+    // Laces.
+    if (z > 1 && z < 9 && y > 5) d -= 0.22 * Math.max(0, Math.sin(z * 2.6)) * step(2.4, 1.6, Math.abs(x));
+    const sole = Math.max(limb(x / (w * 1.04), y * 0.4, z, [0, 0.4, -4.4], [0.3, 0.4, 14.8], 3.9, 3.45), Math.abs(y - 1.3) - 1.3);
+    return smin(d, sole, 0.25);
+  };
+  const lift = ankle[1] - 9.5;
+  const g = sculpt(shoe, [-6, -0.8, -10, 6, 11.6, 20], fine * 1.5, 0.01, (_x, y, _z, c) => {
+    const k = y < 2.5 ? 2.6 : 1;
+    c[0] = c[1] = c[2] = k;
+  });
+  const turnOut = 0.14;
+  const ax: [P3, P3, P3] = [[Math.cos(turnOut), 0, -Math.sin(turnOut)], [0, 1, 0], [Math.sin(turnOut), 0, Math.cos(turnOut)]];
+  const left = place(g, ax, [ankle[0] / 100, lift / 100, (ankle[2] + 2.4) / 100], false);
+  yield { kind: 'shoes', geometry: left };
+  yield { kind: 'shoes', geometry: place(left, [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0, 0, 0], true) };
+}
+
+// ---- A whole person -------------------------------------------------------------------------
+
+const cache = new Map<string, Part[]>();
+/** Sculpting takes a moment, so it's done a part at a time between frames. */
+const queue = new Map<string, { parts: Part[]; work: Generator<Part>; grain: number }>();
+const waiting = new Set<() => void>();
+let ticking = false;
+let told = 0;
+function tick() {
+  // The roughest first: they're quick, and stand in until the fine ones are done.
+  const next = [...queue].sort((a, b) => b[1].grain - a[1].grain)[0];
+  // Whoever is waiting is told once a batch of one roughness is through, and at the end.
+  if (told && next?.[1].grain !== told) {
+    const tell = [...waiting];
+    waiting.clear();
+    for (const f of tell) f();
+  }
+  told = next?.[1].grain ?? 0;
+  if (!next) {
+    // The ones told may have asked for more.
+    ticking = queue.size > 0;
+    if (ticking) setTimeout(tick, 0);
+    return;
+  }
+  const [key, job] = next;
+  const step = job.work.next();
+  if (step.done) {
+    queue.delete(key);
+    cache.set(key, job.parts);
+    // Plenty for a crowd; the oldest go first.
+    if (cache.size > 60) cache.delete(cache.keys().next().value!);
+  } else job.parts.push(step.value);
+  setTimeout(tick, 0);
+}
+const ready = (key: string, grain: number, make: () => Generator<Part>): Part[] | null => {
+  const have = cache.get(key);
+  if (have) {
+    // Used again: last in line to be let go of.
+    cache.delete(key);
+    cache.set(key, have);
+    return have;
+  }
+  if (!queue.has(key)) queue.set(key, { parts: [], work: make(), grain });
+  if (!ticking) {
+    ticking = true;
+    setTimeout(tick, 0);
+  }
+  return null;
+};
+/** Calls back once, when more of what was asked for is sculpted. */
+export const whenSculpted = (f: () => void): (() => void) => {
+  waiting.add(f);
+  return () => waiting.delete(f);
+};
+
+/** Where the head's middle (between the eyes) is, cm: the pose moves it, not reshapes it. */
+export const headAt = (seatCm: number | undefined): P3 => [0, seatCm === undefined ? HEAD_Y : seatCm + 7 - 94 + HEAD_Y, 1.5];
+
+/** What each shape depends on, as a name for it. */
+function shapeKeys(o: Look): [string, string] {
+  const { seatCm, top, hair, iris, beard, hairColor, skin, female, grain } = o;
+  return [`head ${JSON.stringify([hair, iris, beard, hairColor, skin, female, grain])}`, `body ${JSON.stringify([seatCm ?? null, top, skin, female, grain])}`];
+}
+
+/** A person's shapes, the head's relative to `headAt`; null while they're still being made (see `whenSculpted`). */
+export function humanParts(o: Look): { head: Part[]; body: Part[] } | null {
+  const [h, b] = shapeKeys(o);
+  const head = ready(h, o.grain, () => headParts(o));
+  const body = ready(b, o.grain, () => bodyParts(o));
+  return head && body ? { head, body } : null;
+}
+
+/** The same, made on the spot. */
+export const humanPartsNow = (o: Look): { head: Part[]; body: Part[] } => ({ head: [...headParts(o)], body: [...bodyParts(o)] });
+
+// ---- Who looks like what --------------------------------------------------------------------
+
+const lin = (hex: string): RGB => {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.pow(v / 255, 2.2)) as unknown as RGB;
+};
+const SKIN = ['#bf8a68', '#b47e5a', '#a56d49', '#7d4c33', '#54321f', '#c99578'].map(lin);
+const HAIR = ['#1a1412', '#3a261a', '#5e3f28', '#8c6b45', '#241c19', '#6e3a22'].map(lin);
+const IRIS = ['#4a2f1c', '#5a3d22', '#5f7d92', '#5e7050', '#3a2416'].map(lin);
+
+/** A lasting look for each person: the same id always gives the same face, hair and cut. */
+export function lookOf(id: string, female: boolean, seatCm: number | undefined, grain: number): Look {
+  const h = [...id].reduce((a, ch) => (Math.imul(a, 31) + ch.charCodeAt(0)) >>> 0, 7);
+  const pick = <T>(list: readonly T[], shift: number): T => list[(Math.imul(h ^ (h >>> 15), 2654435761) >>> shift) % list.length]!;
+  const skinAt = (Math.imul(h ^ (h >>> 15), 2654435761) >>> 3) % SKIN.length;
+  const dark = skinAt === 3 || skinAt === 4;
+  return {
+    female,
+    hair: female ? pick(['long', 'bob', 'bun', dark ? 'curly' : 'long'] as const, 7) : pick(dark ? (['buzz', 'curly', 'buzz', 'short'] as const) : (['short', 'side', 'short', 'curly'] as const), 7),
+    top: pick(['shirt', 'sweater', 'tee', 'sweater'] as const, 11),
+    beard: !female && pick([true, false, false], 17),
+    skin: SKIN[skinAt]!,
+    hairColor: dark ? HAIR[0]! : pick(HAIR, 13),
+    iris: dark ? IRIS[0]! : pick(IRIS, 19),
+    seatCm,
+    grain,
+  };
+}
