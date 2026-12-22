@@ -153,6 +153,8 @@ export interface CameraProps {
 export interface CameraExposure {
   /** Follow the light on what the camera points at (the settings below are then left alone). */
   auto?: boolean;
+  /** ND filter, stops. */
+  nd?: number;
   /** T-stop, ISO and shutter (1/x s). */
   iris?: number;
   iso?: number;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASE, luxOf, nearest, IRIS, ISO, resolveExposure, settingsFor, settingsForLux, SHUTTER, STOPS_MAX, STOPS_MIN, stopsOf } from './cameraExposure';
+import { BASE, luxOf, nearest, IRIS, ISO, resolveExposure, settingsFor, settingsForLux, settingsLabel, SHUTTER, STOPS_MAX, STOPS_MIN, stopsOf } from './cameraExposure';
 import { tStopFor } from './exposure';
 import { buildScene3D } from './scene3d';
 import type { Item } from './types';
@@ -19,20 +19,31 @@ describe('the exposure slider', () => {
   it('blends ISO in before the iris is at its end, both ways', () => {
     const bright = settingsFor(-4);
     expect(bright.iris).toBeLessThan(21);
-    expect(bright.iso).toBeLessThan(390);
+    expect(bright.iso).toBeLessThan(780);
     const dark = settingsFor(4);
     expect(dark.iris).toBeGreaterThan(1.5);
-    expect(dark.iso).toBeGreaterThan(410);
+    expect(dark.iso).toBeGreaterThan(820);
+  });
+  it('adds ND a stop at a time once it is at T22 and ISO 50, never a faster shutter', () => {
+    expect(settingsLabel(settingsFor(-8))).toBe('T22 · ISO 50 · 1/50');
+    expect(settingsLabel(settingsFor(-9))).toBe('T22 · ISO 50 · 1/50 · ND.3');
+    expect(settingsLabel(settingsFor(-10))).toBe('T22 · ISO 50 · 1/50 · ND.6');
+    expect(settingsLabel(settingsFor(-12))).toBe('T22 · ISO 50 · 1/50 · ND1.2');
+    for (const s of range.filter((x) => x < 0)) expect(settingsFor(s).shutter).toBeCloseTo(50, 6);
+    for (const s of range.filter((x) => x > -8)) expect(settingsFor(s).nd).toBe(0);
   });
   it('leaves the shutter alone until ISO is nearly spent', () => {
     for (const s of range) {
       const x = settingsFor(s);
-      if (Math.abs(x.shutter / 50 - 1) > 0.02) expect(x.iso < 180 || x.iso > 7000).toBe(true);
+      if (Math.abs(x.shutter / 50 - 1) > 0.02) expect(x.iso).toBeGreaterThan(7000);
     }
   });
   it('never turns back: each setting only goes one way', () => {
     for (let k = 1; k < range.length; k++) {
       const [a, b] = [settingsFor(range[k - 1]!), settingsFor(range[k]!)];
+      expect(b.nd).toBeLessThanOrEqual(a.nd);
+      // Each ND step lets the ISO back up a little.
+      if (b.nd !== a.nd) continue;
       expect(b.iris).toBeLessThanOrEqual(a.iris + 1e-9);
       expect(b.iso).toBeGreaterThanOrEqual(a.iso - 1e-9);
       expect(b.shutter).toBeLessThanOrEqual(a.shutter + 1e-9);
@@ -72,7 +83,7 @@ describe('auto exposure', () => {
   it('off, it holds its settings whatever the light does', () => {
     const own = { ...cam, camera: { focalMm: 35, exposure: { iris: 4, iso: 800, shutter: 50 } } };
     const at = (pct: number) => buildScene3D(own, [own, person, light(pct)], []).settings;
-    expect(at(100)).toEqual({ iris: 4, iso: 800, shutter: 50, auto: false });
+    expect(at(100)).toEqual({ iris: 4, iso: 800, shutter: 50, nd: 0, auto: false });
     expect(at(10)).toEqual(at(100));
   });
   it('ignores broken settings from a file', () => {

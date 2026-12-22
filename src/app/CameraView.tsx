@@ -2,7 +2,7 @@
 // 3D turned off or not available, a flat sketch (see model/cameraView.ts) with gear in shot
 // outlined in red. Either way, gear that's in shot is listed.
 import { useRef, useState } from 'react';
-import { IRIS, ISO, nearest, settingsFor, settingsLabel, SHUTTER, STOPS_MAX, STOPS_MIN, stopsOf, type Settings } from '../model/cameraExposure';
+import { IRIS, ISO, ND, nearest, settingsFor, settingsLabel, SHUTTER, STOPS_MAX, STOPS_MIN, stopsOf, type Settings } from '../model/cameraExposure';
 import { cameraFrame, type FrameShape } from '../model/cameraView';
 import { lightColor, rgbCss } from '../model/color';
 import type { Actor, Item } from '../model/types';
@@ -107,7 +107,7 @@ export function HazeSlider() {
 
 /**
  * A camera's exposure: one slider that opens and closes the iris first, blending into ISO near
- * its ends and the shutter last, and a tick box to follow the light on what it points at.
+ * its ends (then ND when it's too bright, the shutter last when it's too dark), and a tick box to follow the light on what it points at.
  * `full` adds the three settings themselves.
  */
 export function ExposureControls({ cam, items, actors, full }: { cam: Item; items: Item[]; actors: Actor[]; full?: boolean }) {
@@ -115,7 +115,7 @@ export function ExposureControls({ cam, items, actors, full }: { cam: Item; item
   const now = sceneFor(cam, items, actors).settings;
   const { auto, ...own } = now;
   const set = (s: Settings) => setExposure(cam.id, { ...s, auto: false });
-  const pick = (label: string, key: keyof Settings, marks: typeof IRIS, before: string) => (
+  const pick = (label: string, key: 'iris' | 'iso' | 'shutter', marks: typeof IRIS, before: string) => (
     <label className="exposure-pick">
       <span>{label}</span>
       <select
@@ -171,6 +171,23 @@ export function ExposureControls({ cam, items, actors, full }: { cam: Item; item
           {pick('Iris', 'iris', IRIS, 'T')}
           {pick('ISO', 'iso', ISO, '')}
           {pick('Shutter', 'shutter', SHUTTER, '1/')}
+          <label className="exposure-pick">
+            <span>ND</span>
+            <select
+              aria-label="ND"
+              value={own.nd}
+              onChange={(e) => {
+                set({ ...own, nd: Number(e.target.value) });
+                slideEnd();
+              }}
+            >
+              {ND.map((n) => (
+                <option key={n.stops} value={n.stops}>
+                  {n.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       )}
     </div>

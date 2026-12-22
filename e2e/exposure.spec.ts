@@ -8,7 +8,7 @@ test('a camera is on auto exposure until its slider is moved, and undo brings au
   await expect(auto).toBeChecked();
   await cam.getByRole('slider', { name: 'Exposure' }).fill('-4');
   await expect(auto).not.toBeChecked();
-  await expect(cam.locator('.exposure-now')).toHaveText('T20 · ISO 320 · 1/50');
+  await expect(cam.locator('.exposure-now')).toHaveText('T20 · ISO 640 · 1/50');
   await page.locator('#undo').click();
   await expect(auto).toBeChecked();
 });
