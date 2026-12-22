@@ -8,7 +8,7 @@ import type { Actor, Item } from '../model/types';
 import { displayLabel, itemName } from './PlanCanvas';
 import { useCamera3D, View3D } from './camera3d/View3D';
 import type { CameraViewer } from './camera3d/viewer';
-import { IconClose, IconExport, IconFit } from './icons';
+import { IconChevron, IconClose, IconExport, IconFit } from './icons';
 
 const W = 320;
 const H = 180;
@@ -111,18 +111,48 @@ function saveView(v: CameraViewer | null, name: string) {
 }
 
 /**
- * The camera dock: the views of the cameras kept open, beside the plan, every one live (they
- * follow each change as it happens). Each can go full screen or close; one haze slider for all.
+ * The camera views window: floating over the plan, the views of the cameras kept open, every one
+ * live (they follow each change as it happens). Drag it by its header; fold it down to just the
+ * header. Each view can go full screen or close; one haze slider for all.
  */
 export function CameraDock({ items, actors }: { items: Item[]; actors: Actor[] }) {
   const { on, docked } = useCamera3D();
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const [folded, setFolded] = useState(false);
+  const box = useRef<HTMLElement>(null);
   const cams = docked.map((id) => items.find((i) => i.id === id && i.kind === 'camera')).filter((c): c is Item => !!c);
   if (!on || !cams.length) return null;
+  /** Dragging the header moves the window (kept inside the work area). */
+  const drag = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('button, input')) return;
+    const el = box.current;
+    const area = el?.parentElement?.getBoundingClientRect();
+    if (!el || !area) return;
+    const r = el.getBoundingClientRect();
+    const dx = e.clientX - r.left;
+    const dy = e.clientY - r.top;
+    const move = (m: PointerEvent) =>
+      setAt({
+        x: Math.min(area.width - r.width, Math.max(0, m.clientX - area.left - dx)),
+        y: Math.min(area.height - 48, Math.max(0, m.clientY - area.top - dy)),
+      });
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
   return (
-    <aside className="camera-dock" aria-label="Camera views">
-      <div className="camera-dock-head">
+    <aside ref={box} className={`camera-dock ${folded ? 'folded' : ''}`} aria-label="Camera views" style={at ? { left: at.x, top: at.y } : undefined}>
+      <div className="camera-dock-head" onPointerDown={drag}>
         <span className="camera-dock-title">Cameras</span>
         <HazeSlider />
+        <button className="icon-btn" onClick={() => setFolded((f) => !f)} aria-label={folded ? 'Show the camera views' : 'Fold the camera views'} aria-expanded={!folded} title={folded ? 'Show' : 'Fold'}>
+          <span className={`fold-caret ${folded ? 'down' : ''}`}>
+            <IconChevron />
+          </span>
+        </button>
       </div>
       <div className="camera-dock-list">
         {cams.map((cam) => (

@@ -212,6 +212,8 @@ interface Prefs {
   /** The 3D camera view (on unless turned off), and its haze, 0–1. */
   camera3d?: boolean;
   haze?: number;
+  /** Cameras pinned in the floating camera views window. */
+  docked?: string[];
   /** Image export settings. */
   exportOpts?: ExportOptions;
 }
@@ -661,6 +663,8 @@ export function App() {
     if (window.matchMedia?.('(max-width: 520px)').matches) setSheetOpen(false);
     const isSet = item.kind === 'set';
     sd({ type: 'add', setItems: isSet ? [item] : [], items: isSet ? [] : [item] });
+    // A new camera's view opens in the camera window straight away.
+    if (item.kind === 'camera' && prefs.camera3d !== false) camera3d.dock(item.id);
     // Adding from a category's panel stays there; in All it stays in All.
     if (mode !== 'all') setMode(modeOf(item));
     setSelected(item.id);
@@ -924,7 +928,9 @@ export function App() {
   };
 
   /** Cameras kept open in the dock beside the plan (live 3D views; a few at most). */
-  const [docked, setDocked] = useState<string[]>([]);
+  // Kept with the device's settings, so the pinned views come back after a reload.
+  const docked = prefs.docked ?? [];
+  const setDocked = (f: (d: string[]) => string[]) => setPrefs((p) => ({ ...p, docked: f(p.docked ?? []) }));
   const dockMax = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 520px)').matches ? 2 : 4;
   const camera3d = useMemo(
     () => ({ on: prefs.camera3d !== false, haze: prefs.haze ?? 0.35, setHaze: (h: number) => setPrefs((p) => ({ ...p, haze: h })), docked,
@@ -936,7 +942,7 @@ export function App() {
       },
       undock: (id: string) => setDocked((d) => d.filter((x) => x !== id)),
     }),
-    [prefs.camera3d, prefs.haze, docked, dockMax],
+    [prefs.camera3d, prefs.haze, prefs.docked, dockMax],
   );
 
   /** "Open project file…" from the File menu picks a file through this hidden input. */
