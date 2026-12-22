@@ -70,6 +70,7 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
     let last = performance.now();
     let frame = 0;
     let locked = false;
+    let caught = 0;
     const stop = () => setOn(false);
     stopOther?.();
     stopOther = stop;
@@ -113,8 +114,12 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       // Esc lets go of the mouse, and of the camera.
       if (locked && !now) stop();
       locked = now;
+      caught = performance.now();
     };
-    const mouse = (e: MouseEvent) => locked && look(e.movementX, e.movementY);
+    const mouse = (e: MouseEvent) => {
+      // Catching the mouse can report a jump to the middle of the picture: not a turn of the camera.
+      if (locked && performance.now() - caught > 150) look(e.movementX, e.movementY);
+    };
     // Without the mouse captured (touch, or not allowed here): drag on the picture.
     let drag: { id: number; x: number; y: number } | null = null;
     const press = (e: PointerEvent) => {
