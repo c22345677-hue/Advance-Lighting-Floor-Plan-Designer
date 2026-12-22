@@ -12,6 +12,9 @@
 // forward-scattering phase so beams glow when you look into them), and each beam is cut where
 // its own light is blocked (a depth map from the light), so a person in the beam throws a
 // shadow through the haze. Distant things fade into it.
+//
+// Around the set is light grey air, as bright as the exposure makes it; the floor, with the
+// plan's grid on it, fades out into it.
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { Camera } from '@babylonjs/core/Cameras/camera';
@@ -36,9 +39,10 @@ import { Effect } from '@babylonjs/core/Materials/effect';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import { PassPostProcess } from '@babylonjs/core/PostProcesses/passPostProcess';
-import type { Gear3D, Light3D, Person3D, Scene3D } from '../../model/scene3d';
+import { FLOOR, type Gear3D, type Light3D, type Person3D, type Scene3D } from '../../model/scene3d';
 import { headAt, humanParts, lookOf, partKey, whenSculpted, type Look, type Part } from './human';
 import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
@@ -79,6 +83,11 @@ const HAZE_GAIN = 0.06;
 const HAZE_PER_M = 0.16;
 const MAX_HAZE_LIGHTS = 4;
 const FAR = 60;
+/** The floor around the camera, m, and one repeat of the grid on it. */
+const FLOOR_M = 100;
+const GRID_M = 5;
+/** The air at the metered exposure: light grey, as shown on screen. */
+const AIR = [0.74, 0.75, 0.765];
 /** The largest triangles people are sculpted with (see `Look.grain`). */
 const ROUGH = 3;
 
@@ -225,7 +234,8 @@ void main(void) {
     for (int j = -1; j <= 1; j++)
       v += texture2D(textureSampler, vUV + vec2(float(i), float(j)) * texel * 1.5).rgb * (i == 0 && j == 0 ? 0.2 : 0.1);
   float dist = min(unpackDepth(texture2D(camDepth, vUV)) * camFar, 40.0);
-  float T = exp(-density * 0.6 * dist);
+  // What's close stays clear; the haze between only shows with distance.
+  float T = exp(-density * 0.6 * max(0.0, dist - 3.0));
   // A touch of noise breaks up any remaining steps.
   float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
   vec3 haze = clamp(v + n / 255.0, 0.0, 1.0);
@@ -262,7 +272,9 @@ export class CameraViewer {
   private composite: PostProcess;
   private exposure = 1;
 
-  private hazeColor = new Color3(0, 0, 0);
+  private air = new Color3(0, 0, 0);
+  private floor: PBRMaterial;
+  private ground: Mesh;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -271,7 +283,6 @@ export class CameraViewer {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: false, powerPreference: 'high-performance' }, false);
     this.engine.setHardwareScalingLevel(1 / (Math.min(2, window.devicePixelRatio || 1) * q.scale));
     const scene = (this.scene = new Scene(this.engine));
-    scene.clearColor = new Color4(0.035, 0.037, 0.042, 1);
     scene.skipPointerMovePicking = true;
     scene.imageProcessingConfiguration.toneMappingEnabled = true;
     scene.imageProcessingConfiguration.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
@@ -283,8 +294,9 @@ export class CameraViewer {
     this.ambient = new HemisphericLight('ambient', new Vector3(0, 1, 0), scene);
     this.ambient.groundColor = new Color3(0.4, 0.4, 0.4);
 
-    const ground = CreateGround('floor', { width: 120, height: 120 }, scene);
-    ground.material = this.mat('#6e6a64', 0.92);
+    const ground = (this.ground = CreateGround('floor', { width: FLOOR_M, height: FLOOR_M }, scene));
+    this.floor = this.floorMaterial();
+    ground.material = this.floor;
     ground.receiveShadows = true;
     ground.isPickable = false;
     this.solids.push(ground);
@@ -303,7 +315,7 @@ export class CameraViewer {
       e.setFloat('camFar', FAR);
       e.setFloat('density', this.haze * HAZE_PER_M);
       e.setFloat('exposure', this.exposure);
-      e.setColor3('hazeColor', this.hazeColor);
+      e.setColor3('hazeColor', this.air);
       e.setFloat2('texel', 1 / Math.max(1, this.hazePass.width), 1 / Math.max(1, this.hazePass.height));
     };
 
@@ -312,6 +324,77 @@ export class CameraViewer {
       this.scene.render();
       this.dirty = !this.scene.isReady();
     });
+  }
+
+  /** Grey, with the plan's grid (50 cm, stronger every 1 m and 5 m), fading out far away. */
+  private floorMaterial(): PBRMaterial {
+    const m = new PBRMaterial('floor', this.scene);
+    m.albedoColor = col(FLOOR).toLinearSpace();
+    m.roughness = 0.92;
+    m.metallic = 0;
+    m.environmentIntensity = 0;
+    m.maxSimultaneousLights = this.q.maxLights;
+    m.useRadianceOverAlpha = false;
+    m.useSpecularOverAlpha = false;
+    m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+    const fade = new DynamicTexture('floorFade', 256, this.scene, true);
+    const f = fade.getContext() as CanvasRenderingContext2D;
+    const g = f.createRadialGradient(128, 128, 0, 128, 128, 126);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.2, 'rgba(255,255,255,1)');
+    g.addColorStop(0.45, 'rgba(255,255,255,0.45)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    f.clearRect(0, 0, 256, 256);
+    f.fillStyle = g;
+    f.fillRect(0, 0, 256, 256);
+    fade.update();
+    fade.hasAlpha = true;
+    m.opacityTexture = fade;
+    return m;
+  }
+
+  private gridTexture(): DynamicTexture {
+    const px = 1024;
+    const t = new DynamicTexture('grid', px, this.scene, true);
+    const g = t.getContext() as CanvasRenderingContext2D;
+    g.fillStyle = FLOOR;
+    g.fillRect(0, 0, px, px);
+    const lines = (everyM: number, wide: number, color: string) => {
+      g.fillStyle = color;
+      for (let k = 0; k <= GRID_M / everyM; k++) {
+        const at = (k * everyM * px) / GRID_M - wide / 2;
+        g.fillRect(at, 0, wide, px);
+        g.fillRect(0, at, px, wide);
+      }
+    };
+    lines(0.5, 3, '#54565a');
+    lines(1, 5, '#37393d');
+    lines(5, 8, '#1d1f22');
+    t.update();
+    t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE;
+    t.anisotropicFilteringLevel = 16;
+    t.uScale = t.vScale = FLOOR_M / GRID_M;
+    return t;
+  }
+
+  /** The grid on the floor, on or off with the plan's. */
+  setGrid(on: boolean) {
+    if (on === !!this.floor.albedoTexture) return;
+    this.floor.albedoTexture?.dispose();
+    this.floor.albedoTexture = on ? this.gridTexture() : null;
+    this.floor.albedoColor = on ? new Color3(1, 1, 1) : col(FLOOR).toLinearSpace();
+    this.placeFloor();
+    this.dirty = true;
+  }
+
+  /** The floor goes along with the camera; its grid stays where it is on the plan. */
+  private placeFloor() {
+    const { x, z } = this.camera.position;
+    this.ground.position.set(x, 0, z);
+    const t = this.floor.albedoTexture as Texture | null;
+    if (!t) return;
+    t.uOffset = (x / GRID_M) % 1;
+    t.vOffset = (z / GRID_M) % 1;
   }
 
   private hazeSize() {
@@ -646,6 +729,11 @@ export class CameraViewer {
   private expose(d: Scene3D) {
     this.exposure = EXPOSURE_K / luxOf(d.settings);
     this.scene.imageProcessingConfiguration.exposure = this.exposure;
+    // The air brightens and darkens with the exposure; with no light on at all it's nearly black.
+    const open = (d.keyLux / luxOf(d.settings)) * (d.lights.length ? 1 : 0.005);
+    const [r, g, b] = AIR.map((v) => (1 - (1 - v ** 2.2) ** open) ** (1 / 2.2));
+    this.air = new Color3(r, g, b);
+    this.scene.clearColor = new Color4(r, g, b, 1);
   }
 
   update(d: Scene3D) {
@@ -700,19 +788,15 @@ export class CameraViewer {
     this.expose(d);
     // With no lights on the frame is nearly black: just a faint light from above, so the set
     // can still be made out.
-    this.ambient.intensity = d.lights.length ? d.keyLux * 0.012 : d.keyLux * 0.022;
+    this.ambient.intensity = d.lights.length ? d.keyLux * 0.02 : d.keyLux * 0.022;
 
     // Lights: the strongest ones (as seen from the subject's side) get shaded, the strongest of those cast shadows.
     const ranked = [...d.lights].sort((a, b) => b.candela - a.candela).slice(0, this.q.maxLights - 1);
     const keep = new Set(ranked.map((l) => l.id));
     for (const [id, e] of this.lights) if (!keep.has(id)) this.dropLight(id, e);
-    let tint = new Color3(0, 0, 0);
-    let tintW = 0;
     ranked.forEach((l, k) => {
       const e = this.lightFor(l, k < this.q.shadowLights);
       const c = new Color3(l.rgb[0] / 255, l.rgb[1] / 255, l.rgb[2] / 255);
-      tint = tint.add(c.scale(l.candela));
-      tintW += l.candela;
       // The fixture itself, its face bright, but not so bright that a coloured light burns to white.
       if (l.body) this.fixture(l, l.body, c, (1.8 * d.keyLux) / EXPOSURE_K, root, loose);
       e.light.position = W(l.pos, l.heightCm);
@@ -721,7 +805,6 @@ export class CameraViewer {
       e.light.specular = c;
       e.light.intensity = l.candela;
     });
-    this.hazeColor = tintW > 0 ? tint.scale(1 / tintW).scale(0.035 * Math.min(1, this.haze * 2)) : new Color3(0, 0, 0);
 
     // Everything solid casts shadows and shows in the depth maps.
     for (const e of this.lights.values()) {
@@ -825,6 +908,7 @@ export class CameraViewer {
     const fwd = new Vector3(Math.sin(r) * Math.cos(t), Math.sin(t), Math.cos(r) * Math.cos(t));
     this.camera.position = pos;
     this.camera.setTarget(pos.add(fwd));
+    this.placeFloor();
     this.camera.fov = rad(c.hfovDeg);
     const aspect = this.engine.getRenderWidth() / Math.max(1, this.engine.getRenderHeight());
     const vfov = 2 * Math.atan(Math.tan(rad(c.hfovDeg) / 2) / aspect);

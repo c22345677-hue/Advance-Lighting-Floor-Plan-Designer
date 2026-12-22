@@ -9,6 +9,8 @@ import type { CameraViewer } from './viewer';
 export const Camera3DSettings = createContext<{
   on: boolean;
   haze: number;
+  /** The plan's grid is showing (then it's on the 3D floor too). */
+  grid: boolean;
   setHaze: (h: number) => void;
   setExposure: (cameraId: string, e: CameraExposure) => void;
   /** A slider was let go: what follows is a new undo step. */
@@ -17,7 +19,7 @@ export const Camera3DSettings = createContext<{
   docked: string[];
   dock: (id: string) => void;
   undock: (id: string) => void;
-}>({ on: true, haze: 0.35, setHaze: () => {}, setExposure: () => {}, slideEnd: () => {}, docked: [], dock: () => {}, undock: () => {} });
+}>({ on: true, haze: 0.35, grid: true, setHaze: () => {}, setExposure: () => {}, slideEnd: () => {}, docked: [], dock: () => {}, undock: () => {} });
 export const useCamera3D = () => useContext(Camera3DSettings);
 
 /** Phones and small tablets get lighter shadows and haze (`?quality=low` or `high` in the address forces one). */
@@ -42,7 +44,7 @@ export function View3D({ cam, items, actors, onFail, viewerRef }: { cam: Item; i
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewer = useRef<CameraViewer | null>(null);
   const [ready, setReady] = useState(false);
-  const { haze } = useCamera3D();
+  const { haze, grid } = useCamera3D();
   const scene = sceneFor(cam, items, actors);
 
   useEffect(() => {
@@ -73,6 +75,7 @@ export function View3D({ cam, items, actors, onFail, viewerRef }: { cam: Item; i
     return () => cancelAnimationFrame(f);
   }, [scene, ready]);
   useEffect(() => viewer.current?.setHaze(haze), [haze, ready]);
+  useEffect(() => viewer.current?.setGrid(grid), [grid, ready]);
   useEffect(() => {
     const c = canvas.current;
     if (!c || !ready) return;

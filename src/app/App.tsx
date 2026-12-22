@@ -991,7 +991,7 @@ export function App() {
   const openCams = (all: Item[]) => all.filter((i) => i.kind === 'camera' && !i.hidden && !closedViews.includes(i.id)).slice(0, dockMax);
   const dockedKey = openCams(items).map((c) => c.id).join(',');
   const camera3d = useMemo(
-    () => ({ on: prefs.camera3d !== false, haze: scene.haze ?? prefs.haze ?? 0.35,
+    () => ({ on: prefs.camera3d !== false, haze: scene.haze ?? prefs.haze ?? 0.35, grid: prefs.grid !== false,
       setHaze: (haze: number) => dispatch({ type: 'scene', sceneId: scene.id, action: { type: 'haze', haze } }),
       setExposure: (id: string, exposure: CameraExposure) => dispatch({ type: 'scene', sceneId: scene.id, action: { type: 'exposure', id, exposure } }),
       slideEnd: () => dispatch({ type: 'slideEnd' }),
@@ -1017,7 +1017,7 @@ export function App() {
           return { ...p, closedViews: [...new Set([...closed, ...sceneCams.filter((x) => !closed.includes(x)).slice(dockMax), id])] };
         }),
     }),
-    [prefs.camera3d, prefs.haze, scene.id, scene.haze, dockedKey, sceneCams.join(','), dockMax],
+    [prefs.camera3d, prefs.haze, prefs.grid, scene.id, scene.haze, dockedKey, sceneCams.join(','), dockMax],
   );
 
   /** "Open project file…" from the File menu picks a file through this hidden input. */

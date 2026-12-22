@@ -150,7 +150,8 @@ function subjectOf(cam: Item, items: readonly Item[], hfovDeg: number): Vec2 | n
   return best?.p ?? null;
 }
 
-const FLOOR = '#6e6a64';
+/** The floor's colour. */
+export const FLOOR = '#84868a';
 const luminance = (hex: string) => {
   const c = (k: number) => (parseInt(hex.slice(k, k + 2), 16) / 255) ** 2.2;
   return 0.2126 * c(1) + 0.7152 * c(3) + 0.0722 * c(5);
