@@ -54,16 +54,17 @@ const tint = (c: [number, number, number], to: RGB, t: number) => {
 // ---- Head -----------------------------------------------------------------------------------
 // Origin between the eyes; x to their left/right (symmetric), y up, z out of the face.
 
-const EYE: P3 = [3.2, 0, 6.5];
-const EYE_R = 1.72;
+const EYE: P3 = [3.2, 0, 6.82];
+const EYE_R = 1.4;
 /** The opening between the lids: half its width, and its height above and below the middle. */
-const OPEN = { w: 1.5, up: 0.52, down: 0.7 };
+const OPEN = { w: 1.22, up: 0.43, down: 0.57 };
 /** 1 at the edge of the opening, less inside (x to the eye's middle, y up). */
 const eyeEdge = (ex: number, y: number) => {
   return Math.hypot(ex / OPEN.w, y / (y > 0 ? OPEN.up : OPEN.down));
 };
 
-function headSdf(female: boolean) {
+/** `ears` off: long hair lies flat over where they'd be. */
+function headSdf(female: boolean, ears = true) {
   const jaw = female ? 0.86 : 0.95;
   const neckR = female ? 4.0 : 4.95;
   const lip = female ? 1.18 : 1;
@@ -108,7 +109,7 @@ function headSdf(female: boolean) {
     }
     // Ears: wide at the top and narrowing to the lobe, leaning back and standing off behind;
     // a rolled rim round a hollow, with the little flap in front of it.
-    if (x > 5 && z < 4) {
+    if (ears && x > 5 && z < 4) {
       const v = y + 1.5;
       const u = z + 0.75 + v * 0.22;
       const w = x - 7.3 + (u + 1) * 0.36;
@@ -148,31 +149,31 @@ function hairSdf(style: HairStyle) {
     };
     switch (style) {
       case 'buzz':
-        return smax(skull(0.28), -scalp(x, y, z, 0.3), 0.25);
+        return smax(skull(0.22), -scalp(x, y, z, 0.3), 0.25);
       case 'curly': {
         const c = noise(sx * 0.6, y * 0.6, z * 0.6) * 0.8;
-        const d = smin(skull(1.35), ell(x, y - 7.2, z + 0.2, 7.2, 5.9, 8.2), 1.5) - c * 0.6;
+        const d = smin(skull(0.75), ell(x, y - 6.6, z + 0.3, 6.9, 5.6, 7.9), 1.3) - c * 0.45;
         return smax(d, -scalp(x, y, z), 0.9);
       }
       case 'side': {
         // Longer on top, swept from a parting on one side; close at the sides.
         const top = step(3.5, 8, y);
-        let d = skull(mix(0.5, 1.05, top));
-        d = smin(d, ell(sx + 1.0, y - 9.0, z - 2.4, 5.4, 3.2, 5.6), 2.2);
-        d -= locks(sx, y, z) * grow * mix(0.2, 0.6, top);
+        let d = skull(mix(0.3, 0.5, top));
+        d = smin(d, ell(sx + 0.9, y - 8.3, z - 2.0, 5.2, 3.1, 5.4), 1.3);
+        d -= locks(sx, y, z) * grow * mix(0.15, 0.4, top);
         return smax(d, -scalp(x, y, z), 0.7);
       }
       case 'bob':
       case 'long': {
         const end = style === 'bob' ? -10.5 : -21;
-        let d = skull(1.15);
+        let d = skull(0.6);
         // The curtain: down the sides and back, open in front.
         const drop = Math.max(0, -y);
-        const back = ell(x, 0, z + 2.4, 8.5 + drop * (style === 'bob' ? 0.09 : 0.05), 100, 8.6 - drop * 0.06);
+        const back = ell(x, 0, z + 2.4, 7.8 + drop * (style === 'bob' ? 0.06 : 0.03), 100, 8.0 - drop * 0.06);
         const ragged = end + 0.5 * noise(Math.atan2(x, z + 1.5) * 4, 2, 2) + 0.05 * Math.max(0, z) ** 2;
         const curtain = smax(smax(back, y - 3, 3), ragged - y, style === 'long' ? 3.5 : 2);
         d = smin(d, curtain, 1.5);
-        d -= locks(sx, y, z) * 0.5;
+        d -= locks(sx, y, z) * 0.38;
         const part = Math.exp(-(((sx - 1.2) / 0.5) ** 2)) * step(7, 10, y) * step(-5, 1, z);
         d += part * 0.3;
         // Open over the face; the front locks frame the cheeks and pass in front of the ears.
@@ -182,7 +183,7 @@ function hairSdf(style: HairStyle) {
         return smax(smax(smax(d, -face, 0.8), under, 1.6), neck, 0.8);
       }
       case 'bun': {
-        let d = skull(0.6) - locks(sx, y, z) * 0.16 * grow;
+        let d = skull(0.38) - locks(sx, y, z) * 0.14 * grow;
         d = smax(d, -scalp(x, y, z, -0.2), 0.45);
         const knot = ell(sx - KNOT[0], y - KNOT[1], z - KNOT[2], 3.3, 3.1, 2.9);
         return smin(d, knot - 0.22 * Math.sin(Math.atan2(y - 7.6, sx) * 3 + z * 1.6), 0.6);
@@ -190,9 +191,9 @@ function hairSdf(style: HairStyle) {
       default: {
         // Short: fuller on top, faded into the neck, a little texture forward.
         const top = step(2, 9, y);
-        const tex = locks(sx, y, z) * 0.6 * grow;
-        let d = skull(mix(0.35, 1.15, top));
-        d = smin(d, ell(sx, y - 8.7, z - 2.2, 5.6, 3.1, 5.4), 2.2);
+        const tex = locks(sx, y, z) * 0.45 * grow;
+        let d = skull(mix(0.28, 0.5, top));
+        d = smin(d, ell(sx, y - 8.1, z - 1.9, 5.3, 3.0, 5.2), 1.2);
         return smax(d - tex * mix(0.2, 1, top), -scalp(x, y, z), 0.6);
       }
     }
@@ -259,7 +260,7 @@ function trueMouth(face: Geometry, f: (x: number, y: number, z: number) => numbe
 
 function* headParts(o: Look): Generator<Part> {
   const cell = 0.27 * o.grain;
-  const f = headSdf(o.female);
+  const f = headSdf(o.female, o.hair !== 'long' && o.hair !== 'bob');
   const blush: RGB = [o.skin[0] * 1.02, o.skin[1] * 0.72, o.skin[2] * 0.66];
   const deep: RGB = [o.skin[0] * 0.55, o.skin[1] * 0.42, o.skin[2] * 0.36];
   // Lips are their own skin, a little deeper and rosier.

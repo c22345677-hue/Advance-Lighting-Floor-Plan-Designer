@@ -61,7 +61,7 @@ function falling(partX: number, partZ: number, wave: number): Flow {
     if (near !== undefined) az -= Math.round((az - near) / TAU) * TAU;
     const along = Math.hypot(dx, dz) - y + 10;
     // Round the front edge of the hair the strands go on side by side, inwards.
-    const inward = Math.max(0, 8.5 - Math.hypot(x, ((z + 2.4) * 8.5) / 8.6)) * step(4, -1, y) * step(-3, 1.5, z);
+    const inward = Math.max(0, 7.8 - Math.hypot(x, ((z + 2.4) * 7.8) / 8.0)) * step(4, -1, y) * step(-3, 1.5, z);
     const u = az * R + Math.sign(az) * inward * 1.5;
     return [u + wave * (Math.sin(along * 0.33 + u * 0.3) + 0.5 * Math.sin(along * 0.61 - u * 0.5)), along, az];
   };
