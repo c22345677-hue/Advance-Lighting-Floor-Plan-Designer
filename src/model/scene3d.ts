@@ -60,6 +60,8 @@ export interface Camera3D {
   rotationDeg: number;
   /** Horizontal angle of view, degrees (16:9 frame). */
   hfovDeg: number;
+  /** Tilt, degrees (up +): framed so the subject's eyes sit on the upper third. */
+  pitchDeg: number;
 }
 
 export interface Scene3D {
@@ -128,7 +130,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   const items = sceneItems.filter((i) => !i.hidden);
   const lit = withBounces(items);
   const hfovDeg = horizontalFovDeg(cam.camera?.focalMm ?? DEFAULT_LENS_MM);
-  const camera: Camera3D = { pos: cam.pos, heightCm: EYE_HEIGHT_CM, rotationDeg: cam.rotationDeg, hfovDeg };
+  const camera: Camera3D = { pos: cam.pos, heightCm: EYE_HEIGHT_CM, rotationDeg: cam.rotationDeg, hfovDeg, pitchDeg: 0 };
 
   // Solids: everything that blocks light in the plan, given a sensible height.
   const solids: Solid[] = [];
@@ -208,6 +210,13 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   // from behind (rims, backlights) light the side turned away, so they barely count, as when a
   // DP meters the key: spotting a backlight doesn't darken the picture.
   const subject = subjectOf(cam, items, hfovDeg);
+  // Frame the subject like an operator would: eyes (about 165 cm up) on the upper third line.
+  const dist = Math.hypot(subject.x - cam.pos.x, subject.y - cam.pos.y);
+  if (dist > 50 && items.some((i) => i.kind === 'person' && Math.hypot(i.pos.x - subject.x, i.pos.y - subject.y) < 1)) {
+    const vHalf = Math.atan(Math.tan(toRad(hfovDeg) / 2) / (16 / 9));
+    const toEyes = Math.atan((165 - camera.heightCm) / dist);
+    camera.pitchDeg = ((toEyes - vHalf / 3) * 180) / Math.PI;
+  }
   const toCam = unit({ x: cam.pos.x - subject.x, y: cam.pos.y - subject.y });
   let keyLux = 0;
   let all = 0;

@@ -25,6 +25,7 @@ import type { Light } from '@babylonjs/core/Lights/light';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import '@babylonjs/core/Materials/multiMaterial';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
@@ -286,6 +287,63 @@ export class CameraViewer {
     return m;
   }
 
+  /**
+   * A person about 1.75 m tall, built from shaped parts: shoes, legs and hips in trousers, a
+   * torso and sleeves in their colour, hands, neck and head in a skin tone, hair, and a nose so
+   * it's clear which way they face. Merged into one mesh (one draw) per person.
+   */
+  private person(id: string, clothing: string): Mesh {
+    const scene = this.scene;
+    const h = [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+    const skin = SKIN[h % SKIN.length]!;
+    const hairCol = HAIR[(h >>> 3) % HAIR.length]!;
+    const trousers = Color3.Lerp(col(clothing), col('#1d2230'), 0.6).toHexString();
+    const parts: Mesh[] = [];
+    const part = (m: Mesh, hex: string, rough = 0.85) => {
+      m.material = this.mat(hex, rough);
+      parts.push(m);
+      return m;
+    };
+    for (const s of [-1, 1]) {
+      const shoe = part(CreateBox(`${id}-shoe`, { width: 0.1, height: 0.07, depth: 0.27 }, scene), '#26272a', 0.6);
+      shoe.position = new Vector3(s * 0.1, 0.035, 0.04);
+      const leg = part(CreateCapsule(`${id}-leg`, { height: 0.9, radiusTop: 0.078, radiusBottom: 0.052, tessellation: 10, subdivisions: 1 }, scene), trousers);
+      leg.position = new Vector3(s * 0.098, 0.5, 0);
+      const arm = part(CreateCapsule(`${id}-arm`, { height: 0.64, radiusTop: 0.052, radiusBottom: 0.04, tessellation: 10, subdivisions: 1 }, scene), clothing);
+      arm.position = new Vector3(s * 0.205, 1.17, 0);
+      arm.rotation.z = s * 0.06;
+      const hand = part(CreateSphere(`${id}-hand`, { diameter: 0.09, segments: 8 }, scene), skin, 0.6);
+      hand.position = new Vector3(s * 0.228, 0.83, 0.01);
+      hand.scaling = new Vector3(0.7, 1.2, 1);
+    }
+    // Shoulders and pelvis: rounded bars across, joining arms and legs to the body.
+    const shoulders = part(CreateCapsule(`${id}-shoulders`, { height: 0.46, radius: 0.068, tessellation: 12, subdivisions: 1 }, scene), clothing);
+    shoulders.rotation.z = Math.PI / 2;
+    shoulders.scaling = new Vector3(1, 1, 0.8);
+    shoulders.position = new Vector3(0, 1.455, 0);
+    const hips = part(CreateCapsule(`${id}-hips`, { height: 0.3, radius: 0.092, tessellation: 12, subdivisions: 1 }, scene), trousers);
+    hips.rotation.z = Math.PI / 2;
+    hips.scaling = new Vector3(1, 1, 0.9);
+    hips.position = new Vector3(0, 0.94, 0);
+    const torso = part(CreateCapsule(`${id}-torso`, { height: 0.62, radiusTop: 0.175, radiusBottom: 0.145, tessellation: 14, subdivisions: 2 }, scene), clothing);
+    torso.scaling = new Vector3(1.05, 1, 0.62);
+    torso.position = new Vector3(0, 1.23, 0);
+    const neck = part(CreateCylinder(`${id}-neck`, { height: 0.1, diameter: 0.1, tessellation: 10 }, scene), skin, 0.6);
+    neck.position = new Vector3(0, 1.56, 0);
+    const head = part(CreateSphere(`${id}-head`, { diameter: 0.21, segments: 20 }, scene), skin, 0.6);
+    head.scaling = new Vector3(0.82, 1.08, 0.95);
+    head.position = new Vector3(0, 1.67, 0.005);
+    // Hair over the top and back of the head; set back so its line across the forehead is clean.
+    const hair = part(CreateSphere(`${id}-hair`, { diameter: 0.22, segments: 20 }, scene), hairCol, 0.95);
+    hair.scaling = new Vector3(0.9, 0.9, 0.96);
+    hair.position = new Vector3(0, 1.715, -0.034);
+    const nose = part(CreateSphere(`${id}-nose`, { diameter: 0.03, segments: 6 }, scene), skin, 0.6);
+    nose.scaling = new Vector3(0.75, 1.1, 1);
+    nose.position = new Vector3(0, 1.655, 0.094);
+    const merged = Mesh.MergeMeshes(parts, true, true, undefined, false, true);
+    return merged ?? parts[0]!;
+  }
+
   private depthMaterial(name: string) {
     const m = new ShaderMaterial(name, this.scene, { vertex: 'lfpdDepth', fragment: 'lfpdDepth' }, { attributes: ['position'], uniforms: ['world', 'vp', 'eye', 'far'] });
     m.backFaceCulling = false;
@@ -339,16 +397,10 @@ export class CameraViewer {
       add(m);
     }
     for (const p of d.people) {
-      const body = CreateCapsule(`${p.id}-body`, { height: 1.5, radius: 0.2, tessellation: 12, subdivisions: 2 }, scene);
-      body.scaling = new Vector3(1.2, 1, 0.7);
-      body.position = W(p.pos, 75);
-      body.rotation.y = rad(p.rotationDeg);
-      body.material = this.mat(p.color, 0.9);
-      add(body);
-      const head = CreateSphere(`${p.id}-head`, { diameter: 0.23, segments: 12 }, scene);
-      head.position = W(p.pos, 162);
-      head.material = this.mat('#c39a7c', 0.6);
-      add(head);
+      const person = this.person(p.id, p.color);
+      person.position = W(p.pos, 0);
+      person.rotation.y = rad(p.rotationDeg);
+      add(person);
     }
     for (const p of d.props) {
       const b = CreateBox(p.id, { width: p.w / 100, depth: p.d / 100, height: p.h / 100 }, scene);
@@ -521,7 +573,8 @@ export class CameraViewer {
     const c = d.camera;
     const r = rad(c.rotationDeg);
     const pos = W(c.pos, c.heightCm);
-    const fwd = new Vector3(Math.sin(r), 0, Math.cos(r));
+    const t = rad(c.pitchDeg);
+    const fwd = new Vector3(Math.sin(r) * Math.cos(t), Math.sin(t), Math.cos(r) * Math.cos(t));
     this.camera.position = pos;
     this.camera.setTarget(pos.add(fwd));
     this.camera.fov = rad(c.hfovDeg);
@@ -601,6 +654,10 @@ function shapeCone(s: SpotLight, l: Light3D) {
   s.angle = rad(Math.min(170, l.coneDeg * 1.35));
   s.innerAngle = rad(Math.min(150, l.coneDeg * (0.85 - 0.6 * softness(l))));
 }
+
+/** Skin tones and hair colours, picked per person so a cast isn't all alike. */
+const SKIN = ['#c69c7d', '#8d5f45', '#e2b899', '#6b4532', '#b07d5b', '#f0c9aa'];
+const HAIR = ['#2b211b', '#4a3222', '#141414', '#7a5a35', '#3b2a20', '#a7855a'];
 
 /** An upright prism over a convex footprint (plan cm), from h0 to h1 cm, with flat faces. */
 function prism(name: string, pts: Vec2[], h0: number, h1: number, scene: Scene): Mesh {
