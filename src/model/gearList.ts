@@ -25,7 +25,7 @@ export function gearUsage(items: readonly Item[]): Map<string, number> {
   for (const i of items) {
     if (i.kind !== 'light') continue;
     if (i.catalogId && !i.catalogId.startsWith('generic.')) bump(key('fixture', i.catalogId));
-    for (const m of i.light?.modifierIds ?? []) bump(key('modifier', m));
+    for (const m of i.light?.modifierIds ?? []) if (!m.startsWith('generic.')) bump(key('modifier', m));
     if (i.light?.standId) bump(key('stand', i.light.standId));
   }
   return used;

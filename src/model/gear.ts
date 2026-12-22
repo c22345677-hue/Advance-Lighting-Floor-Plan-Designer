@@ -1,6 +1,7 @@
 // Links placed items to the gear catalogue: fixture lookup, power totals, rig weight, stands.
 import { FIXTURES, MODIFIERS, STANDS } from '../catalog/data';
 import { isWeatherSealed, riggingPicks, sizeClass, type SizeClass } from '../catalog/classify';
+import { STAND_IN_MODIFIERS } from '../catalog/standIns';
 import { rigWeightKg } from '../catalog/modifiers';
 import type { Fixture, Modifier, Stand } from '../catalog/schema';
 import { libraryItem, type Shape } from '../library/items';
@@ -8,7 +9,7 @@ import { noteTextHeight } from './notes';
 import type { Item } from './types';
 
 const FIXTURE_BY_ID = new Map(FIXTURES.map((f) => [f.id, f]));
-const MODIFIER_BY_ID = new Map(MODIFIERS.map((m) => [m.id, m]));
+const MODIFIER_BY_ID = new Map([...MODIFIERS, ...STAND_IN_MODIFIERS].map((m) => [m.id, m]));
 const STAND_BY_ID = new Map(STANDS.map((s) => [s.id, s]));
 
 export const fixtureById = (id: string | undefined): Fixture | undefined => (id ? FIXTURE_BY_ID.get(id) : undefined);

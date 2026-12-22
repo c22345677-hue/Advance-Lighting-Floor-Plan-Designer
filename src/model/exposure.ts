@@ -77,7 +77,7 @@ export function lightLumens(light: Item): { lumens: number; estimated: boolean }
   const f = itemFixture(light);
   if (f?.powerW) return { lumens: f.powerW * EFFICACY.led, estimated: false };
   const s = STAND_IN[light.catalogId ?? ''] ?? { w: 100, tech: 'led' as const };
-  return { lumens: s.w * EFFICACY[s.tech], estimated: true };
+  return { lumens: (light.light?.lampW ?? s.w) * EFFICACY[s.tech], estimated: true };
 }
 
 const solidAngle = (beamDeg: number) => (beamDeg >= 360 ? 4 * Math.PI : 2 * Math.PI * (1 - Math.cos(((beamDeg / 2) * Math.PI) / 180)));

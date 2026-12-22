@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { bestBatteryOutputPct, isFullyWeatherSealed, isWeatherSealed, sizeClass } from '../catalog/classify';
 import { modifiersFor } from '../catalog/modifiers';
+import { standInModifiers } from '../catalog/standIns';
+import { COB_HEADS, isCobStandIn, isMainModifier, withAccessory, withCobHead, withMainModifier } from '../model/standInModifiers';
 import { MODIFIERS } from '../catalog/data';
-import type { Fixture } from '../catalog/schema';
+import type { Fixture, Modifier, ModifierType } from '../catalog/schema';
 import { FABRIC_KIND_LABEL, FABRICS, takesFabric, type FabricKind } from '../library/fabrics';
 import { isOpening, libraryItem } from '../library/items';
 import { DEFAULT_WALL_CM, wallLength } from '../model/walls';
@@ -606,7 +608,7 @@ function LightSection({
     const fits = new Set(modifiersFor(f, MODIFIERS).map((m) => m.id));
     onUpdate({
       catalogId: f.id,
-      light: { ...item.light, modifierIds: (item.light?.modifierIds ?? []).filter((id) => fits.has(id)) },
+      light: { ...item.light, lampW: undefined, modifierIds: (item.light?.modifierIds ?? []).filter((id) => fits.has(id)) },
     });
     setPicking(false);
   };
@@ -634,7 +636,7 @@ function LightSection({
         )}
       </Section>
 
-      {fixture && <ModifierSection item={item} fixture={fixture} gear={gear} setLight={setLight} />}
+      <ModifierSection item={item} fixture={fixture} gear={gear} setLight={setLight} onUpdate={onUpdate} />
       <RigSection item={item} setLight={setLight} />
       {fixture && <StandSection item={item} gear={gear} setLight={setLight} />}
 
@@ -1282,61 +1284,122 @@ function FixtureCard({ f }: { f: Fixture }) {
   );
 }
 
+const MODIFIER_TYPE_LABEL: Record<ModifierType, string> = {
+  reflector: 'Reflectors',
+  softbox: 'Softboxes',
+  lantern: 'Lanterns',
+  dome: 'Domes',
+  fresnel: 'Fresnel lenses',
+  projection: 'Projection lenses',
+  'parallel-beam': 'Parallel beam',
+  grid: 'Grids',
+  barndoors: 'Barn doors',
+  diffusion: 'Diffusion',
+  skirt: 'Skirts',
+  adapter: 'Adapters',
+  other: 'Other',
+};
+const modifierName = (m: Modifier) => (m.brand ? `${m.brand} ${m.model} · ${kg(m.weightKg)}` : m.model);
+
+function ModifierOptions({ list }: { list: Modifier[] }) {
+  const types = (Object.keys(MODIFIER_TYPE_LABEL) as ModifierType[]).filter((t) => list.some((m) => m.type === t));
+  const options = (ms: Modifier[]) =>
+    ms.map((m) => (
+      <option key={m.id} value={m.id}>
+        {modifierName(m)}
+      </option>
+    ));
+  // Stand-ins have one of each, so they need no headings.
+  if (list.every((m) => !m.brand)) return <>{options(list)}</>;
+  return (
+    <>
+      {types.map((t) => (
+        <optgroup key={t} label={MODIFIER_TYPE_LABEL[t]}>
+          {options(list.filter((m) => m.type === t))}
+        </optgroup>
+      ))}
+    </>
+  );
+}
+
+/** What's on the front of the light: one modifier, swapped in one pick, and what goes on top of it. */
 function ModifierSection({
   item,
   fixture,
   gear,
   setLight,
+  onUpdate,
 }: {
   item: Item;
-  fixture: Fixture;
+  fixture: Fixture | undefined;
   gear: GearScope;
   setLight: (p: Partial<LightProps>) => void;
+  onUpdate: Props['onUpdate'];
 }) {
   const attached = itemModifiers(item);
   const ids = item.light?.modifierIds ?? [];
-  const list = limitingList(gear);
-  const options = modifiersFor(fixture, MODIFIERS)
-    .filter((m) => !ids.includes(m.id))
-    .filter((m) => !list || (avail(gear, 'modifier', m.id)?.left ?? 0) > 0)
-    .sort((a, b) => a.type.localeCompare(b.type) || (a.weightKg ?? 99) - (b.weightKg ?? 99));
+  const list = fixture ? limitingList(gear) : null;
+  const fits = fixture
+    ? modifiersFor(fixture, MODIFIERS)
+        .filter((m) => ids.includes(m.id) || !list || (avail(gear, 'modifier', m.id)?.left ?? 0) > 0)
+        .sort((a, b) => (a.weightKg ?? 99) - (b.weightKg ?? 99))
+    : standInModifiers(item.catalogId);
+  const cob = isCobStandIn(item);
+  const main = [...attached].reverse().find(isMainModifier);
+  const mains = fits.filter(isMainModifier);
+  if (main && !mains.includes(main)) mains.push(main);
+  const extras = attached.filter((m) => m !== main);
+  const addable = fits.filter((m) => !isMainModifier(m) && !ids.includes(m.id));
   const rig = itemRigWeightKg(item);
+  // Stand-ins that take nothing (a practical lamp, a balloon) have nothing to show here.
+  if (!fixture && !cob && !fits.length && !attached.length) return null;
 
   return (
-    <Section title="Modifiers">
-      {attached.map((m) => (
-        <div key={m.id} className="attached">
-          <span>
-            {m.model} <span className="muted">{kg(m.weightKg)}</span>
-          </span>
-          <button className="icon-btn" aria-label={`Remove ${m.model}`} onClick={() => setLight({ modifierIds: ids.filter((i) => i !== m.id) })}>
-            <IconClose />
-          </button>
-        </div>
-      ))}
-      {options.length > 0 ? (
-        <select
-          value=""
-          onChange={(e) => e.target.value && setLight({ modifierIds: [...ids, e.target.value] })}
-          aria-label="Add modifier"
-        >
-          <option value="">+ Add modifier ({options.length} fit)</option>
-          {options.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.type} · {m.brand} {m.model} · {kg(m.weightKg)}
+    <Section title="Attach modifier">
+      {cob ? (
+        <select id="light-modifier" aria-label="Attach modifier" value={item.catalogId} onChange={(e) => onUpdate(withCobHead(item, e.target.value))}>
+          {COB_HEADS.map((h) => (
+            <option key={h.catalogId} value={h.catalogId}>
+              {h.name}
             </option>
           ))}
         </select>
       ) : (
+        mains.length > 0 && (
+          <select id="light-modifier" aria-label="Attach modifier" value={main?.id ?? ''} onChange={(e) => setLight(withMainModifier(item, e.target.value || undefined))}>
+            <option value="">None</option>
+            <ModifierOptions list={mains} />
+          </select>
+        )
+      )}
+      {extras.map((m) => (
+        <div key={m.id} className="attached">
+          <span>
+            {m.model} {m.brand && <span className="muted">{kg(m.weightKg)}</span>}
+          </span>
+          <button className="icon-btn" aria-label={`Remove ${m.model}`} onClick={() => setLight(withAccessory(item, m.id, false))}>
+            <IconClose />
+          </button>
+        </div>
+      ))}
+      {addable.length > 0 && (
+        <select id="light-accessory" value="" onChange={(e) => e.target.value && setLight(withAccessory(item, e.target.value, true))} aria-label="Add grid, barn doors or other accessory">
+          <option value="">+ Add {addable.every((m) => m.type === 'grid') ? 'a grid' : 'grid, barn doors…'}</option>
+          <ModifierOptions list={addable} />
+        </select>
+      )}
+      {fixture && fits.length === 0 && !attached.length && (
         <p className="hint-text">
           {list ? 'No modifiers left on the gear list that fit this light.' : `No catalogued modifiers fit this light${fixture.mount ? ` (${fixture.mount} mount)` : ''}.`}
         </p>
       )}
-      <div className="rig-weight">
-        <span>Rig weight (head + modifiers)</span>
-        <b>{kg(rig)}</b>
-      </div>
-      {rig === null && <p className="hint-text">A weight is missing from the catalogue, so the total is unknown.</p>}
+      {fixture && (
+        <div className="rig-weight">
+          <span>Rig weight (head + modifiers)</span>
+          <b>{kg(rig)}</b>
+        </div>
+      )}
+      {fixture && rig === null && <p className="hint-text">A weight is missing from the catalogue, so the total is unknown.</p>}
     </Section>
   );
 }

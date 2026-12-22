@@ -93,6 +93,10 @@ export function ExportPanel({ projectName, sceneName, options, onProjectName, on
         </div>
       </div>
       <label className="field toggle">
+        <span className="field-label">Open camera views under the plan</span>
+        <input id="export-cameras" type="checkbox" checked={options.cameras !== false} onChange={(e) => set({ cameras: e.target.checked })} />
+      </label>
+      <label className="field toggle">
         <span className="field-label">Title on image</span>
         <input id="export-title" type="checkbox" checked={options.title} onChange={(e) => set({ title: e.target.checked })} />
       </label>

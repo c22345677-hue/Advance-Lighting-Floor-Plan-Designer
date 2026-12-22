@@ -171,7 +171,7 @@ export function sceneCounts(scene: SceneDoc, rules = true): Counts {
       }
       for (const id of item.light?.modifierIds ?? []) {
         const m = modifierById(id);
-        if (m) bump(c, { key: `modifier:${m.id}`, dept: 'lighting', name: `${m.brand} ${m.model}`, unitKg: m.weightKg, gear: { kind: 'modifier', id: m.id } });
+        if (m) bump(c, { key: `modifier:${m.id}`, dept: 'lighting', name: `${m.brand} ${m.model}`.trim(), unitKg: m.weightKg, gear: m.brand ? { kind: 'modifier', id: m.id } : undefined });
       }
       const s = standById(item.light?.standId);
       if (s) bump(c, { key: `stand:${s.id}`, dept: 'grip', name: `${s.brand} ${s.model}`, unitKg: s.weightKg, gear: { kind: 'stand', id: s.id } });

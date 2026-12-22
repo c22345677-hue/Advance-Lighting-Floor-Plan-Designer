@@ -10,6 +10,8 @@ export interface ExportOptions {
   quality: 'standard' | 'high';
   /** Project, scene, date and a scale bar along the bottom. */
   title: boolean;
+  /** The open camera views in a row under the plan (on unless turned off). */
+  cameras?: boolean;
 }
 
 export const DEFAULT_EXPORT: ExportOptions = { format: 'png', area: 'plan', quality: 'standard', title: true };
@@ -58,24 +60,49 @@ function scaleBar(pxPerCm: number): { cm: number; px: number } {
   return { cm: 5000, px: 5000 * pxPerCm };
 }
 
+/** Where the camera views go: one centred row, never wider than they need to be, labels underneath. */
+export function cameraRow(n: number, width: number, k: number): { w: number; h: number; label: number; gap: number; x0: number; height: number } {
+  const gap = Math.round(14 * k);
+  const w = n ? Math.floor(Math.min((width - gap * (n + 1)) / n, width * 0.42)) : 0;
+  const h = Math.round((w * 9) / 16);
+  const label = Math.round(26 * k);
+  return { w, h, label, gap, x0: Math.round((width - n * w - (n - 1) * gap) / 2), height: n ? gap + h + label : 0 };
+}
+
 /**
  * The plan as an image (PNG, or JPEG when `mime` says so): on the plan's own background, with the title strip along the bottom
  * when asked for. `pxPerCm` is the image's scale, for the scale bar.
  */
 export async function composeImage(
   plan: HTMLCanvasElement,
-  o: { title: string[] | null; pxPerCm: number; bg: string; ink: string; k: number; mime?: 'image/png' | 'image/jpeg' },
+  o: { title: string[] | null; pxPerCm: number; bg: string; ink: string; k: number; mime?: 'image/png' | 'image/jpeg'; cameras?: { name: string; picture: HTMLCanvasElement }[] },
 ): Promise<Blob> {
   const strip = o.title ? Math.round(44 * o.k) : 0;
   const c = document.createElement('canvas');
   c.width = plan.width;
-  c.height = plan.height + strip;
+  const cams = o.cameras ?? [];
+  const row = cameraRow(cams.length, plan.width, o.k);
+  c.height = plan.height + row.height + strip;
   const g = c.getContext('2d')!;
   g.fillStyle = o.bg;
   g.fillRect(0, 0, c.width, c.height);
   g.drawImage(plan, 0, 0);
+  if (cams.length) {
+    g.fillStyle = o.ink;
+    g.globalAlpha = 0.25;
+    g.fillRect(0, plan.height, c.width, Math.max(1, o.k * 0.75));
+    g.globalAlpha = 1;
+    g.font = `600 ${14 * o.k}px 'Barlow Semi Condensed', 'Arial Narrow', sans-serif`;
+    g.textBaseline = 'middle';
+    cams.forEach((cam, i) => {
+      const x = row.x0 + i * (row.w + row.gap);
+      const y = plan.height + row.gap;
+      g.drawImage(cam.picture, x, y, row.w, row.h);
+      g.fillText(cam.name, x, y + row.h + row.label / 2, row.w);
+    });
+  }
   if (o.title) {
-    const y = plan.height;
+    const y = plan.height + row.height;
     const pad = 14 * o.k;
     g.fillStyle = o.ink;
     g.globalAlpha = 0.08;

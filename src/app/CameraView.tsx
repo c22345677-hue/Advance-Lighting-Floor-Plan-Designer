@@ -190,6 +190,30 @@ function remember(v: { at: { x: number; y: number } | null; folded: boolean }) {
   }
 }
 
+/** The live views in the camera window right now, by camera. */
+const openViews = new Map<string, CameraViewer>();
+
+/**
+ * Pictures of the cameras showing in the camera window, for the image export (none while it's
+ * folded). Waits for views that are still loading; one that can't be drawn is left out.
+ */
+export async function cameraPictures(ids: string[], width: number): Promise<{ id: string; picture: HTMLCanvasElement }[]> {
+  if (!ids.length || !document.querySelector('.camera-dock:not(.folded)')) return [];
+  const until = Date.now() + 8000;
+  while (Date.now() < until && !ids.every((id) => openViews.get(id)?.settled)) await new Promise((r) => setTimeout(r, 100));
+  const out: { id: string; picture: HTMLCanvasElement }[] = [];
+  for (const id of ids) {
+    const v = openViews.get(id);
+    if (!v?.settled) continue;
+    try {
+      out.push({ id, picture: v.picture(width) });
+    } catch {
+      // The plan is still worth saving without it.
+    }
+  }
+  return out;
+}
+
 function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: Actor[] }) {
   const { undock } = useCamera3D();
   const [full, setFull] = useState(false);
@@ -209,7 +233,12 @@ function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: 
           <IconClose />
         </button>
       </div>
-      <View3D cam={cam} items={items} actors={actors} onFail={() => undock(cam.id)} viewerRef={(v) => (shown.current = v)} />
+      <View3D cam={cam} items={items} actors={actors} onFail={() => undock(cam.id)} viewerRef={(v) => {
+          shown.current = v;
+          if (v) openViews.set(cam.id, v);
+          else openViews.delete(cam.id);
+        }}
+      />
       {full && (
         <div className="view3d-tools">
           <HazeSlider />

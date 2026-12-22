@@ -89,9 +89,9 @@ import { Inspector } from './Inspector';
 import { clampScale, displayLabel, findAttachTarget, meterName, itemName, PlanCanvas, zoomAt, type ExportPng, type LayerState, type Tool, type View, type WallExtend } from './PlanCanvas';
 import { ProjectMenu } from './ProjectMenu';
 import { Camera3DSettings } from './camera3d/View3D';
-import { CameraDock } from './CameraView';
+import { CameraDock, cameraPictures } from './CameraView';
 import { ExportPanel } from './ExportPanel';
-import { composeImage, DEFAULT_EXPORT, exportPixelRatio, fileBase, imageExt, isoDate, saveImage, type ExportOptions } from './exportImage';
+import { cameraRow, composeImage, DEFAULT_EXPORT, exportPixelRatio, fileBase, imageExt, isoDate, saveImage, type ExportOptions } from './exportImage';
 import { deleteProject, listProjects, loadGearLists, loadProject, loadStartProject, saveGearLists, saveProject, loadSetups, saveSetups } from './storage';
 import { TemplatePanel } from './TemplatePanel';
 import { useCanvasColors } from './theme';
@@ -240,7 +240,7 @@ interface Prefs {
   /** Hidden / locked categories on the plan. */
   layers?: Partial<Record<Category, LayerState>>;
   beams?: boolean;
-  /** Light or dark, or follow the device. */
+  /** Light or dark, or follow the device; dark until chosen. */
   theme?: 'auto' | 'light' | 'dark';
   /** The 3D camera view (on unless turned off), and its haze, 0–1. */
   camera3d?: boolean;
@@ -335,6 +335,7 @@ export function App() {
   const [sheetOpen, setSheetOpen] = useState(false); // phones: side panel as a bottom sheet
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
+  const theme = prefs.theme ?? 'dark';
   const [gearLists, setGearLists] = useState<GearList[]>(loadGearLists);
   const exportRef = useRef<ExportPng | null>(null);
   const [planImage, setPlanImage] = useState<string | null>(null);
@@ -352,9 +353,9 @@ export function App() {
   useEffect(() => saveGearLists(gearLists), [gearLists]);
   useEffect(() => {
     const root = document.documentElement;
-    if (prefs.theme === 'light' || prefs.theme === 'dark') root.dataset.theme = prefs.theme;
-    else delete root.dataset.theme;
-  }, [prefs.theme]);
+    if (theme === 'auto') delete root.dataset.theme;
+    else root.dataset.theme = theme;
+  }, [theme]);
   useEffect(() => {
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
@@ -928,7 +929,13 @@ export function App() {
         const pr = exportPixelRatio(exportOpts);
         const plan = exportRef.current?.canvas(pr);
         if (!plan) continue;
+        const cams = exportOpts.cameras === false || prefs.camera3d === false ? [] : openCams(sceneItems(s));
+        const pictures = await cameraPictures(cams.map((c) => c.id), cameraRow(cams.length, plan.width, pr).w);
         const blob = await composeImage(plan, {
+          cameras: pictures.map((p) => {
+            const cam = cams.find((c) => c.id === p.id)!;
+            return { name: displayLabel(cam, project.actors) || itemName(cam), picture: p.picture };
+          }),
           mime: exportOpts.format === 'jpeg' ? 'image/jpeg' : 'image/png',
           title: exportOpts.title ? [project.name || 'Untitled project', s.name, isoDate()] : null,
           pxPerCm: v.scale * pr,
@@ -966,7 +973,7 @@ export function App() {
       if (scene.baseline) setView(null);
     }
   };
-  const nextTheme = () => setPrefs((p) => ({ ...p, theme: p.theme === 'dark' ? 'light' : p.theme === 'light' ? 'auto' : 'dark' }));
+  const nextTheme = () => setPrefs((p) => ({ ...p, theme: (p.theme ?? 'dark') === 'dark' ? 'light' : p.theme === 'light' ? 'auto' : 'dark' }));
   const openSchedule = () => {
     leaveWalls();
     setPlanImage(exportRef.current?.png() ?? null);
@@ -979,7 +986,9 @@ export function App() {
   const dockMax = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 520px)').matches ? 2 : 4;
   const closedViews = prefs.closedViews ?? [];
   const sceneCams = items.filter((i) => i.kind === 'camera' && !i.hidden).map((i) => i.id);
-  const dockedKey = sceneCams.filter((id) => !closedViews.includes(id)).slice(0, dockMax).join(',');
+  /** The cameras of a scene whose live views are open. */
+  const openCams = (all: Item[]) => all.filter((i) => i.kind === 'camera' && !i.hidden && !closedViews.includes(i.id)).slice(0, dockMax);
+  const dockedKey = openCams(items).map((c) => c.id).join(',');
   const camera3d = useMemo(
     () => ({ on: prefs.camera3d !== false, haze: prefs.haze ?? 0.35, setHaze: (h: number) => setPrefs((p) => ({ ...p, haze: h })), docked: dockedKey ? dockedKey.split(',') : [],
       dock: (id: string) => {
@@ -1273,10 +1282,10 @@ export function App() {
             id="theme-toggle"
             className="top-action icon-only"
             onClick={nextTheme}
-            aria-label={`Theme: ${prefs.theme ?? 'auto'}`}
-            title={`Theme: ${prefs.theme === 'dark' ? 'dark' : prefs.theme === 'light' ? 'light' : 'follows the device'} (click to change)`}
+            aria-label={`Theme: ${theme}`}
+            title={`Theme: ${theme === 'dark' ? 'dark' : theme === 'light' ? 'light' : 'follows the device'} (click to change)`}
           >
-            {prefs.theme === 'dark' ? <IconMoon /> : prefs.theme === 'light' ? <IconSun /> : <IconAutoTheme />}
+            {theme === 'dark' ? <IconMoon /> : theme === 'light' ? <IconSun /> : <IconAutoTheme />}
           </button>
           {/* Phones: everything but the image button folds into one menu, so the bar keeps to one row. */}
           <MenuButton
@@ -1294,7 +1303,7 @@ export function App() {
               { id: 'more-schedule', icon: <IconSchedule />, label: 'Lighting schedule', hint: 'Printable', onClick: openSchedule },
               { id: 'more-templates', icon: <IconTemplates />, label: 'Templates', hint: 'Start the scene from a layout', onClick: () => setDialog('templates') },
               { id: 'more-reset', icon: <IconReset />, label: 'Reset scene', hint: scene.baseline ? 'Back to the template layout' : 'Back to an empty plan', disabled: items.length === 0 && !scene.baseline, onClick: () => void resetScene() },
-              { id: 'more-theme', icon: prefs.theme === 'dark' ? <IconMoon /> : prefs.theme === 'light' ? <IconSun /> : <IconAutoTheme />, label: 'Light or dark', hint: `Now: ${prefs.theme === 'dark' ? 'dark' : prefs.theme === 'light' ? 'light' : 'follows the phone'}`, onClick: nextTheme },
+              { id: 'more-theme', icon: theme === 'dark' ? <IconMoon /> : theme === 'light' ? <IconSun /> : <IconAutoTheme />, label: 'Light or dark', hint: `Now: ${theme === 'dark' ? 'dark' : theme === 'light' ? 'light' : 'follows the phone'}`, onClick: nextTheme },
               { id: 'more-help', icon: <IconHelp />, label: 'Help', hint: 'How to use the app', onClick: () => setDialog('help') },
             ]}
           />

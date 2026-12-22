@@ -736,6 +736,33 @@ export class CameraViewer {
     return this.canvas.toDataURL('image/png');
   }
 
+  /** The scene is loaded and what's shown is up to date. */
+  get settled(): boolean {
+    return !!this.desc && !this.dirty && this.scene.isReady();
+  }
+
+  /** The picture at any size (16:9), whatever size the view is on screen. */
+  picture(width: number): HTMLCanvasElement {
+    const out = document.createElement('canvas');
+    out.width = Math.round(width);
+    out.height = Math.round((width * 9) / 16);
+    const fit = () => {
+      this.camDepth.resize(this.hazeSize());
+      if (this.desc) this.placeCamera(this.desc);
+    };
+    try {
+      this.engine.setSize(out.width, out.height);
+      fit();
+      this.scene.render();
+      out.getContext('2d')!.drawImage(this.canvas, 0, 0, out.width, out.height);
+    } finally {
+      this.engine.resize();
+      fit();
+      this.scene.render();
+    }
+    return out;
+  }
+
   dispose() {
     this.engine.stopRenderLoop();
     this.scene.dispose();

@@ -22,6 +22,8 @@ export interface LightProps {
   diffusion?: string;
   /** Catalogue modifiers attached, in stacking order. */
   modifierIds?: string[];
+  /** Stand-ins: the lamp's power, W, kept when its modifier is swapped (unset: typical for the stand-in). */
+  lampW?: number;
   /** Catalogue stand the light sits on. */
   standId?: string;
   /** When set, the light always turns to face this person (project actor id). */

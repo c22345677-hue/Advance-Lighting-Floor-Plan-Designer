@@ -33,7 +33,7 @@ const STAND_IN_W: Record<string, number> = {
 export function lightWatts(i: Item): { w: number; estimated: boolean } {
   const w = itemFixture(i)?.powerW;
   if (w != null) return { w, estimated: false };
-  return { w: STAND_IN_W[i.catalogId ?? ''] ?? 100, estimated: true };
+  return { w: i.light?.lampW ?? STAND_IN_W[i.catalogId ?? ''] ?? 100, estimated: true };
 }
 
 /** Plan to keep a circuit at or under this share of its breaker. */
