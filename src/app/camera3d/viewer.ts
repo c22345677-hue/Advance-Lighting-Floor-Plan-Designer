@@ -44,6 +44,8 @@ import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import { PassPostProcess } from '@babylonjs/core/PostProcesses/passPostProcess';
 import { FLOOR, type Gear3D, type Light3D, type Person3D, type Scene3D } from '../../model/scene3d';
 import { headAt, humanParts, lookOf, partKey, whenSculpted, type Look, type Part } from './human';
+import { hairMaterial } from './hairMaterial';
+import type { HairStyle } from './hair';
 import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
 import { cameraModel, fixtureModel, flagStand, frameModel, gripHead, sandbag, standModel } from './gear3d';
@@ -426,6 +428,17 @@ export class CameraViewer {
     return m;
   }
 
+  private hair(style: HairStyle): PBRMaterial {
+    const key = `hair ${style}`;
+    let m = this.mats.get(key);
+    if (!m) {
+      m = hairMaterial(this.scene, style);
+      m.maxSimultaneousLights = this.q.maxLights;
+      this.mats.set(key, m);
+    }
+    return m;
+  }
+
   /** Shared shapes (a person's head, a softbox…), sent to the GPU once and used by each scene. */
   private masters = new Map<string, Mesh>();
   /** A mesh with a shared shape. (Mesh.clone() would do, but copies every property, slowly.) */
@@ -453,6 +466,7 @@ export class CameraViewer {
     vd.normals = g.normals;
     vd.indices = g.indices;
     if (g.colors) vd.colors = g.colors;
+    if (g.uvs) vd.uvs = g.uvs;
     vd.applyToMesh(m);
     return m;
   }
@@ -494,7 +508,7 @@ export class CameraViewer {
     const trousers = Color3.Lerp(col(p.color), col('#1c212c'), 0.86).toHexString();
     const mats: Record<Part['kind'], [string, number, number?]> = {
       skin: ['#ffffff', 0.85, 0.3],
-      hair: ['#ffffff', 0.7, 0.6],
+      hair: ['#ffffff', 0.7],
       eye: ['#ffffff', 0.1, 0.4],
       top: [p.color, 0.88],
       trousers: [trousers, 0.82],
@@ -506,7 +520,8 @@ export class CameraViewer {
         const key = partKey(part);
         const m = this.copy(`${p.id}-${part.kind}`, key, part.geometry);
         const [hex, rough, shine] = mats[part.kind];
-        m.material = this.mat(hex, rough, 0, shine);
+        m.material = part.kind === 'hair' ? this.hair(shown.look.hair) : this.mat(hex, rough, 0, shine);
+        m.hasVertexAlpha = part.kind === 'hair';
         // The figure that casts the shadows is a simpler one, below.
         add(m, true, !parts);
         if (parts) this.skins.push(m);
@@ -694,6 +709,8 @@ export class CameraViewer {
   private depthMaterial(name: string) {
     const m = new ShaderMaterial(name, this.scene, { vertex: 'lfpdDepth', fragment: 'lfpdDepth' }, { attributes: ['position'], uniforms: ['world', 'vp', 'eye', 'far'] });
     m.backFaceCulling = false;
+    // Distance is packed into all four channels: never blend it, not even for hair.
+    m.transparencyMode = PBRMaterial.PBRMATERIAL_OPAQUE;
     return m;
   }
 

@@ -4,8 +4,9 @@
 // clothes that hang and fold. About 1.78 m tall, facing +z, feet on the floor at y = 0. All
 // measures here are centimetres; what comes out is metres.
 import { ball, ell, limb, noise, rbox, relax, sculpt, smax, smin, type Bounds, type Geometry, type P3 } from './sculpt';
+import { combed, flowOf, KNOT, type HairStyle } from './hair';
 
-export type HairStyle = 'short' | 'side' | 'curly' | 'bob' | 'long' | 'bun' | 'buzz';
+export type { HairStyle };
 export type TopStyle = 'tee' | 'sweater' | 'shirt';
 
 export interface Look {
@@ -100,9 +101,9 @@ function headSdf(female: boolean) {
       d = smax(d, -ell(x - 0.6 * nose, y + 4.98, z - 9.15, 0.3, 0.24, 0.5), 0.35);
       // Mouth: the muzzle, both lips and the line between them.
       d = smin(d, ell(x, y + 6.9, z - 6.3, 3.3, 2.5, 2.45), 1.6);
-      d = smin(d, limb(x, y, z, [0, -6.36, 8.65], [2.5, -6.5, 7.6], 0.46 * lip, 0.33), 0.7);
-      d = smin(d, limb(x, y, z, [0, -7.56, 8.55], [2.4, -7.42, 7.5], 0.56 * lip, 0.33), 0.7);
-      d += 0.42 * Math.exp(-(((y + 6.93) / 0.36) ** 2)) * step(3.0, 1.5, x) * step(6, 7, z);
+      const lips = smin(limb(x, y, z, [0, -6.42, 8.65], [2.5, -6.55, 7.6], 0.5 * lip, 0.36), limb(x, y, z, [0, -7.47, 8.57], [2.4, -7.34, 7.5], 0.58 * lip, 0.36), 0.3);
+      d = smin(d, lips, 0.7);
+      d += 0.27 * Math.exp(-(((y + 6.93) / 0.34) ** 2)) * step(3.0, 1.5, x) * step(6, 7, z);
       d += 0.1 * Math.exp(-(((y + 8.6) / 0.5) ** 2)) * step(2.4, 0.8, x);
     }
     // Ears: wide at the top and narrowing to the lobe, leaning back and standing off behind;
@@ -136,11 +137,7 @@ function scalp(x: number, y: number, z: number, high = 0): number {
 }
 
 function hairSdf(style: HairStyle) {
-  const strand = (x: number, y: number, z: number, amp: number) => {
-    // Locks fall from the crown: fine across, long along the fall.
-    const a = Math.atan2(x, z + 1.5) * 7.5;
-    return amp * noise(a * 0.9, y * 0.12 + 3, 1) * 0.8;
-  };
+  const { locks } = flowOf(style);
   return (sx: number, y: number, z: number): number => {
     const x = Math.abs(sx);
     // Thin at the hairline, filling out over a couple of centimetres.
@@ -160,11 +157,9 @@ function hairSdf(style: HairStyle) {
       case 'side': {
         // Longer on top, swept from a parting on one side; close at the sides.
         const top = step(3.5, 8, y);
-        const part = Math.exp(-(((sx - 3.4 - (z - 2) * 0.05) / 0.42) ** 2)) * step(6, 9, y) * step(-6, 0, z);
-        const sweep = noise((sx * 0.55 + z * 1.25) * 1.2, y * 0.2, sx * 0.15) * 0.3;
         let d = skull(mix(0.5, 1.05, top));
         d = smin(d, ell(sx + 1.0, y - 9.0, z - 2.4, 5.4, 3.2, 5.6), 2.2);
-        d += part * 0.55 - sweep * mix(0.35, 1, top);
+        d -= locks(sx, y, z) * grow * mix(0.2, 0.6, top);
         return smax(d, -scalp(x, y, z), 0.7);
       }
       case 'bob':
@@ -173,13 +168,13 @@ function hairSdf(style: HairStyle) {
         let d = skull(1.15);
         // The curtain: down the sides and back, open in front.
         const drop = Math.max(0, -y);
-        const back = ell(x, 0, z + 2.4, 8.1 + drop * (style === 'bob' ? 0.09 : 0.05), 100, 8.6 - drop * 0.06);
+        const back = ell(x, 0, z + 2.4, 8.5 + drop * (style === 'bob' ? 0.09 : 0.05), 100, 8.6 - drop * 0.06);
         const ragged = end + 0.5 * noise(Math.atan2(x, z + 1.5) * 4, 2, 2) + 0.05 * Math.max(0, z) ** 2;
         const curtain = smax(smax(back, y - 3, 3), ragged - y, style === 'long' ? 3.5 : 2);
         d = smin(d, curtain, 1.5);
-        d -= strand(sx, y, z, 0.42);
-        const part = Math.exp(-(((sx - 1.2) / 0.35) ** 2)) * step(7, 10, y) * step(-5, 1, z);
-        d += part * 0.4;
+        d -= locks(sx, y, z) * 0.5;
+        const part = Math.exp(-(((sx - 1.2) / 0.5) ** 2)) * step(7, 10, y) * step(-5, 1, z);
+        d += part * 0.3;
         // Open over the face; the front locks frame the cheeks and pass in front of the ears.
         const face = ell(x, y + 4.4, z - 9.6, 6.6, 10.7, 8.6);
         const under = z - mix(7, style === 'long' ? 3.2 : 1.8, step(-2, -7.5, y));
@@ -187,16 +182,15 @@ function hairSdf(style: HairStyle) {
         return smax(smax(smax(d, -face, 0.8), under, 1.6), neck, 0.8);
       }
       case 'bun': {
-        const comb = noise(Math.atan2(y - 3, x) * 5, z * 0.1, 2) * 0.12;
-        let d = skull(0.55) - comb;
+        let d = skull(0.6) - locks(sx, y, z) * 0.16 * grow;
         d = smax(d, -scalp(x, y, z, -0.2), 0.45);
-        const knot = ell(sx, y - 7.6, z + 10.4, 3.3, 3.1, 2.9);
+        const knot = ell(sx - KNOT[0], y - KNOT[1], z - KNOT[2], 3.3, 3.1, 2.9);
         return smin(d, knot - 0.22 * Math.sin(Math.atan2(y - 7.6, sx) * 3 + z * 1.6), 0.6);
       }
       default: {
         // Short: fuller on top, faded into the neck, a little texture forward.
         const top = step(2, 9, y);
-        const tex = noise(sx * 0.9, y * 0.4, z * 0.3) * 0.45 * grow;
+        const tex = locks(sx, y, z) * 0.6 * grow;
         let d = skull(mix(0.35, 1.15, top));
         d = smin(d, ell(sx, y - 8.7, z - 2.2, 5.6, 3.1, 5.4), 2.2);
         return smax(d - tex * mix(0.2, 1, top), -scalp(x, y, z), 0.6);
@@ -233,11 +227,16 @@ function cleanLids(face: Geometry): void {
 function trueMouth(face: Geometry, f: (x: number, y: number, z: number) => number): void {
   const { positions: p, normals: n } = face;
   const h = 0.06;
+  // The level nearest to the seam is moved into it, the others along with it.
+  const seam = face.levels!.reduce((a, v) => (Math.abs(v + 6.93) < Math.abs(a) ? v + 6.93 : a), 9);
   for (let k = 0; k < p.length; k += 3) {
     let x = p[k]! * 100;
     let y = p[k + 1]! * 100;
     let z = p[k + 2]! * 100;
     if (z < 5 || Math.abs(x) > 3.6 || Math.abs(y + 7) > 1.8) continue;
+    const level = step(1.7, 1.2, Math.abs(y + 6.93)) * step(3.5, 3, Math.abs(x));
+    y = mix(y, face.levels![k / 3]! - seam, level);
+    p[k + 1] = y / 100;
     let g: P3 = [0, 0, 1];
     for (let pass = 0; pass < 4; pass++) {
       g = [f(x + h, y, z) - f(x - h, y, z), f(x, y + h, z) - f(x, y - h, z), f(x, y, z + h) - f(x, y, z - h)];
@@ -272,7 +271,7 @@ function* headParts(o: Look): Generator<Part> {
       if (z > 6.5) {
         const upper = -5.96 - (x / 2.7) ** 2 * 0.4;
         const lower = -8.05 + (x / 2.7) ** 2 * 0.45;
-        tint(c, lipTone, 0.5 * Math.min(step(0.45, -0.45, y - upper), step(-0.45, 0.45, y - lower)) * step(2.86, 2.2, x));
+        tint(c, lipTone, 0.75 * Math.min(step(0.45, -0.45, y - upper), step(-0.45, 0.45, y - lower)) * step(2.86, 2.2, x));
         // Under the nose, the nostrils.
         tint(c, deep, 0.75 * step(1.2, 0.8, ell(x - 0.62 * (o.female ? 0.88 : 1), y + 4.95, z - 9.1, 0.36, 0.4, 0.55) + 1));
         tint(c, deep, 0.45 * Math.exp(-(((y + 6.93) / 0.34) ** 2)) * step(2.97, 2.3, x));
@@ -296,7 +295,7 @@ function* headParts(o: Look): Generator<Part> {
     }
     // Under the hair the scalp takes its colour, so the hairline fades in.
     const dense = o.hair === 'buzz' ? 0.8 : 0.92;
-    if (y > -9) tint(c, o.hairColor, dense * step(-0.55, 0.7, scalp(x, y, z, o.hair === 'buzz' ? 0.3 : o.hair === 'bun' ? -0.2 : 0)));
+    if (y > -9) tint(c, o.hairColor, dense * step(-0.55, 0.7, scalp(x, y, z, o.hair === 'buzz' ? 0.3 : o.hair === 'bun' ? -0.2 : o.hair === 'long' || o.hair === 'bob' ? 1.8 : 0)));
     if (o.beard) {
       // A short beard.
       const line = step(-4.6, -6.4, y + (x < 2.6 && z > 6 ? 0.4 : 0) - Math.max(0, x - 4) * 0.9);
@@ -312,15 +311,21 @@ function* headParts(o: Look): Generator<Part> {
   yield { kind: 'skin', geometry: face };
   const h = hairSdf(o.hair);
   const long = o.hair === 'long' ? -23 : o.hair === 'bob' ? -13 : -9;
+  const high = o.hair === 'buzz' ? 0.3 : o.hair === 'bun' ? -0.2 : 0;
   const hair = sculpt(h, [-11.5, long, -15, 11.5, 15.5, 11], cell * 1.1, 0.01, (x, y, z, c) => {
-    // Locks vary a little in tone; the roots are darker.
-    const a = Math.atan2(x, z + 1.5) * 7.5;
-    const t = 1 + 0.12 * noise(a * 1.6, y * 0.2, 5);
+    // Locks vary a little in tone.
+    const t = 1.12 + 0.14 * flowOf(o.hair).locks(x * 1.3, y * 1.3, z * 1.3);
     c[0] = o.hairColor[0] * t;
     c[1] = o.hairColor[1] * t;
     c[2] = o.hairColor[2] * t;
   });
-  yield { kind: 'hair', geometry: hair };
+  // Towards the hairline and the tips fewer and fewer strands go on (see hairMaterial.ts).
+  for (let k = 0, q = 3; k < hair.positions.length; k += 3, q += 4) {
+    const [x, y, z] = [Math.abs(hair.positions[k]! * 100), hair.positions[k + 1]! * 100, hair.positions[k + 2]! * 100];
+    const inside = long > -10 ? scalp(x, y, z, high) : Math.min(ell(x, y + 4.4, z - 9.6, 6.6, 10.7, 8.6) + 0.3, (y - long - 1.6) * 0.5);
+    hair.colors![q] = 0.3 + 6 * step(-0.1, 1.5, inside) ** 1.5;
+  }
+  yield { kind: 'hair', geometry: combed(hair, o.hair) };
   yield { kind: 'eye', geometry: eyeball(o.iris, -1) };
   yield { kind: 'eye', geometry: eyeball(o.iris, 1) };
 }

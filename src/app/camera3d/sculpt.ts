@@ -11,6 +11,10 @@ export interface Geometry {
   indices: Uint32Array;
   /** RGBA per vertex, linear; missing: the material's own colour. */
   colors?: Float32Array;
+  /** Where each vertex is in a picture laid over the shape. */
+  uvs?: Float32Array;
+  /** Each vertex's level on the grid it was found on (the middle of its cell, in the formula's units). */
+  levels?: Float32Array;
 }
 
 export type Bounds = [x0: number, y0: number, z0: number, x1: number, y1: number, z1: number];
@@ -123,6 +127,7 @@ export function sculpt(f: Sdf, bounds: Bounds, cell: number, scale = 1, paint?: 
   for (let bk = 0; bk < nz; bk += BLOCK) for (let bj = 0; bj < ny; bj += BLOCK) for (let bi = 0; bi < nx; bi += BLOCK) fill(bi, bj, bk, BLOCK);
   // One vertex in every cell the surface passes through.
   const pos: number[] = [];
+  const levels: number[] = [];
   const cellVertex = new Int32Array(nx * ny * nz).fill(-1);
   const corner = [0, 1, nx, nx + 1, nx * ny, nx * ny + 1, nx * ny + nx, nx * ny + nx + 1];
   const EDGES = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
@@ -149,6 +154,7 @@ export function sculpt(f: Sdf, bounds: Bounds, cell: number, scale = 1, paint?: 
           n++;
         }
         cellVertex[o] = pos.length / 3;
+        levels.push(y0 + (j + 0.5) * cell);
         pos.push(x0 + (i + sx / n) * cell, y0 + (j + sy / n) * cell, z0 + (k + sz / n) * cell);
       }
   const idx: number[] = [];
@@ -207,7 +213,7 @@ export function sculpt(f: Sdf, bounds: Bounds, cell: number, scale = 1, paint?: 
       colors.set([rgb[0], rgb[1], rgb[2], 1], q * 4);
     }
   }
-  return { positions, normals, indices: Uint32Array.from(idx), colors };
+  return { positions, normals, indices: Uint32Array.from(idx), colors, levels: Float32Array.from(levels) };
 }
 
 /**
