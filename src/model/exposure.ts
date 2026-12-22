@@ -6,7 +6,7 @@ import { fabricById } from '../library/fabrics';
 import { libraryItem } from '../library/items';
 import { lightColor } from './color';
 import { itemFixture, itemLook, itemModifiers } from './gear';
-import { lightStyle, skirtPass } from './emitter';
+import { doorPass, doorsOf, lightStyle, skirtPass, tiltOf } from './emitter';
 import { aimAt } from './geometry';
 import { lightSource, occluders, overlapsLight, pointInPolygon, shadowDarkness, shadowPolygon } from './shadows';
 import { daylightLux, windowLights, type Sun } from './sun';
@@ -25,6 +25,7 @@ export const DEFAULT_CAMERA: CameraSettings = { iso: 800, fps: 24, shutterDeg: 1
 
 /** Face height used for distances, cm. */
 const FACE_CM = 160;
+const SEATED_FACE_CM = 122;
 /** Incident-meter calibration constant (lux). */
 const METER_C = 250;
 
@@ -114,13 +115,17 @@ export interface Reading {
 }
 
 /** Light falling on a point at face height, from one light (`exclude`: things that can't block it, e.g. the person holding the meter). */
-export function luxFrom(light: Item, at: Vec2, all: readonly Item[], exclude: ReadonlySet<string> | string = new Set()): Contribution | null {
+export function luxFrom(light: Item, at: Vec2, all: readonly Item[], exclude: ReadonlySet<string> | string = new Set(), faces: readonly number[] = [FACE_CM]): Contribution | null {
   const skip = typeof exclude === 'string' ? new Set([exclude]) : exclude;
   const src = lightSource(light, all);
   if (!src) return null;
   const horiz = Math.hypot(at.x - light.pos.x, at.y - light.pos.y);
-  if (horiz < 5) return null;
-  const d = Math.hypot(horiz, src.heightCm - FACE_CM) / 100; // m
+  const tilt = tiltOf(light);
+  // Right under a light only one tilted down reaches them.
+  const under = horiz < 5;
+  if (under && tilt == null) return null;
+  const d = Math.max(0.3, Math.hypot(horiz, src.heightCm - FACE_CM) / 100); // m
+  const coneDeg = src.coneDeg ?? src.beamDeg;
   const { lumens } = lightLumens(light);
   let pass = Math.min(1, Math.max(0, (light.light?.intensityPct ?? 100) / 100));
   for (const m of itemModifiers(light)) pass *= MODIFIER_PASS[m.type] ?? 1;
@@ -129,10 +134,25 @@ export function luxFrom(light: Item, at: Vec2, all: readonly Item[], exclude: Re
   pass *= skirtPass(light, at);
   pass *= lightColor(light).transmission;
   // Off the centre of the beam the light falls away (half at the edge), spill beyond it.
-  const off = src.beamDeg >= 360 ? 0 : Math.abs(((aimAt(light.pos, at) - light.rotationDeg + 540) % 360) - 180);
-  const half = src.beamDeg / 2;
-  const inBeam = off <= half ? 1 - 0.5 * (off / half) ** 2 : 0.06;
-  const intensityCd = (lumens / solidAngle(Math.min(360, src.beamDeg))) * pass; // on the beam's axis
+  const side = under ? 0 : ((aimAt(light.pos, at) - light.rotationDeg + 540) % 360) - 180;
+  const half = coneDeg / 2;
+  const share = (off: number) => (off <= half ? 1 - 0.5 * (off / half) ** 2 : 0.06);
+  let inBeam = share(coneDeg >= 360 ? 0 : Math.abs(side));
+  if (coneDeg < 360 && (tilt != null || doorsOf(light))) {
+    // Tilted by hand, how far off the beam a face is goes by its height too; the doors cut its sides.
+    const t = ((tilt ?? 0) * Math.PI) / 180;
+    const s = (side * Math.PI) / 180;
+    const deg = (r: number) => (r * 180) / Math.PI;
+    inBeam = Math.max(
+      ...faces.map((face) => {
+        const [ahead, right, up] = [horiz * Math.cos(s), horiz * Math.sin(s), tilt == null ? 0 : face - src.heightCm];
+        const along = ahead * Math.cos(t) + up * Math.sin(t);
+        const above = up * Math.cos(t) - ahead * Math.sin(t);
+        return share(deg(Math.atan2(Math.hypot(right, above), along))) * doorPass(light, deg(Math.atan2(right, along)), deg(Math.atan2(above, along)));
+      }),
+    );
+  }
+  const intensityCd = (lumens / solidAngle(Math.min(360, coneDeg))) * pass; // on the beam's axis
   let lux = (intensityCd * inBeam) / (d * d);
   // Through a diffusion frame (only for what's past it): the fabric glows like a lit panel the
   // size of the patch the beam covers. A uniformly lit diffuse disc of radius R gives
@@ -152,7 +172,7 @@ export function luxFrom(light: Item, at: Vec2, all: readonly Item[], exclude: Re
   let blocked = false;
   let blockAt = 0;
   const fromSrc = Math.hypot(at.x - src.pos.x, at.y - src.pos.y);
-  for (const o of occluders(all)) {
+  for (const o of under ? [] : occluders(all)) {
     if (skip.has(o.id) || o.heightCm < FACE_CM * 0.9) continue; // lower than a face: doesn't block it
     if (pointInPolygon(src.pos, o.points) || overlapsLight(o, src.pos)) continue; // standing on the light's spot
     const nearest = Math.min(...o.points.map((q) => Math.hypot(q.x - src.pos.x, q.y - src.pos.y)));
@@ -231,7 +251,9 @@ export function meterReadings(scene: readonly Item[], cam: CameraSettings = DEFA
       const on = p.attachedTo ? items.find((i) => i.id === p.attachedTo!.to) : undefined;
       const at = on?.pos ?? p.pos;
       const own = new Set(assemblyOf(p, items).map((i) => i.id));
-      const contributions = lights.map((l) => luxFrom(l, at, items, own)).filter((c): c is Contribution => !!c && c.lux > 0.5);
+      // Someone whose pose isn't set may be sitting: a beam tilted onto either face counts.
+      const faces = on?.kind !== 'person' || on.pose === 'standing' ? [FACE_CM] : on.pose === 'seated' ? [SEATED_FACE_CM] : [FACE_CM, SEATED_FACE_CM];
+      const contributions = lights.map((l) => luxFrom(l, at, items, own, faces)).filter((c): c is Contribution => !!c && c.lux > 0.5);
       // Daylight from the windows; direct sun is cut by anything standing in its way.
       const shaded = (wl: (typeof windows)[number]) =>
         occ.some((o) => {
@@ -299,7 +321,7 @@ function mirrorLights(mirror: Item, lights: readonly Item[], items: readonly Ite
     if (facing < 0.05) continue; // only the silvered front reflects
     const src = lightSource(light, items);
     const deg = Math.min(360, src?.beamDeg ?? 360);
-    if (deg < 360 && Math.abs(((aimAt(light.pos, mirror.pos) - light.rotationDeg + 540) % 360) - 180) > deg / 2 + 5) continue;
+    if (deg < 360 && Math.abs(((aimAt(light.pos, mirror.pos) - (src?.rotationDeg ?? light.rotationDeg) + 540) % 360) - 180) > deg / 2 + 5) continue;
     const c = luxFrom(light, mirror.pos, items, mirror.id);
     if (!c || c.lux < 1) continue;
     const litCm = deg >= 300 ? Infinity : 2 * dist * Math.tan((Math.min(deg, 170) / 2) * (Math.PI / 180));
@@ -365,7 +387,8 @@ export function bounceLights(items: readonly Item[]): Item[] {
     let hi = -Infinity;
     let best: { light: Item; lm: number } | null = null;
     for (const light of lights) {
-      const deg = Math.min(360, lightSource(light, items)?.beamDeg ?? 360);
+      const src = lightSource(light, items);
+      const deg = Math.min(360, src?.beamDeg ?? 360);
       let lm = 0;
       for (let k = 0; k < N; k++) {
         const s = -w / 2 + slice * (k + 0.5);
@@ -375,7 +398,7 @@ export function bounceLights(items: readonly Item[]): Item[] {
         const facing = (v.x * n.x + v.y * n.y) / dist;
         if (Math.abs(facing) < 0.05) continue; // edge on: nothing lands on the face
         // Only what the beam itself puts on the board (not the spill round its edge).
-        if (deg < 360 && Math.abs(((aimAt(light.pos, p) - light.rotationDeg + 540) % 360) - 180) > deg / 2) continue;
+        if (deg < 360 && Math.abs(((aimAt(light.pos, p) - (src?.rotationDeg ?? light.rotationDeg) + 540) % 360) - 180) > deg / 2) continue;
         const c = luxFrom(light, p, items, board.id);
         if (!c || c.lux < 1) continue;
         const litCm = deg >= 300 ? Infinity : 2 * dist * Math.tan((Math.min(deg, 170) / 2) * (Math.PI / 180));

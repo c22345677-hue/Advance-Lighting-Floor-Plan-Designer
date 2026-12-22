@@ -19,6 +19,7 @@ export type Shape =
   | 'polyboard'
   | 'mirror'
   | 'stand'
+  | 'goal-post'
   | 'sandbag'
   | 'camera'
   | 'dolly'
@@ -128,9 +129,12 @@ export const LIBRARY: LibraryItem[] = [
   I('grip', 'grip', 'grip.polyboard', 'Poly / beadboard', 'polyboard', 120, 5),
   I('grip', 'grip', 'grip.mirror', 'Mirror board', 'mirror', 60, 4),
   { ...I('grip', 'grip', 'grip.beadboard', 'Beadboard 4×8', 'polyboard', 122, 5), unlisted: true },
-  I('grip', 'grip', 'grip.c-stand', 'C-stand', 'stand', 70, 70),
-  I('grip', 'grip', 'grip.combo-stand', 'Combo stand', 'stand', 110, 110),
-  I('grip', 'grip', 'grip.roller-stand', 'Roller stand', 'stand', 130, 130),
+  // Two combo stands with a pole between them: lights dragged onto the pole hang from it.
+  I('grip', 'grip', 'grip.goal-post', 'Goal post', 'goal-post', 300, 12),
+  // Stands come with the lights, boards and frames they carry; these stay for plans that already have them.
+  { ...I('grip', 'grip', 'grip.c-stand', 'C-stand', 'stand', 70, 70), unlisted: true },
+  { ...I('grip', 'grip', 'grip.combo-stand', 'Combo stand', 'stand', 110, 110), unlisted: true },
+  { ...I('grip', 'grip', 'grip.roller-stand', 'Roller stand', 'stand', 130, 130), unlisted: true },
   { ...I('grip', 'grip', 'grip.sandbag', 'Sandbag', 'sandbag', 40, 20), noQuick: true },
   I('camera', 'camera', 'camera', 'Camera', 'camera', 26, 34),
   I('camera', 'set', 'camera.dolly', 'Dolly', 'dolly', 70, 120),

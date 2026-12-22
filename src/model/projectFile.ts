@@ -75,6 +75,10 @@ function tidyItem(i: Item): Item | null {
   if (it.light) {
     const l = (it.light = { ...it.light }) as Record<string, unknown>;
     for (const key of ['gels', 'modifierIds']) if (!listOf(l[key], isText)) delete l[key];
+    if (!listOf(l.doors, num)) delete l.doors;
+    if (!num(l.tiltDeg)) delete l.tiltDeg;
+    const on = l.onPole;
+    if (!(isObject(on) && isText(on.to) && num(on.atCm) && num(on.postDeg) && num(on.heightCm))) delete l.onPole;
     for (const key of ['unitId', 'circuit']) if (!isText(l[key])) delete l[key];
   }
   if (it.camera?.twoShot && !(listOf(it.camera.twoShot, isText) && it.camera.twoShot.length === 2)) it.camera = { ...it.camera, twoShot: undefined };

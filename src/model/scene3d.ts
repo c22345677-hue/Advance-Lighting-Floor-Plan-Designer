@@ -8,12 +8,15 @@ import { GENERIC } from '../catalog/generic';
 import { rotate } from './geometry';
 import { headroomPitchDeg } from './framing';
 import { rigOf, RIGS, standPos } from './rig';
-import { isDome, isUprightTube, lightBeamDeg, lightStyle, modSize, type LightStyle } from './emitter';
+import { beamEdges, doorsOf, faceHeight, isDome, isUprightTube, lightBeamDeg, lightStyle, modSize, tiltOf, type LightStyle } from './emitter';
+import { gelById } from '../library/gels';
+import { isGoalPost, poleCm, postHeightCm } from './goalPost';
+import { gripStands, standKind, type StandKind } from './stands';
 import { resolveExposure, type Settings } from './cameraExposure';
 import { fabricById } from '../library/fabrics';
 import type { ModifierType } from '../catalog/schema';
 import { luxFrom, withBounces } from './exposure';
-import { itemFixture, itemLook, itemModifiers } from './gear';
+import { itemLook, itemModifiers } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
 import { lightSource, occluders, pointInPolygon } from './shadows';
 import { isSeated } from './project';
@@ -42,13 +45,15 @@ export interface Solid {
 /** Gear that isn't a light: cameras, stands, frames with their fabric, what holds flags up. */
 export interface Gear3D {
   id: string;
-  model: 'camera' | 'c-stand' | 'combo-stand' | 'frame' | 'flag-stand';
+  model: 'camera' | 'c-stand' | 'combo-stand' | 'frame' | 'flag-stand' | 'board-stand' | 'goal-post';
   pos: Vec2;
   rotationDeg: number;
   w: number;
   /** Bottom and top, cm. */
   h0: number;
   h1: number;
+  /** Frames: held by one C-stand, or a combo stand at each side. */
+  stands?: 1 | 2;
   fabric?: 'black' | 'diffusion' | 'bounce' | 'green' | 'blue';
 }
 
@@ -98,7 +103,18 @@ export interface Light3D {
     mods: { type: ModifierType; w: number; depth: number; dome?: boolean }[];
     form: 'head' | 'tube' | 'slab' | 'ball'; upright?: boolean;
     /** Hung from an arm: where its stand is, how steeply the arm climbs, how far it goes past the stand. */
-    rig?: { stand: Vec2; slope: number; tailCm: number; weight: boolean } };
+    rig?: { stand: Vec2; slope: number; tailCm: number; weight: boolean };
+    /** The stand under it, or under its arm (null: it has none of its own). */
+    stand: StandKind | null;
+    /** Hung on a goal post: how high the pole is, cm, and which way it runs. */
+    poleCm?: number;
+    poleDeg?: number;
+    /** How far each barn door is closed, 0–1: top, right, bottom, left. */
+    doors?: [number, number, number, number];
+    /** The gels in front of it, as one colour. */
+    gel?: string };
+  /** Barn doors in the beam: where each side of it ends, degrees off its axis. */
+  edges?: { up: number; right: number; down: number; left: number };
 }
 
 export interface Camera3D {
@@ -244,27 +260,6 @@ const FORM: Partial<Record<LightStyle, 'head' | 'tube' | 'slab' | 'ball'>> = {
   practical: 'ball',
 };
 
-/** How tall a light's face is (panels and mats lie on the plan by their width), cm. */
-function faceHeight(l: Item): number {
-  const { w } = itemLook(l);
-  const s = itemFixture(l)?.sizeCm;
-  const lib = libraryItem(l.catalogId);
-  switch (lightStyle(l)) {
-    case 'panel':
-    case 'mat':
-    case 'pocket':
-    case 'air-panel': {
-      const own = s ? Math.min(s.l ?? w, s.w ?? w) : (lib?.sizeCm.d ?? w);
-      return Math.max(own, w * 0.12, 6);
-    }
-    case 'cob-softbox':
-      // A strip box stands on end.
-      return w < 50 ? w * 2.6 : w;
-    default:
-      return w;
-  }
-}
-
 /** The modifiers on a light at the sizes they're drawn at, back to front. */
 function fittedMods(l: Item, lightW: number) {
   const out: { type: ModifierType; w: number; depth: number; dome?: boolean }[] = [];
@@ -276,6 +271,37 @@ function fittedMods(l: Item, lightW: number) {
     if (m.type !== 'grid' && m.type !== 'diffusion' && m.type !== 'barndoors') front = size.w;
   }
   return out;
+}
+
+/** A light's gels, one in front of the other, as one colour. */
+export function gelColor(l: Item): string | undefined {
+  const gels = (l.light?.gels ?? []).map(gelById).filter((g) => !!g);
+  if (!gels.length) return undefined;
+  const mix = [0, 1, 2].map((k) => gels.reduce((v, g) => (v * parseInt(g.color.slice(1 + k * 2, 3 + k * 2), 16)) / 255, 255));
+  return `#${mix.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** What the models need to know about a light's fixture. */
+export function fixtureBody(l: Item): NonNullable<Light3D['body']> {
+  const look = itemLook(l);
+  const rig = rigOf(l);
+  return {
+    w: look.w, d: Math.max(look.d, 4), rotationDeg: l.rotationDeg, pos: l.pos, style: lightStyle(l), h: faceHeight(l), mods: fittedMods(l, look.w), form: FORM[lightStyle(l)] ?? 'head', upright: isUprightTube(l),
+    rig: rig ? { stand: standPos(l), slope: RIGS[rig.type].slope, tailCm: rig.tailCm, weight: rig.type !== 'c-arm' } : undefined,
+    stand: standKind(l),
+    doors: doorsOf(l) ?? undefined,
+    gel: gelColor(l),
+  };
+}
+
+/** The tilt a light has when it aims by itself, degrees: at faces, or at the thing it's pointed at. */
+export function autoTiltDeg(l: Item, items: readonly Item[]): number {
+  const src = lightSource(l, items);
+  if (!src) return 0;
+  const aimed = items.find((i) => i.id === l.light?.aimItemId);
+  const tall = aimed && occluders([aimed])[0]?.heightCm;
+  const [mark, far] = aimed && tall ? [Math.min(tall, WALL_HEIGHT_CM) / 2, Math.max(50, Math.hypot(aimed.pos.x - src.pos.x, aimed.pos.y - src.pos.y))] : [FACE_CM, Math.max(100, Math.min(src.subjectCm ?? src.throwCm * 0.5, 600))];
+  return (Math.atan2(mark - src.heightCm, far) * 180) / Math.PI;
 }
 
 const SOLID_COLOR: Record<SolidKind, string> = {
@@ -352,6 +378,12 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       } else {
         kind = look.shape === 'mirror' ? 'mirror' : look.shape === 'polyboard' ? 'board' : 'flag';
         h1 = Math.min(244, Math.max(60, look.w));
+        if (kind === 'board' || kind === 'mirror') {
+          // Held by its C-stand off the floor, its middle where the light bounced off it comes from.
+          h0 = Math.max(0, Math.max(100, h1 / 2 + 40) - h1 / 2);
+          h1 += h0;
+          props.push({ id: `${item.id}-stand`, model: 'board-stand', pos: item.pos, rotationDeg: item.rotationDeg, w: look.w, h0, h1 });
+        }
       }
     } else if (look.shape === 'video-village' || look.shape === 'monitor') kind = 'screen';
     else kind = 'prop';
@@ -389,27 +421,30 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     if (l.kind !== 'light') continue;
     const src = lightSource(l, lit);
     if (!src) continue;
-    const coneDeg = Math.min(360, src.beamDeg ?? lightBeamDeg(l));
-    const flat = dirOf(src.rotationDeg);
+    const coneDeg = Math.min(360, src.coneDeg ?? lightBeamDeg(l));
+    const flat = dirOf(l.rotationDeg);
+    const tilt = tiltOf(l);
     // Aimed at face height a little way out, so beams tilt down towards people like real lights.
     const reach = Math.min(src.subjectCm ?? src.throwCm * 0.5, 600);
     // Pointed at a thing: down (or up) at its middle.
     const aimed = solids.find((s) => s.id === l.light?.aimItemId);
     const mark = aimed && items.find((i) => i.id === aimed.id)?.pos;
     const drop =
-      aimed && mark
+      tilt != null
+        ? Math.tan(toRad(Math.max(-89.5, tilt)))
+        : aimed && mark
         ? ((aimed.h0 + aimed.h1) / 2 - src.heightCm) / Math.max(50, Math.hypot(mark.x - src.pos.x, mark.y - src.pos.y))
         : (FACE_CM - src.heightCm) / Math.max(100, reach);
     const n = Math.hypot(1, drop);
     const dir: [number, number, number] = [flat.x / n, flat.y / n, drop / n];
     // Candela: illuminance on the axis times distance squared.
     const at = { x: src.pos.x + flat.x * 300, y: src.pos.y + flat.y * 300 };
-    const lux = luxFrom(l, at, lit, noBlock)?.lux ?? 0;
+    const level = tilt == null && !doorsOf(l) ? l : { ...l, light: { ...l.light, tiltDeg: undefined, doors: undefined } };
+    const lux = luxFrom(level, at, level === l ? lit : lit.map((i) => (i === l ? level : i)), noBlock)?.lux ?? 0;
     const dM = Math.hypot(300, src.heightCm - FACE_CM) / 100;
     const candela = lux * dM * dM;
     if (candela <= 0) continue;
-    const look = itemLook(l);
-    const rig = rigOf(l);
+    const post = l.light?.onPole && items.find((i) => i.id === l.light!.onPole!.to);
     lights.push({
       id: l.id,
       pos: src.pos,
@@ -419,8 +454,8 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       rgb: lightColor(l).rgb,
       candela,
       sizeCm: src.sizeCm,
-      body: l.light?.bounce ? undefined : { w: look.w, d: Math.max(look.d, 4), rotationDeg: l.rotationDeg, pos: l.pos, style: lightStyle(l), h: faceHeight(l), mods: fittedMods(l, look.w), form: FORM[lightStyle(l)] ?? 'head', upright: isUprightTube(l),
-        rig: rig ? { stand: standPos(l), slope: RIGS[rig.type].slope, tailCm: rig.tailCm, weight: rig.type !== 'c-arm' } : undefined },
+      body: l.light?.bounce ? undefined : { ...fixtureBody(l), poleCm: post ? postHeightCm(post) : undefined, poleDeg: post?.rotationDeg },
+      edges: doorsOf(l) ? beamEdges(l) : undefined,
     });
   }
 
@@ -431,11 +466,12 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     if (i.kind === 'camera') props.push({ ...at, model: 'camera', h0: 0, h1: Math.round((i.camera?.heightCm ?? EYE_HEIGHT_CM) / 5) * 5 });
     else if (i.kind !== 'grip') continue;
     else if (look.shape === 'stand') props.push({ ...at, model: libraryItem(i.catalogId)?.id.endsWith('c-stand') ? 'c-stand' : 'combo-stand', h0: 0, h1: 180 });
+    else if (isGoalPost(i)) props.push({ ...at, w: poleCm(i), model: 'goal-post', h0: 0, h1: postHeightCm(i) });
     else if (look.shape === 'frame' && !libraryItem(i.catalogId)?.id.endsWith('vflat')) {
       // Off the floor when there's room for it, like a real frame on its stands.
       const h = Math.min(244, Math.max(60, look.w));
       const h0 = Math.min(60, Math.max(0, WALL_HEIGHT_CM - h - 10));
-      props.push({ ...at, model: 'frame', h0, h1: h0 + h, fabric: fabricById(i.grip?.fabric)?.kind });
+      props.push({ ...at, model: 'frame', stands: gripStands(i)?.count, h0, h1: h0 + h, fabric: fabricById(i.grip?.fabric)?.kind });
     }
   }
 
@@ -479,7 +515,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       const flat = Math.max(5, Math.hypot(l.pos.x - subject.x, l.pos.y - subject.y));
       const far = Math.hypot(flat, h - eyes);
       const graze = Math.max(0.15, (flat / far) * ((flat * flat + (h - FACE_CM) ** 2) / (far * far)));
-      const lux = (luxFrom(l, subject, lit, self)?.lux ?? 0) * graze;
+      const lux = (luxFrom(l, subject, lit, self, [eyes])?.lux ?? 0) * graze;
       keyLux += lux * facing;
       all += lux;
     }

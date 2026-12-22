@@ -38,7 +38,8 @@ import { parseProjectFile, projectFileName, toProjectFile } from '../model/proje
 import { extendWall, insertWallCorner, nearestWall, seatOpening, wallFromChain, wallPoints } from '../model/walls';
 import { HelpPanel } from './HelpPanel';
 import { isOpening, libraryItem } from '../library/items';
-import { fixtureById, standById } from '../model/gear';
+import { fixtureById } from '../model/gear';
+import { dragToPole, isGoalPost } from '../model/goalPost';
 import { applyTemplate, getTemplate, type TemplateDefinition, type TemplateValues } from '../templates';
 import { CategoryPanel, DRAG_TYPE, type PlaceRequest } from './CategoryPanel';
 import { GroupDock } from './GroupDock';
@@ -768,13 +769,7 @@ export function App() {
       addItem({ ...base, ...seatOpening(base, hit, req.library.sizeCm.w) });
       return;
     }
-    if ('stand' in req) {
-      // A stand from the catalogue: drawn as a stand, its spread by type, named by its model.
-      const spread = { 'c-stand': 70, light: 90, combo: 110, roller: 130, boom: 90 }[req.stand.type] ?? 80;
-      addItem({ id: uid(), kind: 'grip', catalogId: 'generic.grip.c-stand', pos, rotationDeg: 0, sizeCm: { w: spread, d: spread }, grip: { standId: req.stand.id } });
-      return;
-    }
-    addItem(
+    const added: Item =
       'fixture' in req
         ? { id: uid(), kind: 'light', catalogId: req.fixture.id, pos, rotationDeg: 0, light: { unitId: nextUnitId(items) } }
         : {
@@ -794,8 +789,9 @@ export function App() {
                   },
                 }
               : {}),
-          },
-    );
+          };
+    // Dropped on a goal post, a light goes straight onto its pole.
+    addItem({ ...added, ...(at && dragToPole(added, pos, items)) });
   };
 
   const placeActor = (actorId: string) =>
@@ -812,7 +808,9 @@ export function App() {
   const duplicate = (src: Item, patch?: Partial<Item>) => {
     // Something with attachments is copied with everything attached to it.
     const group = assemblyOf(src, items);
-    if (group.length > 1 && !patch) return duplicateMany(group.map((i) => i.id));
+    if ((group.length > 1 || isGoalPost(src)) && !patch) return duplicateMany(group.map((i) => i.id));
+    // A copy dropped on the plan stands by itself; one made next to the original stays on the pole.
+    const on = src.light?.onPole;
     if (src.actorId) return; // a person appears once per scene
     const copy: Item = structuredClone({
       ...src,
@@ -822,6 +820,7 @@ export function App() {
       ...(patch ?? { pos: { x: src.pos.x + 50, y: src.pos.y + 50 } }),
     });
     if (copy.light) copy.light.unitId = nextUnitId(items);
+    if (copy.light && on) copy.light.onPole = patch ? undefined : { ...on, atCm: on.atCm + (on.atCm > 0 ? -50 : 50) };
     // A door or window copy goes next to the original in the same wall.
     if (!patch && copy.inWall) copy.inWall.offsetCm += (copy.sizeCm?.w ?? 90) + 20;
     // A wall copy brings its doors and windows.
@@ -852,6 +851,7 @@ export function App() {
       c.attachedTo = to ? { ...src.attachedTo!, to } : undefined;
       if (inWall) c.inWall = inWall;
       if (c.light) c.light.unitId = nextUnitId([...items, ...added]);
+      if (c.light?.onPole) c.light.onPole = newIds.has(c.light.onPole.to) ? { ...c.light.onPole, to: newIds.get(c.light.onPole.to)! } : undefined;
       added.push(c);
       return c;
     };
@@ -877,6 +877,7 @@ export function App() {
       ...i,
       id: ids.get(i.id)!,
       ...(i.inWall ? { inWall: { ...i.inWall, wallId: ids.get(i.inWall.wallId) ?? i.inWall.wallId } } : {}),
+      ...(i.light?.onPole ? { light: { ...i.light, onPole: { ...i.light.onPole, to: ids.get(i.light.onPole.to) ?? i.light.onPole.to } } } : {}),
     });
     const copy: SceneDoc = structuredClone({
       ...src,
@@ -1393,9 +1394,7 @@ export function App() {
             const [kindOf, id] = ref.split(':', 2) as [string, string];
             const fixture = kindOf === 'fixture' ? fixtureById(id) : undefined;
             const library = kindOf === 'lib' ? libraryItem(id) : undefined;
-            const stand = kindOf === 'stand' ? standById(id) : undefined;
-            if (stand) place({ stand }, at);
-            else if (fixture) place({ fixture }, at);
+            if (fixture) place({ fixture }, at);
             else if (library) place({ library }, at);
           }}
         >
@@ -1652,7 +1651,8 @@ export function App() {
                 actors={project.actors}
                 kind={kind}
                 gear={gear}
-                onUpdate={(patch) => sd({ type: 'update', id: selectedItem.id, patch })}
+                onUpdate={(patch, slide) => sd({ type: 'update', id: selectedItem.id, patch, slide })}
+                onSlideEnd={() => dispatch({ type: 'slideEnd' })}
                 onUpdateActor={(id, patch) => dispatch({ type: 'updateActor', id, patch })}
                 onDeleteActor={(id) => dispatch({ type: 'deleteActor', id })}
                 onDuplicate={() => duplicate(selectedItem)}

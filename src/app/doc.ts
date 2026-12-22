@@ -1,4 +1,5 @@
 import { releaseChildren, settleAttachments } from '../model/attach';
+import { regrip } from '../model/goalPost';
 import { normDeg } from '../model/geometry';
 import { focusScene, newScene, type Project, type SceneDoc } from '../model/project';
 import type { Actor, CameraExposure, Item, Vec2 } from '../model/types';
@@ -16,7 +17,8 @@ export interface History {
 export type SceneAction =
   | { type: 'add'; setItems: Item[]; items: Item[] }
   | { type: 'move'; id: string; pos: Vec2 }
-  | { type: 'update'; id: string; patch: Partial<Omit<Item, 'id'>> }
+  /** `slide`: which slider it comes from, so one slide is one undo step. */
+  | { type: 'update'; id: string; patch: Partial<Omit<Item, 'id'>>; slide?: string }
   /** Several item edits as one undo step. */
   | { type: 'updateMany'; patches: { id: string; patch: Partial<Omit<Item, 'id'>> }[] }
   | { type: 'rotate'; id: string; rotationDeg: number }
@@ -33,7 +35,7 @@ export type SceneAction =
   /** Haze and camera exposure: a slide in one go is one undo step. */
   | { type: 'haze'; haze: number }
   | { type: 'exposure'; id: string; exposure: CameraExposure }
-  /** Manual control of a camera: one flight is one undo step. */
+  /** Manual control of a camera, or a light's tilt and doors: one flight or slide is one undo step. */
   | { type: 'fly'; id: string; patch: Partial<Omit<Item, 'id'>> }
   /** Make (or remake) group `slot` from these items. Items can be in several groups (groups inside groups). */
   | { type: 'setGroup'; slot: number; ids: string[] }
@@ -84,7 +86,8 @@ function movedBy(a: SceneAction): Set<string> {
 }
 
 function editScene(s: SceneDoc, a: SceneAction): SceneDoc {
-  return settleAttachments(applyEdit(s, a), movedBy(a));
+  const moved = movedBy(a);
+  return settleAttachments(regrip(s, applyEdit(s, a), moved), moved);
 }
 
 function applyEdit(s: SceneDoc, a: SceneAction): SceneDoc {
@@ -218,6 +221,7 @@ function edit(p: Project, a: Action): Project {
 /** Which slider an action comes from, while it's being slid. */
 function slideOf(a: Action): string | undefined {
   if (a.type !== 'scene') return undefined;
+  if (a.action.type === 'update' && a.action.slide) return `${a.sceneId} ${a.action.slide} ${a.action.id}`;
   if (a.action.type === 'haze') return `${a.sceneId} haze`;
   if (a.action.type === 'exposure') return `${a.sceneId} exposure ${a.action.id}`;
   if (a.action.type === 'fly') return `${a.sceneId} fly ${a.action.id}`;
@@ -252,5 +256,6 @@ export function reducer(h: History, action: Action): History {
 export function liveScene(s: SceneDoc, live: ReadonlyMap<string, Partial<Item>>): SceneDoc {
   if (!live.size) return s;
   const patch = (list: Item[]) => list.map((i) => (live.has(i.id) ? { ...i, ...live.get(i.id) } : i));
-  return focusScene(settleAttachments({ ...s, setItems: patch(s.setItems), items: patch(s.items) }, new Set(live.keys())));
+  const moved = new Set(live.keys());
+  return focusScene(settleAttachments(regrip(s, { ...s, setItems: patch(s.setItems), items: patch(s.items) }, moved), moved));
 }

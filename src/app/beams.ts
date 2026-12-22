@@ -45,9 +45,12 @@ export const beamDegOf = lightBeamDeg;
 
 export function beamSpec(item: Item, lit: readonly Item[]): BeamSpec | null {
   if (item.kind !== 'light') return null;
-  const throwCm = beamReach(item, lit);
-  const deg = Math.min(360, beamDegOf(item));
   const src = lightSource(item, lit);
+  // Tilted straight down it's a pool on the floor.
+  const pool = src?.pool;
+  const throwCm = pool?.radiusCm ?? beamReach(item, lit);
+  const deg = Math.min(360, src?.beamDeg ?? beamDegOf(item));
+  const rotationDeg = src?.rotationDeg ?? item.rotationDeg;
   const frameItem = src?.frameId ? lit.find((f) => f.id === src.frameId) : undefined;
   let frame: BeamSpec['frame'];
   if (frameItem && deg < 360) {
@@ -56,14 +59,14 @@ export function beamSpec(item: Item, lit: readonly Item[]): BeamSpec | null {
     frame = { pos: frameItem.pos, toFrame, rest: Math.max(150, throwCm - toFrame), spread: 70 + 90 * (src!.scatter ?? 0.7) };
   }
   const f = lightFace(item);
-  const face = deg < 360 && f.width >= 2 ? { apex: beamApex(item, deg), forward: f.forward, width: f.width } : undefined;
+  const face = deg < 360 && f.width >= 2 ? { apex: beamApex(rotationDeg === item.rotationDeg ? item : { ...item, rotationDeg }, deg), forward: f.forward, width: f.width } : undefined;
   const down = skirtDown(item);
   return {
     lightId: item.id,
     face,
     skirt: down ? { down, poolCm: skirtPoolCm(item) } : undefined,
-    pos: item.pos,
-    rotationDeg: item.rotationDeg,
+    pos: pool?.center ?? item.pos,
+    rotationDeg,
     deg,
     throwCm,
     rgb: lightColor(item).rgb,

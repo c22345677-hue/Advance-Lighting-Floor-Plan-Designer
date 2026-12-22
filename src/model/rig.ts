@@ -24,7 +24,8 @@ const SIDE_DEG: Record<RigSide, number> = { left: 270, right: 90, behind: 180 };
 export function rigOf(item: Item): { type: RigType; angleDeg: number; reachCm: number; tailCm: number } | null {
   const r = item.kind === 'light' ? item.light?.rig : undefined;
   const spec = r && Object.hasOwn(RIGS, r.type) ? RIGS[r.type] : undefined;
-  if (!r || !spec) return null;
+  // On a goal post's pole it has no arm or stand of its own (it gets them back when it comes off).
+  if (!r || !spec || item.light?.onPole) return null;
   const reachCm = Math.min(spec.max, Math.max(spec.min, Number(r.reachCm) || spec.default));
   const angleDeg = Number.isFinite(r.angleDeg) ? r.angleDeg! : sideDeg(item, r.side ?? 'left');
   return { type: r.type, angleDeg, reachCm, tailCm: Math.min(spec.tailCm, reachCm * 0.45) };

@@ -17,7 +17,7 @@
 //   (¼ grid, light grid) keep a hot spot and let some of the hard light straight through.
 import { fabricById } from '../library/fabrics';
 import { libraryItem } from '../library/items';
-import { beamApex, lightBeamDeg, lightStyle, skirtDown, skirtPoolCm } from './emitter';
+import { beamApex, beamOnPlan, lightBeamDeg, lightStyle, skirtDown, skirtPoolCm } from './emitter';
 import { itemFixture, itemLook, itemModifiers } from './gear';
 import { aimAt, rotate } from './geometry';
 import type { Item, Vec2 } from './types';
@@ -70,7 +70,12 @@ export interface LightSource {
   /** Lantern or balloon skirt: quarters lowered (front, right, back, left), and the pool below them. */
   skirt?: { down: boolean[]; poolCm: number };
   rotationDeg: number;
+  /** Opening of the beam on the plan (wider than the light's own when it's tilted, narrower with its doors in). */
   beamDeg: number;
+  /** The light's own cone, whatever its tilt and doors. */
+  coneDeg?: number;
+  /** Pointing straight down: the pool it makes on the floor. */
+  pool?: { center: Vec2; radiusCm: number };
   throwCm: number;
   heightCm: number;
   /** Size of the emitting surface across the beam, cm. */
@@ -102,7 +107,8 @@ export interface LightSource {
 
 
 /** Default rigging height of a light, cm. */
-function lightHeightCm(i: Item): number {
+export function lightHeightCm(i: Item): number {
+  if (i.light?.onPole) return i.light.onPole.heightCm;
   if (i.light?.heightCm) return i.light.heightCm;
   const shape = itemLook(i).shape;
   if (shape === 'spacelight') return 450;
@@ -180,13 +186,13 @@ export const FABRIC_SCATTER: Record<string, number> = {
 };
 
 /** Distance from `from` to the nearest person standing in the light's beam past `minDistCm` (or the person it's aimed at). */
-function subjectDistance(light: Item, from: Vec2, beamDeg: number, all: readonly Item[], minDistCm: number): number | null {
+function subjectDistance(light: Item, from: Vec2, beamDeg: number, all: readonly Item[], minDistCm: number, facing: number, maxCm: number): number | null {
   let best: number | null = null;
   for (const p of all) {
     if (p.kind !== 'person' || p.hidden) continue;
     const aimed = !!p.actorId && p.actorId === light.light?.aimActorId;
-    if (!aimed && !insideBeam(light.pos, light.rotationDeg, beamDeg, 1e6, p.pos)) continue;
-    if (Math.hypot(p.pos.x - light.pos.x, p.pos.y - light.pos.y) <= minDistCm) continue;
+    if (!aimed && !insideBeam(light.pos, facing, beamDeg, maxCm, p.pos)) continue;
+    if (minDistCm && Math.hypot(p.pos.x - light.pos.x, p.pos.y - light.pos.y) <= minDistCm) continue;
     const d = Math.hypot(p.pos.x - from.x, p.pos.y - from.y);
     if (best == null || d < best) best = d;
   }
@@ -206,6 +212,12 @@ const insideBeam = (apex: Vec2, rot: number, beamDeg: number, throwCm: number, p
  * past the nearest person standing in the beam (or whoever it is aimed at).
  */
 export function beamReach(light: Item, all: readonly Item[]): number {
+  const full = levelReach(light, all);
+  // Tilted down, it ends where it meets the floor.
+  return Math.max(20, Math.min(full, beamOnPlan(light, lightHeightCm(light), full)?.farCm ?? Infinity));
+}
+
+function levelReach(light: Item, all: readonly Item[]): number {
   const set = light.light?.throwCm ?? DEFAULT_THROW_CM;
   const beamDeg = lightBeamDeg(light);
   let nearest = Infinity;
@@ -219,11 +231,19 @@ export function beamReach(light: Item, all: readonly Item[]): number {
   return nearest === Infinity ? set : Math.max(set, nearest * 1.15);
 }
 
+const ahead = (p: Vec2, deg: number, cm: number): Vec2 => {
+  const r = rotate({ x: 0, y: -cm }, deg);
+  return { x: p.x + r.x, y: p.y + r.y };
+};
+
 /** The light as a shadow source, after its modifiers and any diffusion frame in its beam. */
 export function lightSource(light: Item, all: readonly Item[]): LightSource | null {
   if (light.kind !== 'light') return null;
-  const beamDeg = lightBeamDeg(light);
+  const coneDeg = lightBeamDeg(light);
   const throwCm = beamReach(light, all);
+  const plan = beamOnPlan(light, lightHeightCm(light), levelReach(light, all));
+  const beamDeg = plan?.deg ?? coneDeg;
+  const facing = light.rotationDeg + (plan?.turnDeg ?? 0);
   let { size, what } = bareSource(light);
   // Soft modifiers make the source as big as they are.
   for (const m of itemModifiers(light)) {
@@ -243,7 +263,7 @@ export function lightSource(light: Item, all: readonly Item[]): LightSource | nu
   let minDistCm = 0;
   // A diffusion frame in the beam: the frame becomes the source for what's behind it.
   const frames = all
-    .filter((f) => f.kind === 'grip' && fabricById(f.grip?.fabric)?.kind === 'diffusion' && insideBeam(light.pos, light.rotationDeg, beamDeg, throwCm, f.pos))
+    .filter((f) => f.kind === 'grip' && fabricById(f.grip?.fabric)?.kind === 'diffusion' && insideBeam(light.pos, facing, beamDeg, throwCm, f.pos))
     .sort((a, b) => Math.hypot(a.pos.x - light.pos.x, a.pos.y - light.pos.y) - Math.hypot(b.pos.x - light.pos.x, b.pos.y - light.pos.y));
   const frame = frames[0];
   let litCm: number | undefined;
@@ -253,7 +273,7 @@ export function lightSource(light: Item, all: readonly Item[]): LightSource | nu
     // The source becomes the patch of fabric the beam covers, spread by how well the fabric scatters.
     const w = itemLook(frame).w;
     frameDistCm = Math.hypot(frame.pos.x - light.pos.x, frame.pos.y - light.pos.y);
-    const spread = size + 2 * frameDistCm * Math.tan((Math.min(beamDeg, 170) / 2) * (Math.PI / 180));
+    const spread = size + 2 * frameDistCm * Math.tan((Math.min(coneDeg, 170) / 2) * (Math.PI / 180));
     litCm = Math.min(w, spread);
     scatter = FABRIC_SCATTER[frame.grip?.fabric ?? ''] ?? 0.7;
     size = Math.max(size * 0.5, size + (litCm - size) * scatter);
@@ -262,16 +282,18 @@ export function lightSource(light: Item, all: readonly Item[]): LightSource | nu
     minDistCm = frameDistCm;
   }
   const intensity = Math.min(1, Math.max(0, (light.light?.intensityPct ?? 100) / 100));
-  const subject = subjectDistance(light, pos, beamDeg, all, minDistCm);
+  const subject = subjectDistance(light, pos, beamDeg, all, minDistCm, facing, plan ? throwCm : 1e6);
   const dist = subject ?? DEFAULT_SUBJECT_CM;
   const deg = apparentDeg(size, dist);
   return {
     lightId: light.id,
     pos,
     apex: light.pos,
-    beamApex: beamApex(light, beamDeg),
+    beamApex: beamApex(plan ? { ...light, rotationDeg: facing } : light, beamDeg),
+    coneDeg,
+    pool: plan?.pool && { center: ahead(light.pos, light.rotationDeg, plan.pool.aheadCm), radiusCm: plan.pool.radiusCm },
     skirt: skirtDown(light) ? { down: skirtDown(light)!, poolCm: skirtPoolCm(light) } : undefined,
-    rotationDeg: light.rotationDeg,
+    rotationDeg: facing,
     beamDeg,
     throwCm,
     heightCm: lightHeightCm(light),

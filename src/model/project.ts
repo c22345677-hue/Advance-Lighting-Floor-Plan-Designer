@@ -4,7 +4,8 @@ import { frameAimDeg } from './framing';
 import { plantStand } from './rig';
 import { aimAt } from './geometry';
 import { attachOpenings } from './walls';
-import { settleAttachments } from './attach';
+import { aimsItself as aimsAt, settleAttachments } from './attach';
+import { settlePoles } from './goalPost';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
 import { fitTwoShot, twoShotFovDeg } from './twoShot';
 import type { Sun } from './sun';
@@ -206,7 +207,12 @@ export function applyCameraFocus(items: Item[], all: readonly Item[] = items): I
 export function focusScene(s: SceneDoc): SceneDoc {
   // Attached items follow what they hang on, doors and windows their walls, then cameras and
   // lights turn to their people (and whatever hangs on those follows again).
-  let cur = settleAttachments(s);
+  const settle = (d: SceneDoc): SceneDoc => {
+    const hung = settleAttachments(d);
+    const poles = settlePoles(hung, (i) => aimsAt(i, sceneItems(hung)));
+    return poles === hung ? hung : settleAttachments(poles);
+  };
+  let cur = settle(s);
   const seated = attachOpenings(cur.setItems, sceneItems(cur));
   if (seated !== cur.setItems) cur = { ...cur, setItems: seated };
   for (let k = 0; k < 2; k++) {
@@ -214,7 +220,7 @@ export function focusScene(s: SceneDoc): SceneDoc {
     const items = applyCameraFocus(cur.items, all);
     const setItems = applyCameraFocus(cur.setItems, all);
     if (items !== cur.items || setItems !== cur.setItems) cur = { ...cur, items, setItems };
-    cur = settleAttachments(cur);
+    cur = settle(cur);
   }
   // Lights point where they should now: stands placed by side are fixed to the floor there.
   const plant = (list: Item[]) => {

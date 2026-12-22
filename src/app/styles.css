@@ -3281,3 +3281,83 @@ kbd {
   margin-left: auto;
   margin-right: auto;
 }
+
+/* A light's picture at the top of its settings. */
+.light-preview-box {
+  position: relative;
+  height: 210px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 45%, #3a3e45, #1d1f23 75%);
+}
+.light-preview-box canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.light-preview-box canvas:active {
+  cursor: grabbing;
+}
+.door-dot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5);
+  pointer-events: none;
+}
+.door-dot.on {
+  transform: scale(1.35);
+}
+.light-preview-tag,
+.light-preview-gel {
+  color: #f2f3f5;
+  background: rgb(0 0 0 / 0.55);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 12px;
+}
+.light-preview-tag {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  pointer-events: none;
+}
+.light-preview-gels {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  right: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  pointer-events: none;
+}
+.light-preview-gel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.light-preview-gel .swatch {
+  width: 12px;
+  height: 12px;
+  min-width: 12px;
+  min-height: 12px;
+  border-radius: 3px;
+  border: 1px solid rgb(255 255 255 / 0.6);
+}
+.light-preview .btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.door-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

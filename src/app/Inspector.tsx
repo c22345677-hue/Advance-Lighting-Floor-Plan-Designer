@@ -37,6 +37,9 @@ import { addMark, goToMark, marksOf, removeMark } from '../model/blocking';
 import { CameraView } from './CameraView';
 import { beamDegOf, displayLabel, itemName, meterName } from './PlanCanvas';
 import { BOARD_WIDTH_CM, isResizableBoard } from '../model/scale';
+import { isGoalPost, offPole, poleCm, POLE_CM, POST_HEIGHT_CM, postHeightCm } from '../model/goalPost';
+import { gripStands, HEAVY_KG, lightWeightKg, STAND_NAME, standKind } from '../model/stands';
+import { LightPreview } from './LightPreview';
 import { rigOf, RIGS, sideDeg, sideOf, type RigType } from '../model/rig';
 import { beamRange, canSkirt, lightStyle, SKIRT_SIDES, zoomRange } from '../model/emitter';
 import { ARROW_STYLES, NOTE_COLORS, NOTE_DEFAULT_COLOR, type ArrowStyle } from '../model/notes';
@@ -48,7 +51,9 @@ interface Props {
   actors: Actor[];
   kind: ProjectKind;
   gear: GearScope;
-  onUpdate: (patch: Partial<Omit<Item, 'id'>>) => void;
+  /** `slide`: the slider it comes from, so one slide is one undo step (until `onSlideEnd`). */
+  onUpdate: (patch: Partial<Omit<Item, 'id'>>, slide?: string) => void;
+  onSlideEnd: () => void;
   onUpdateActor: (id: string, patch: Partial<Omit<Actor, 'id'>>) => void;
   onDeleteActor: (id: string) => void;
   onDuplicate: () => void;
@@ -76,12 +81,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  */
 export function Inspector(props: Props) {
   const { item, sceneItems, actors, kind, gear, onUpdate, onUpdateActor, onDeleteActor, onDuplicate, onDelete } = props;
-  const setLight = (patch: Partial<LightProps>) => onUpdate({ light: { ...item.light, ...patch } });
+  const setLight = (patch: Partial<LightProps>, slide?: string) => onUpdate({ light: { ...item.light, ...patch } }, slide);
   const fixture = itemFixture(item);
   const lib = libraryItem(item.catalogId);
   const name = itemName(item);
   const actor = item.actorId ? actors.find((a) => a.id === item.actorId) : undefined;
   const confirm = useConfirm();
+  const comesWith = gripStands(item);
   const subtitle = actor
     ? `${ROLE_LABEL[roleOf(actor)]} · same in every scene`
     : item.kind === 'light'
@@ -98,6 +104,8 @@ export function Inspector(props: Props) {
         <h2 className="insp-title">{displayLabel(item, actors) || name}</h2>
         <p className="insp-sub">{subtitle}</p>
       </div>
+
+      {item.kind === 'light' && !item.light?.bounce && <LightPreview key={item.id} item={item} sceneItems={sceneItems} setLight={setLight} onSlideEnd={props.onSlideEnd} />}
 
       {item.kind === 'note' ? (
         <NoteSection item={item} onUpdate={onUpdate} />
@@ -254,6 +262,12 @@ export function Inspector(props: Props) {
           </select>
           <p className="hint-text">Black shows black, diffusion see-through grey, bounce white, chroma screens green or blue.</p>
           <FrameDiffusion item={item} sceneItems={sceneItems} />
+        </Section>
+      )}
+      {isGoalPost(item) && <GoalPostSection item={item} sceneItems={sceneItems} onUpdate={onUpdate} onSlideEnd={props.onSlideEnd} />}
+      {comesWith && (
+        <Section title="Stand">
+          <p className="hint-text">{comesWith.count === 2 ? 'Comes with two combo stands, one at each side.' : 'Comes with a C-stand.'}</p>
         </Section>
       )}
       {item.kind === 'camera' && <CameraSection item={item} sceneItems={sceneItems} actors={actors} onUpdate={onUpdate} />}
@@ -651,8 +665,20 @@ function LightSection({
       </Section>
 
       <ModifierSection item={item} fixture={fixture} gear={gear} setLight={setLight} onUpdate={onUpdate} />
-      <RigSection item={item} setLight={setLight} />
-      {fixture && <StandSection item={item} gear={gear} setLight={setLight} />}
+      {item.light?.onPole ? (
+        <Section title="Grip / stand">
+          <p>On a goal post, hanging from its pole.</p>
+          <button id="off-pole" className="btn" onClick={() => onUpdate(offPole(item, sceneItems))}>
+            Take off the goal post
+          </button>
+          <p className="hint-text">Drag it along the pole on the plan, or pull it away: it gets its own stand back.</p>
+        </Section>
+      ) : (
+        <>
+          <RigSection item={item} setLight={setLight} />
+          {fixture && <StandSection item={item} gear={gear} setLight={setLight} />}
+        </>
+      )}
 
       <Section title="Aim">
         <PointAt item={item} sceneItems={sceneItems} actors={actors} setLight={setLight} />
@@ -1253,6 +1279,8 @@ function ShadowSection({ item, sceneItems, setLight }: { item: Item; sceneItems:
             step={10}
             aria-label="Light height"
             value={src.heightCm}
+            disabled={!!item.light?.onPole}
+            title={item.light?.onPole ? 'Set by the goal post it hangs on' : undefined}
             onChange={(e) => setLight({ heightCm: Math.max(20, Number(e.target.value) || 20) })}
           />
           <span className="unit">cm</span>
@@ -1419,9 +1447,40 @@ function ModifierSection({
 }
 
 /** What the light is mounted on: straight on its stand, or hung from an arm beside it. */
+/** A goal post's pole: how long and how high, and what hangs on it. */
+function GoalPostSection({ item, sceneItems, onUpdate, onSlideEnd }: Pick<Props, 'item' | 'sceneItems' | 'onUpdate' | 'onSlideEnd'>) {
+  const on = sceneItems.filter((i) => i.light?.onPole?.to === item.id);
+  const kilos = Math.round(on.reduce((a, l) => a + lightWeightKg(l).kg, 0) * 10) / 10;
+  const ends = { onPointerUp: onSlideEnd, onBlur: onSlideEnd };
+  return (
+    <Section title="Goal post">
+      <label className="field">
+        <span className="field-label">Pole length</span>
+        <span className="spot-flood">
+          <input type="range" aria-label="Pole length" min={POLE_CM[0]} max={POLE_CM[1]} step={10} value={poleCm(item)} onChange={(e) => onUpdate({ sizeCm: { w: Number(e.target.value), d: itemLook(item).d } }, 'pole')} {...ends} />
+          <span className="num spot-deg">{(poleCm(item) / 100).toFixed(1)} m</span>
+        </span>
+      </label>
+      <label className="field">
+        <span className="field-label">Height</span>
+        <span className="spot-flood">
+          <input type="range" aria-label="Pole height" min={POST_HEIGHT_CM[0]} max={POST_HEIGHT_CM[1]} step={10} value={postHeightCm(item)} onChange={(e) => onUpdate({ grip: { ...item.grip, heightCm: Number(e.target.value) } }, 'poleheight')} {...ends} />
+          <span className="num spot-deg">{(postHeightCm(item) / 100).toFixed(1)} m</span>
+        </span>
+      </label>
+      <p className="hint-text">
+        {on.length ? `${on.length} light${on.length > 1 ? 's' : ''} on the pole, about ${kilos} kg: ${on.map((l) => displayLabel(l, []) || itemName(l)).join(', ')}.` : 'No lights on it yet. Drag a light to the pole and it snaps on.'}
+      </p>
+      <p className="hint-text">Two combo stands with Big Ben clamps hold the pole. Pull a light away from it and it gets its own stand back.</p>
+    </Section>
+  );
+}
+
 function RigSection({ item, setLight }: { item: Item; setLight: (p: Partial<LightProps>) => void }) {
   const rig = rigOf(item);
   const spec = rig && RIGS[rig.type];
+  const on = standKind(item);
+  const { kg: weight, estimated } = lightWeightKg(item);
   return (
     <Section title="Grip / stand">
       <label className="field">
@@ -1431,7 +1490,7 @@ function RigSection({ item, setLight }: { item: Item; setLight: (p: Partial<Ligh
           value={rig?.type ?? ''}
           onChange={(e) => setLight({ rig: e.target.value ? { type: e.target.value as RigType, side: 'left', angleDeg: rig?.angleDeg } : undefined })}
         >
-          <option value="">Stand, light on top</option>
+          <option value="">{standKind({ ...item, light: { ...item.light, rig: undefined } }) ? 'Stand, light on top' : 'No stand'}</option>
           {(Object.keys(RIGS) as RigType[]).map((t) => (
             <option key={t} value={t}>
               {RIGS[t].name}, light hanging
@@ -1439,6 +1498,12 @@ function RigSection({ item, setLight }: { item: Item; setLight: (p: Partial<Ligh
           ))}
         </select>
       </label>
+      {on && (
+        <p className="hint-text" id="stand-kind">
+          {STAND_NAME[on]} for {estimated ? 'about ' : ''}
+          {weight} kg{on === 'combo' && weight < HEAVY_KG && !rig && !item.light?.standId ? ' (a big soft light)' : ''}.
+        </p>
+      )}
       {rig && spec && (
         <>
           <div className="field">
@@ -1489,7 +1554,7 @@ function StandSection({ item, gear, setLight }: { item: Item; gear: GearScope; s
   return (
     <Section title="Stand">
       <select value={current?.id ?? ''} onChange={(e) => setLight({ standId: e.target.value || undefined })} aria-label="Stand">
-        <option value="">No stand</option>
+        <option value="">No model picked</option>
         {options.map((s) => (
           <option key={s.id} value={s.id}>
             {s.brand} {s.model} · {kg(s.weightKg)} · max {kg(s.loadCapacityKg)} · {s.maxHeightCm ?? '?'} cm

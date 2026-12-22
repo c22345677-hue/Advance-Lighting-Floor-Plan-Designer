@@ -15,6 +15,10 @@ export interface FixtureSpec {
   h: number;
   upright?: boolean;
   mods: { type: ModifierType; w: number; depth: number; dome?: boolean }[];
+  /** How far each barn door is closed, 0–1: top, right, bottom, left. */
+  doors?: readonly number[];
+  /** A gel in front of it. */
+  gel?: boolean;
 }
 
 /** A square or rectangular softbox from the ring at z0 to its lit front at z1. */
@@ -62,19 +66,39 @@ function reflector(k: Kit, z0: number, z1: number, w: number, ring: number) {
   k.turned('glow', [0, 0, 0], [[r0 * 0.75, z0 + 0.4], [r0 * 0.4, z0 + 1.6], [0, z0 + 2]], 20);
 }
 
-function barndoors(k: Kit, z: number, w: number, h: number, depth: number) {
-  const len = Math.max(depth, Math.min(w, h) * 0.45);
-  for (const [vertical, s] of [[true, 1], [true, -1], [false, 1], [false, -1]] as const) {
-    const span = vertical ? w : h;
-    const out = (vertical ? h : w) / 2;
-    const flare = vertical ? 0.62 : 0.42;
-    const a = span / 2;
-    const b = vertical ? span / 2 + len * 0.25 : span / 2 - len * 0.12;
-    const p = (u: number, o: number, zz: number): P3 => (vertical ? [u, s * o, zz] : [s * o, u, zz]);
-    k.sheet('black', [p(-a, out, z), p(a, out, z), p(b, out + len * flare, z + len), p(-b, out + len * flare, z + len)]);
-  }
+/** Barn doors round a front `w` × `h` at `z`: how far each is closed, 0–1 (top, right, bottom, left). */
+export interface Doors {
+  z: number;
+  w: number;
+  h: number;
+  len: number;
+}
+
+/** The angle a door stands at, off straight ahead: open and out to the sides, or folded in over the front. */
+const doorAngle = (vertical: boolean, closed: number) => (((vertical ? 32 : 23) - closed * (vertical ? 114 : 107)) * Math.PI) / 180;
+
+/** The corners of door `n` (0 top, 1 right, 2 bottom, 3 left), hinge side first. */
+export function doorCorners({ z, w, h, len }: Doors, n: number, closed: number): [P3, P3, P3, P3] {
+  const vertical = n % 2 === 0;
+  // Right as seen from behind the light is +x (it faces +z in a left-handed world).
+  const s = n < 2 ? 1 : -1;
+  const a = (vertical ? w : h) / 2;
+  const out = (vertical ? h : w) / 2;
+  const t = doorAngle(vertical, closed);
+  const b = a + len * (vertical ? 0.25 : -0.12) * (1 - closed * 0.8);
+  const end = out + len * Math.sin(t);
+  // Folded in, the sides lie over the top and bottom.
+  const far = z + len * Math.cos(t) + (vertical ? 0 : closed * 1.2);
+  const p = (u: number, o: number, zz: number): P3 => (vertical ? [u, s * o, zz] : [s * o, u, zz]);
+  return [p(-a, out, z), p(a, out, z), p(b, end, far), p(-b, end, far)];
+}
+
+function barndoors(k: Kit, z: number, w: number, h: number, depth: number, closed: readonly number[] = [0, 0, 0, 0]): Doors {
+  const d = { z, w, h, len: Math.max(depth, Math.min(w, h) * 0.45) };
+  for (let n = 0; n < 4; n++) k.sheet('black', doorCorners(d, n, closed[n] ?? 0));
   k.box('black', [0, h / 2, z], [w, 0.8, 1.4]);
   k.box('black', [0, -h / 2, z], [w, 0.8, 1.4]);
+  return d;
 }
 
 /** The honeycomb of a fabric grid across the front. */
@@ -108,6 +132,11 @@ export interface Fixture {
   behind?: boolean;
   /** Stands on a lamp foot of its own. */
   lamp?: boolean;
+  /** The gel over its front (see-through, so drawn by itself). */
+  gel?: Model;
+  /** Its lit front: how far ahead of the middle, and its size, cm. */
+  face: { z: number; w: number; h: number };
+  doors?: Doors;
 }
 
 export function fixtureModel(f: FixtureSpec): Fixture {
@@ -116,6 +145,7 @@ export function fixtureModel(f: FixtureSpec): Fixture {
   let pivot = 0;
   let drop = 0;
   let behind = false;
+  let doors: Doors | undefined;
   const hang = (half: number, down: number, z: number) => {
     yoke(y, half, down);
     pivot = z;
@@ -170,8 +200,7 @@ export function fixtureModel(f: FixtureSpec): Fixture {
     case 'fresnel':
     case 'par': {
       const r = w / 2;
-      const doors = f.style === 'fresnel' ? d * 0.12 : 0;
-      const z1 = d / 2 - doors;
+      const z1 = d / 2 - (f.style === 'fresnel' ? d * 0.12 : 0);
       k.turned('shell', [0, 0, 0], [[0, -d / 2], [r * 0.72, -d / 2], [r * 0.9, -d / 2 + d * 0.08], [r * 0.94, z1 - d * 0.2], [r, z1 - d * 0.18], [r, z1], [r * 0.86, z1], [r * 0.86, z1 - 2.5]], 32);
       // Vents along the top, the lens in its ring.
       for (let i = 0; i < 6; i++) k.box('black', [0, r * 0.9, -d * 0.3 + i * d * 0.075], [r * 0.9, 1.6, d * 0.03], 0.2);
@@ -180,7 +209,7 @@ export function fixtureModel(f: FixtureSpec): Fixture {
       hang(r, r + 6, -d * 0.02);
       k.rod('rubber', [0, -r * 0.4, -d / 2 - 2.5], [0, -r * 0.4, -d / 2], 4);
       faceW = faceH = w * 0.92;
-      if (f.style === 'fresnel' && !f.mods.some((m) => m.type === 'barndoors')) barndoors(k, z1, w * 0.94, w * 0.94, w * 0.5);
+      if (f.style === 'fresnel' && !f.mods.some((m) => m.type === 'barndoors')) doors = barndoors(k, z1, w * 0.94, w * 0.94, w * 0.5, f.doors);
       front = z1;
       break;
     }
@@ -339,7 +368,7 @@ export function fixtureModel(f: FixtureSpec): Fixture {
         break;
       }
       case 'barndoors':
-        barndoors(k, front, Math.max(m.w, faceW), round ? Math.max(m.w, faceW) : faceH, depth);
+        doors = barndoors(k, front, Math.max(m.w, faceW), round ? Math.max(m.w, faceW) : faceH, depth, f.doors);
         break;
       case 'grid':
         eggcrate(k, front, faceW * (round ? 0.72 : 0.98), faceH * (round ? 0.72 : 0.98), Math.min(5, Math.max(depth, 3)));
@@ -353,7 +382,25 @@ export function fixtureModel(f: FixtureSpec): Fixture {
         break;
     }
   }
-  return { head: k.done(), yoke: y.done(), pivot, drop, behind, lamp: f.style === 'practical' };
+  const face = { z: front, w: faceW, h: faceH };
+  let gel: Model | undefined;
+  if (f.gel) {
+    const g = new Kit();
+    const bare = !f.mods.length;
+    if (bare && ['lantern', 'balloon', 'bulb', 'practical'].includes(f.style)) {
+      const r = f.style === 'bulb' ? 4.2 : f.style === 'practical' ? Math.min(w / 2, 20) * 1.15 : w / 2 + 1;
+      g.ball('gel', [0, 0, 0], [r, r, r], 28);
+    } else if (bare && (f.style === 'tube' || f.style === 'air-tube')) {
+      g.group([0, 0, 0], f.upright ? [0, 0, 90] : [0, 0, 0], () => g.rod('gel', [-w / 2 + 3, 0, 0], [w / 2 - 3, 0, 0], front * 2 + 1.2, front * 2 + 1.2, 20));
+    } else {
+      // A cut of gel a little bigger than the front, pegged over it.
+      const [gw, gh] = [faceW * (doors ? 0.98 : 1.06) + (doors ? 0 : 3), faceH * (doors ? 0.98 : 1.06) + (doors ? 0 : 3)];
+      g.sheet('gel', [[-gw / 2, -gh / 2, front + 1.2], [gw / 2, -gh / 2, front + 1.2], [gw / 2, gh / 2, front + 1.2], [-gw / 2, gh / 2, front + 1.2]]);
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) k.box('paleWood', [(sx * gw) / 2 - sx * 0.6, (sy * gh) / 2 - sy * 1.4, front + 1.2], [1, 4, 1.4], 0.2);
+    }
+    gel = g.done();
+  }
+  return { head: k.done(), yoke: y.done(), pivot, drop, behind, lamp: f.style === 'practical', gel, face, doors };
 }
 
 /** A light stand up to `h` cm: tripod legs with braces, three sections with their collars. */
@@ -461,7 +508,7 @@ export function cameraModel(h: number): Model {
 }
 
 /** A pipe frame with its fabric, `w` × `h`, its bottom edge at `y`, on a stand at each side. */
-export function frameModel(w: number, h: number, y: number, fabric: Stuff | null): Model {
+export function frameModel(w: number, h: number, y: number, fabric: Stuff | null, stands: 1 | 2 = w > 170 ? 2 : 1): Model {
   const k = new Kit();
   const m = y + h / 2;
   for (const s of [-1, 1]) {
@@ -469,7 +516,7 @@ export function frameModel(w: number, h: number, y: number, fabric: Stuff | null
     k.box('silver', [(s * w) / 2, m, 0], [2.5, h, 2.5], 0.3);
   }
   if (fabric) k.box(fabric, [0, m, 0.4], [w - 2, h - 2, 0.3], 0);
-  if (w > 200)
+  if (stands === 2)
     for (const s of [-1, 1])
       k.group([s * (w / 2 + 6), 0, 0], [0, 0, 0], () => {
         for (const part of standModel(m, 'combo')) k.add(part.stuff, part.geometry);
@@ -497,5 +544,49 @@ export function flagStand(w: number, y0: number, y1: number): Model {
   for (const [a, b] of [
     [[-w / 2, y0], [w / 2, y0]], [[-w / 2, y1], [w / 2, y1]], [[-w / 2, y0], [-w / 2, y1]], [[w / 2, y0], [w / 2, y1]],
   ] as const) k.rod('steel', [a[0]!, a[1]!, 0], [b[0]!, b[1]!, 0], 1.1, 1.1, 6);
+  return k.done();
+}
+
+/** What holds a board up: a C-stand behind it, its arm along the back. */
+export function boardStand(w: number, y0: number, y1: number): Model {
+  const k = new Kit();
+  const m = (y0 + y1) / 2;
+  k.group([0, 0, -9], [0, 0, 0], () => {
+    for (const part of standModel(m + 6, 'c')) k.add(part.stuff, part.geometry);
+  });
+  k.rod('silver', [-w * 0.3, m, -4.5], [w * 0.3, m, -4.5], 1.7);
+  k.rod('silver', [0, m, -11], [0, m, -3], 6);
+  for (const s of [-1, 1]) k.box('black', [s * w * 0.3, m, -3], [5, 7, 4], 0.6);
+  return k.done();
+}
+
+/** A Big Ben clamp: the jaws round the pole on top of a stand. */
+function bigBen(k: Kit) {
+  k.rod('silver', [-4.5, 0, 0], [4.5, 0, 0], 8.4);
+  k.box('steel', [0, -5.5, 0], [6, 5, 7], 0.8);
+  k.rod('metal', [0, -14, 0], [0, -6, 0], 3.4);
+  k.rod('steel', [0, -3, 4], [0, -3, 11], 1.8);
+  k.rod('steel', [-4, -3, 11], [4, -3, 11], 1.3);
+}
+
+/** Two combo stands with a pole `w` long clamped across them at `h`. */
+export function goalPost(w: number, h: number): Model {
+  const k = new Kit();
+  k.rod('silver', [-w / 2 - 12, h, 0], [w / 2 + 12, h, 0], 4.8);
+  for (const s of [-1, 1])
+    k.group([(s * w) / 2, 0, 0], [0, 0, 0], () => {
+      for (const part of standModel(h - 14, 'combo')) k.add(part.stuff, part.geometry);
+      k.group([0, h, 0], [0, 0, 0], () => bigBen(k));
+    });
+  return k.done();
+}
+
+/** The clamp a light hangs from a pole with (the pole through its middle). */
+export function pipeClamp(): Model {
+  const k = new Kit();
+  k.rod('black', [-2.4, 0, 0], [2.4, 0, 0], 8);
+  k.box('black', [0, -4.5, 0], [4.8, 5, 5], 0.8);
+  k.rod('steel', [0, -1, 3], [0, -1, 9], 1.6);
+  k.rod('steel', [-3, -1, 9], [3, -1, 9], 1.2);
   return k.done();
 }

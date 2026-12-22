@@ -5,7 +5,7 @@ import type { Geometry, P3 } from './sculpt';
 
 /** What a piece is made of (see `viewer.ts` for how each looks). */
 export type Stuff =
-  | 'glow' | 'glowSoft' | 'shell' | 'metal' | 'steel' | 'silver' | 'black' | 'fabric' | 'rubber' | 'glass' | 'screen'
+  | 'glow' | 'glowSoft' | 'gel' | 'shell' | 'metal' | 'steel' | 'silver' | 'black' | 'fabric' | 'rubber' | 'glass' | 'screen'
   | 'wood' | 'darkWood' | 'paleWood' | 'white' | 'cream' | 'upholstery' | 'linen' | 'leaf' | 'bark' | 'pot' | 'paint' | 'diffusion' | 'green' | 'chroma' | 'blue' | 'red' | 'books1' | 'books2' | 'books3';
 
 interface Bucket {

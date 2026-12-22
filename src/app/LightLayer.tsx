@@ -240,6 +240,7 @@ function beamClip(n: Native, s: LightSource) {
     }
     return;
   }
+  if (s.pool) return n.arc(s.pool.center.x, s.pool.center.y, s.pool.radiusCm * 1.1, 0, Math.PI * 2);
   if (s.beamDeg >= 360) return n.arc(s.apex.x, s.apex.y, reach, 0, Math.PI * 2);
   const at = s.beamApex ?? s.apex;
   const mid = ((s.rotationDeg - 90) * Math.PI) / 180;

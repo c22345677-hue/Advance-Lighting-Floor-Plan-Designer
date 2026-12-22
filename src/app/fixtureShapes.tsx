@@ -9,7 +9,7 @@
 import type { ReactNode } from 'react';
 import { Arc, Circle, Ellipse, Group, Line, Rect } from 'react-konva';
 import { lightColor } from '../model/color';
-import { isUprightTube, lightStyle, isDome, modSize, modifierFront, modifierReach, skirtDown } from '../model/emitter';
+import { doorsOf, isUprightTube, lightStyle, isDome, modSize, modifierFront, modifierReach, skirtDown } from '../model/emitter';
 import { itemLook, itemModifiers } from '../model/gear';
 import { rigOf } from '../model/rig';
 
@@ -288,27 +288,40 @@ function SkirtArcs({ r, down, L }: { r: number; down: boolean[] | null; L: Look 
   );
 }
 
-/** Four-leaf barn doors in front of a lens: the top leaf seen nearly flat, the side leaves opened out. */
-function BarnDoors({ y, w, depth, L }: { y: number; w: number; depth: number; L: Look }) {
+/**
+ * Four-leaf barn doors in front of a lens: the top leaf seen nearly flat, the side leaves opened
+ * out; each folds in over the front as it's closed (`doors`: top, right, bottom, left, 0–1).
+ */
+function BarnDoors({ y, w, depth, L, doors }: { y: number; w: number; depth: number; L: Look; doors?: readonly number[] | null }) {
   const hw = w / 2;
   const leaf = clamp(w * 0.035, 0.6, 2);
+  const [top, right, , left] = doors ?? [0, 0, 0, 0];
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const len = Math.hypot(hw * 0.42, depth);
+  const open = Math.atan2(hw * 0.42, depth);
+  // Seen from above, the top leaf looks shorter the steeper it hangs.
+  const reach = Math.max(leaf, (depth * 0.92 * Math.cos(rad(32 - 114 * top!))) / Math.cos(rad(32)));
   return (
     <>
-      {[-1, 1].map((s) => (
-        <Group key={s}>
-          <Line points={[s * hw * 0.98, y, s * hw * 1.4, y - depth]} stroke={L.shellLo} strokeWidth={leaf * 1.6} lineCap="round" />
-          <Line points={[s * hw * 0.98, y, s * hw * 1.4, y - depth]} stroke={L.shellHi} strokeWidth={leaf * 0.45} lineCap="round" opacity={0.8} />
-          <Circle x={s * hw * 0.98} y={y} radius={leaf * 0.9} {...dome(leaf, [0, L.metalHi, 1, L.metalLo])} />
-        </Group>
-      ))}
+      {([-1, 1] as const).map((s) => {
+        const t = open - rad(107) * (s < 0 ? left! : right!);
+        const end = [s * (hw * 0.98 + len * Math.sin(t)), y - Math.max(leaf, len * Math.cos(t))];
+        return (
+          <Group key={s}>
+            <Line points={[s * hw * 0.98, y, ...end]} stroke={L.shellLo} strokeWidth={leaf * 1.6} lineCap="round" />
+            <Line points={[s * hw * 0.98, y, ...end]} stroke={L.shellHi} strokeWidth={leaf * 0.45} lineCap="round" opacity={0.8} />
+            <Circle x={s * hw * 0.98} y={y} radius={leaf * 0.9} {...dome(leaf, [0, L.metalHi, 1, L.metalLo])} />
+          </Group>
+        );
+      })}
       {/* Top leaf, tilted up towards us: a trapezoid, lighter where it faces the sky. */}
       <Line
-        points={[-hw * 0.9, y, hw * 0.9, y, hw * 1.02, y - depth * 0.92, -hw * 1.02, y - depth * 0.92]}
+        points={[-hw * 0.9, y, hw * 0.9, y, hw * 1.02, y - reach, -hw * 1.02, y - reach]}
         closed
-        {...gAt(0, y, 0, y - depth, [0, L.shellLo, 0.5, L.shell, 1, L.shellHi])}
+        {...gAt(0, y, 0, y - reach, [0, L.shellLo, 0.5, L.shell, 1, L.shellHi])}
         {...hair(L.edge, 0.7)}
       />
-      <Line points={[-hw * 1.02, y - depth * 0.92, hw * 1.02, y - depth * 0.92]} stroke={L.metal} strokeWidth={leaf * 0.7} lineCap="round" opacity={0.75} />
+      <Line points={[-hw * 1.02, y - reach, hw * 1.02, y - reach]} stroke={L.metal} strokeWidth={leaf * 0.7} lineCap="round" opacity={0.75} />
       <Rect x={-hw * 1.02} y={y - leaf * 0.6} width={w * 1.04} height={leaf * 1.2} cornerRadius={leaf * 0.4} {...gx(w * 1.04, aluStops(L))} />
     </>
   );
@@ -480,7 +493,7 @@ export function FixtureShape({ item, w, d, c, muted = false, glow = true }: { it
           ))}
           <Rect x={-hw * 1.04} y={ringTop} width={w * 1.08} height={lensD} cornerRadius={lensD / 3} {...gx(w * 1.08, shellStops(L))} {...hair(L.edge, 0.7)} />
           <LitBand x0={-hw * 0.82} x1={hw * 0.82} y={ringTop - 0.2} t={clamp(lensD * 0.45, 0.6, 1.8)} L={L} />
-          <BarnDoors y={ringTop - 0.4} w={w * 0.98} depth={doors * 0.92} L={L} />
+          <BarnDoors y={ringTop - 0.4} w={w * 0.98} depth={doors * 0.92} L={L} doors={doorsOf(item)} />
         </>
       );
     }

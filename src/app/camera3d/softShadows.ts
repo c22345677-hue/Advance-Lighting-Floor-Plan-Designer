@@ -7,6 +7,7 @@
  */
 import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
 import '@babylonjs/core/Shaders/ShadersInclude/shadowsFragmentFunctions';
+import '@babylonjs/core/Shaders/ShadersInclude/lightFragment';
 
 /** The stretch shadows are drawn over, metres from the light. */
 export const SHADOW_NEAR = 0.2;
@@ -27,4 +28,20 @@ export function trueSoftShadows(): boolean {
   if (src.includes(NEW_SEARCH) && src.includes(NEW_RADIUS)) return true;
   store.shadowsFragmentFunctions = src.replace(SEARCH, NEW_SEARCH).replace(RADIUS, NEW_RADIUS);
   return src.includes(SEARCH) && src.includes(RADIUS);
+}
+
+const SLIDE = 'info.diffuse*=computeProjectionTextureDiffuseLighting(projectionLightTexture{X},textureProjectionMatrix{X},vPositionW);';
+const NEW_SLIDE = `vec3 slide{X}=computeProjectionTextureDiffuseLighting(projectionLightTexture{X},textureProjectionMatrix{X},vPositionW);
+info.diffuse*=slide{X};
+#ifdef SPECULARTERM
+info.specular*=slide{X};
+#endif`;
+
+/** What barn doors cut out of a beam is dark all through: Babylon would still show its shine there. */
+export function cutShine(): boolean {
+  const store = ShaderStore.IncludesShadersStore;
+  const src = store.lightFragment ?? '';
+  if (src.includes(NEW_SLIDE)) return true;
+  store.lightFragment = src.replace(SLIDE, NEW_SLIDE);
+  return src.includes(SLIDE);
 }

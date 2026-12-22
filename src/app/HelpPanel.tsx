@@ -73,6 +73,7 @@ const GROUPS: { title: string; rows: [ReactNode, string][] }[] = [
   {
     title: 'View',
     rows: [
+      ['Drag a light to a goal post', 'It snaps onto the pole and slides along it; pull it well away and it gets its own stand back'],
       ['Middle mouse drag', 'Pan'],
       [<>{k('Space')} + drag</>, 'Pan'],
       ['Mouse wheel', 'Zoom'],

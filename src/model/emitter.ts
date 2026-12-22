@@ -2,6 +2,7 @@
 // the beam angle (with spot/flood for lenses), and the face it comes from — a mat or panel shines
 // from its whole surface, a fresnel from its lens, a softbox from its front, a bare COB from a point.
 import type { Modifier } from '../catalog/schema';
+import { libraryItem } from '../library/items';
 import { itemFixture, itemLook, itemModifiers } from './gear';
 import type { Item } from './types';
 
@@ -469,4 +470,106 @@ export function skirtPass(item: Item, at: { x: number; y: number }): number {
   const d = Math.hypot(at.x - item.pos.x, at.y - item.pos.y);
   const pool = skirtPoolCm(item);
   return d <= pool ? 1 - 0.5 * (d / pool) ** 2 : 0.04;
+}
+
+/** How tall a light's face is (panels and mats lie on the plan by their width), cm. */
+export function faceHeight(l: Item): number {
+  const { w } = itemLook(l);
+  const s = itemFixture(l)?.sizeCm;
+  const lib = libraryItem(l.catalogId);
+  switch (lightStyle(l)) {
+    case 'panel':
+    case 'mat':
+    case 'pocket':
+    case 'air-panel': {
+      const own = s ? Math.min(s.l ?? w, s.w ?? w) : (lib?.sizeCm.d ?? w);
+      return Math.max(own, w * 0.12, 6);
+    }
+    case 'cob-softbox':
+      // A strip box stands on end.
+      return w < 50 ? w * 2.6 : w;
+    default:
+      return w;
+  }
+}
+
+// ---- Tilt and barn doors ----------------------------------------------------------------
+
+const toRad = (d: number) => (d * Math.PI) / 180;
+const toDeg = (r: number) => (r * 180) / Math.PI;
+
+/** How far a light can be tilted, degrees (straight down to well up). */
+export const TILT_DEG = [-90, 60] as const;
+
+/** Lights with a direction to tilt: not lanterns, balloons, bulbs, or a tube standing on end. */
+export const canTilt = (item: Item): boolean => item.kind === 'light' && !item.light?.bounce && !isUprightTube(item) && lightBeamDeg(item) < 300;
+
+/** The tilt set by hand, or null when it aims by itself. */
+export function tiltOf(item: Item): number | null {
+  const t = item.light?.tiltDeg;
+  return Number.isFinite(t) && canTilt(item) ? clamp(t!, TILT_DEG[0], TILT_DEG[1]) : null;
+}
+
+/** Lights with barn doors: fresnels carry them, others when they're fitted. */
+export const hasDoors = (item: Item): boolean => item.kind === 'light' && (lightStyle(item) === 'fresnel' || itemModifiers(item).some((m) => m.type === 'barndoors'));
+
+/** How far each door is closed, 0–1 (top, right, bottom, left), or null when they're all open (or there are none). */
+export function doorsOf(item: Item): [number, number, number, number] | null {
+  const d = item.light?.doors;
+  if (!d || !hasDoors(item)) return null;
+  const c = [0, 1, 2, 3].map((k) => clamp(Number(d[k]) || 0, 0, 100) / 100) as [number, number, number, number];
+  return c.some((v) => v > 0) ? c : null;
+}
+
+/** Where each side of the beam ends, degrees off its axis: its own edge, or where a door cuts it (0: in the middle). */
+export function beamEdges(item: Item, coneDeg = lightBeamDeg(item)): { up: number; right: number; down: number; left: number } {
+  const half = Math.min(85, coneDeg / 2);
+  const [t, r, b, l] = doorsOf(item) ?? [0, 0, 0, 0];
+  return { up: half * (1 - t), right: half * (1 - r), down: half * (1 - b), left: half * (1 - l) };
+}
+
+export interface BeamOnPlan {
+  /** Opening on the plan, degrees, and how far its middle is turned from the way the light faces. */
+  deg: number;
+  turnDeg: number;
+  /** Where its far edge meets the floor, cm from the light. */
+  farCm: number;
+  /** Pointing (nearly) straight down: a pool on the floor, its middle `ahead` of the light. */
+  pool?: { aheadCm: number; radiusCm: number };
+}
+
+/** The beam as it lies on the plan once the light is tilted or its doors are in; null when neither is. */
+export function beamOnPlan(item: Item, heightCm: number, throwCm: number): BeamOnPlan | null {
+  const cone = lightBeamDeg(item);
+  const tilt = tiltOf(item);
+  if (cone >= 300 || (tilt == null && !doorsOf(item))) return null;
+  const e = beamEdges(item, cone);
+  // Seen from above, a tilted beam opens wider; without a tilt of its own the doors just narrow it.
+  const lean = Math.cos(toRad(Math.min(89, Math.abs(tilt ?? 0))));
+  const side = (deg: number) => toDeg(Math.asin(Math.min(1, Math.sin(toRad(deg)) / lean)));
+  const [left, right] = [side(e.left), side(e.right)];
+  // How far below level the top and bottom of the beam go.
+  const [topDown, lowDown] = tilt == null ? [0, 0] : [-tilt - e.up, -tilt + e.down];
+  const farCm = topDown > 1 ? (topDown >= 90 ? 0 : heightCm / Math.tan(toRad(topDown))) : Infinity;
+  if (lowDown >= 88) {
+    const far = Math.min(throwCm, farCm);
+    const near = heightCm * Math.tan(toRad(Math.min(85, lowDown - 90)));
+    return { deg: 360, turnDeg: 0, farCm: Math.max(far, near), pool: { aheadCm: (far - near) / 2, radiusCm: Math.max(20, (far + near) / 2) } };
+  }
+  return { deg: Math.max(1, Math.min(179, left + right)), turnDeg: (right - left) / 2, farCm };
+}
+
+/**
+ * How much of the beam reaches a point `right` / `up` degrees off its axis past the doors:
+ * all of it, or next to nothing behind one (a soft edge between).
+ */
+export function doorPass(item: Item, right: number, up: number): number {
+  if (!doorsOf(item)) return 1;
+  const half = Math.min(85, lightBeamDeg(item) / 2);
+  const e = beamEdges(item);
+  let pass = 1;
+  for (const [edge, at] of [[e.up, up], [e.right, right], [e.down, -up], [e.left, -right]] as const) if (edge < half) pass *= clamp((edge - at) / 6 + 0.5, 0, 1);
+  // Both of a pair closed: nothing gets out between them.
+  if (e.up + e.down < 1 || e.left + e.right < 1) pass = 0;
+  return Math.max(0.01, pass);
 }

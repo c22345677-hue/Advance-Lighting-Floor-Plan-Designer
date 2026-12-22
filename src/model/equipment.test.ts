@@ -38,7 +38,7 @@ describe('scene counts', () => {
         item({ kind: 'grip', catalogId: 'generic.grip.sandbag' }),
       ]),
     );
-    expect(c.get('stock:high-roller')!.qty).toBe(2);
+    expect(c.get('stock:combo-stand')!.qty).toBe(2);
     expect(c.get('stock:c-stand')!.qty).toBe(1);
     expect(c.get('stock:sandbag')!.qty).toBe(4 + 1 + 1); // frame rule + flag rule + placed sandbag
     expect(c.get('fabric:generic.grip.frame-8x8:full-grid')!.info.name).toBe('8×8 Full grid cloth');

@@ -97,7 +97,7 @@ export function cameraFrame(cam: Item, items: readonly Item[], labelOf: (i: Item
       box(i, 'person', i.pos, 24, 150, 175, i.catalogId === 'generic.person.crew', undefined, '#head');
     } else if (i.kind === 'light') {
       const h = lightSource(i, items)?.heightCm ?? 200;
-      box(i, 'stand', i.pos, 6, 0, h, true, undefined, '#stand');
+      if (!i.light?.onPole) box(i, 'stand', i.pos, 6, 0, h, true, undefined, '#stand');
       box(i, 'light', i.pos, Math.min(look.w, 120), h - 20, h + 15, true);
     } else if (i.kind === 'grip') {
       if (look.shape === 'stand' || look.shape === 'sandbag') box(i, 'stand', i.pos, look.shape === 'stand' ? 10 : 40, 0, look.shape === 'stand' ? 160 : 15, true);

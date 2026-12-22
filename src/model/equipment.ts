@@ -8,9 +8,10 @@ import { rigOf } from './rig';
 import { fabricById } from '../library/fabrics';
 import { libraryItem } from '../library/items';
 import { itemFixture, modifierById, powerTotals, standById, standCheck } from './gear';
+import { isGoalPost } from './goalPost';
+import { gripStands, needsStand, standKind } from './stands';
 import type { GearKind, GearList } from './gearList';
 import { sceneItems, type Project, type SceneDoc } from './project';
-import type { Item } from './types';
 
 export type Dept = 'lighting' | 'grip' | 'electric' | 'camera' | 'expendables' | 'art';
 
@@ -44,11 +45,13 @@ const STOCK = {
   sandbag: { name: 'Sandbag', dept: 'grip' },
   'c-stand': { name: 'C-stand', dept: 'grip' },
   'combo-stand': { name: 'Combo stand', dept: 'grip' },
-  'high-roller': { name: 'High roller stand', dept: 'grip' },
   'c-stand-arm': { name: 'C-stand grip arm + head', dept: 'grip' },
   'boom-arm': { name: 'Boom arm + counterweight', dept: 'grip' },
   'menace-arm': { name: 'Menace arm kit', dept: 'grip' },
-  'light-stand': { name: 'Light stand (not chosen yet)', dept: 'grip' },
+  'light-stand': { name: 'Light stand', dept: 'grip' },
+  'big-ben': { name: 'Big Ben clamp', dept: 'grip' },
+  'goal-pole': { name: 'Goal post pole', dept: 'grip' },
+  'pipe-clamp': { name: 'Pipe clamp', dept: 'grip' },
   'apple-box-set': { name: 'Apple box set', dept: 'grip' },
   ladder: { name: 'Ladder', dept: 'grip' },
   'stinger-10m': { name: 'Stinger 10 m', dept: 'electric' },
@@ -135,13 +138,6 @@ function bump(c: Counts, info: LineInfo, n = 1) {
 const kgSum = (...v: (number | null | undefined)[]): number | null =>
   v.some((x) => x == null) ? null : Math.round(v.reduce<number>((a, b) => a + (b as number), 0) * 100) / 100;
 
-/** Lights that sit on a table or set, not a stand: practicals, bulbs and pocket lights. */
-function needsStand(item: Item): boolean {
-  const f = itemFixture(item);
-  if (f) return f.family !== 'bulb' && f.family !== 'pocket';
-  return item.catalogId !== 'generic.light.practical';
-}
-
 /** Everything one scene needs. `rules` adds the accessory rules (stingers, sandbags, stands…). */
 export function sceneCounts(scene: SceneDoc, rules = true): Counts {
   const c: Counts = new Map();
@@ -173,15 +169,17 @@ export function sceneCounts(scene: SceneDoc, rules = true): Counts {
         const m = modifierById(id);
         if (m) bump(c, { key: `modifier:${m.id}`, dept: 'lighting', name: `${m.brand} ${m.model}`.trim(), unitKg: m.weightKg, gear: m.brand ? { kind: 'modifier', id: m.id } : undefined });
       }
-      const s = standById(item.light?.standId);
+      const hung = !!item.light?.onPole;
+      if (hung) bump(c, stock('pipe-clamp'));
+      const s = hung ? undefined : standById(item.light?.standId);
       if (s) bump(c, { key: `stand:${s.id}`, dept: 'grip', name: `${s.brand} ${s.model}`, unitKg: s.weightKg, gear: { kind: 'stand', id: s.id } });
       const rig = rigOf(item);
       if (rig) bump(c, stock(rig.type === 'c-arm' ? 'c-stand-arm' : rig.type === 'boom' ? 'boom-arm' : 'menace-arm'));
       if (rules) {
         bump(c, stock('stinger-10m'));
-        if (rig || needsStand(item)) {
-          // Arms go on the stand that carries them: a C-stand, or a combo for the long ones.
-          if (!s) bump(c, stock(!rig ? 'light-stand' : rig.type === 'c-arm' ? 'c-stand' : 'combo-stand'));
+        if (needsStand(item)) {
+          // Arms go on the stand that carries them, heavy and big lights on a combo.
+          if (!s) bump(c, stock(({ light: 'light-stand', c: 'c-stand', combo: 'combo-stand' } as const)[standKind(item) ?? 'light']));
           bump(c, stock('sandbag'), rig?.type === 'menace' ? 4 : 2);
         }
       }
@@ -202,6 +200,14 @@ export function sceneCounts(scene: SceneDoc, rules = true): Counts {
       continue;
     }
 
+    if (isGoalPost(item)) {
+      bump(c, stock('combo-stand'), 2);
+      bump(c, stock('big-ben'), 2);
+      bump(c, stock('goal-pole'));
+      if (rules) bump(c, stock('sandbag'), 4);
+      continue;
+    }
+
     if (item.kind === 'grip' && lib) {
       bump(c, { key: `lib:${lib.id}`, dept: 'grip', name: lib.name, unitKg: null });
       const fabric = fabricById(item.grip?.fabric);
@@ -210,16 +216,10 @@ export function sceneCounts(scene: SceneDoc, rules = true): Counts {
         bump(c, { key: `fabric:${lib.id}:${fabric.id}`, dept: 'grip', name: `${size} ${fabric.name}`, detail: 'frame fabric', unitKg: null });
       }
       if (rules) {
-        const id = lib.id;
-        if (id === 'generic.grip.frame-8x8' || id === 'generic.grip.frame-12x12' || id === 'generic.grip.frame-20x20') {
-          bump(c, stock('high-roller'), 2);
-          bump(c, stock('sandbag'), 4);
-        } else if (id === 'generic.grip.frame-6x6') {
-          bump(c, stock('combo-stand'), 2);
-          bump(c, stock('sandbag'), 2);
-        } else if (id === 'generic.grip.flag' || id === 'generic.grip.frame-4x4') {
-          bump(c, stock('c-stand'));
-          bump(c, stock('sandbag'));
+        const on = gripStands(item);
+        if (on) {
+          bump(c, stock(on.kind === 'c' ? 'c-stand' : 'combo-stand'), on.count);
+          bump(c, stock('sandbag'), on.count === 2 ? 4 : 1);
         }
       }
       continue;

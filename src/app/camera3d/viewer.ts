@@ -39,18 +39,19 @@ import { Effect } from '@babylonjs/core/Materials/effect';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import { PassPostProcess } from '@babylonjs/core/PostProcesses/passPostProcess';
 import { FLOOR, type Gear3D, type Light3D, type Person3D, type Scene3D } from '../../model/scene3d';
 import { headAt, humanParts, lookOf, partKey, whenSculpted, type Look, type Part } from './human';
 import type { HairStyle } from './hair';
-import { lightSpread, SHADOW_FAR, SHADOW_NEAR, trueSoftShadows } from './softShadows';
+import { cutShine, lightSpread, SHADOW_FAR, SHADOW_NEAR, trueSoftShadows } from './softShadows';
 import { isWaiting, leave, takeTurn } from './pace';
 import { hairMaterial } from './hairMaterial';
 import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
-import { cameraModel, fixtureModel, flagStand, frameModel, gripHead, sandbag, standModel } from './gear3d';
+import { boardStand, cameraModel, fixtureModel, flagStand, frameModel, goalPost, gripHead, pipeClamp, sandbag, standModel } from './gear3d';
 import { propModel } from './furniture3d';
 import { luxOf } from '../../model/cameraExposure';
 import type { Vec2 } from '../../model/types';
@@ -99,6 +100,7 @@ const ROUGH = 3;
 const STUFF: Record<Stuff, [string, number, number?]> = {
   glow: ['#ffffff', 0.5],
   glowSoft: ['#ffffff', 0.5],
+  gel: ['#ffffff', 0.2],
   shell: ['#2b2d31', 0.5],
   metal: ['#3d4046', 0.4, 0.6],
   steel: ['#a3a7ac', 0.36, 0.8],
@@ -172,6 +174,9 @@ const hazeShader = () => {
               float sd = unpackDepth(texture2D(ld${k}, uv)) * lfar[${k}];
               vis = d < sd + 0.06 ? 1.0 : 0.0;
             }
+            // Barn doors: nothing gets past them.
+            vec4 cut = smoothstep(vec4(-0.02), vec4(0.02), vec4(ldoor[${k}].x - q.y / q.w, ldoor[${k}].y - q.x / q.w, ldoor[${k}].z + q.y / q.w, ldoor[${k}].w + q.x / q.w));
+            vis *= cut.x * cut.y * cut.z * cut.w;
           }
         }
         float ct = dot(l, -rd);
@@ -192,6 +197,7 @@ uniform vec3 lcol[${MAX_HAZE_LIGHTS}];
 uniform vec2 lcone[${MAX_HAZE_LIGHTS}];
 uniform float lfar[${MAX_HAZE_LIGHTS}];
 uniform float lshadow[${MAX_HAZE_LIGHTS}];
+uniform vec4 ldoor[${MAX_HAZE_LIGHTS}];
 uniform mat4 lvp[${MAX_HAZE_LIGHTS}];
 uniform int count;
 uniform float density;
@@ -253,6 +259,18 @@ interface LightEntry {
   light: SpotLight | PointLight;
   shadow?: ShadowGenerator;
   key: string;
+  /** What its barn doors let through, thrown like a slide. */
+  mask?: { key: string; texture: RawTexture };
+}
+
+/** The most lights whose doors cut their beam (each takes a texture on everything it lights). */
+const MAX_DOOR_MASKS = 4;
+
+/** Which way is up for a light, square to where it points (also straight down). */
+function lightUp(dir: Vector3): Vector3 {
+  const flat = Math.hypot(dir.x, dir.z);
+  if (flat < 1e-4) return new Vector3(0, 0, 1);
+  return new Vector3((-dir.x / flat) * dir.y, flat, (-dir.z / flat) * dir.y);
 }
 
 /** A little light from everywhere, so shadows aren't pitch black. */
@@ -290,6 +308,7 @@ export class CameraViewer {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: false, powerPreference: 'high-performance' }, false);
     this.engine.setHardwareScalingLevel(1 / (Math.min(2, window.devicePixelRatio || 1) * q.scale));
     trueSoftShadows();
+    cutShine();
     const scene = (this.scene = new Scene(this.engine));
     scene.skipPointerMovePicking = true;
     scene.imageProcessingConfiguration.toneMappingEnabled = true;
@@ -314,7 +333,7 @@ export class CameraViewer {
     this.camDepth = this.depthTarget('camDepthRT', this.hazeSize());
     const pass = new PassPostProcess('scene', 1, this.camera);
     Effect.ShadersStore.lfpdHazeFragmentShader = hazeShader();
-    this.hazePass = new PostProcess('haze', 'lfpdHaze', ['invViewProj', 'camPos', 'camFar', 'lp', 'ldir', 'lcol', 'lcone', 'lfar', 'lshadow', 'lvp', 'count', 'density', 'steps', 'exposure'], ['camDepth', ...Array.from({ length: MAX_HAZE_LIGHTS }, (_, k) => `ld${k}`)], q.hazeRatio, this.camera);
+    this.hazePass = new PostProcess('haze', 'lfpdHaze', ['invViewProj', 'camPos', 'camFar', 'lp', 'ldir', 'lcol', 'lcone', 'lfar', 'lshadow', 'ldoor', 'lvp', 'count', 'density', 'steps', 'exposure'], ['camDepth', ...Array.from({ length: MAX_HAZE_LIGHTS }, (_, k) => `ld${k}`)], q.hazeRatio, this.camera);
     this.hazePass.onApply = (e) => this.applyHaze(e);
     this.composite = new PostProcess('composite', 'lfpdComposite', ['camFar', 'density', 'exposure', 'hazeColor', 'texel'], ['sceneSampler', 'camDepth'], 1, this.camera);
     this.composite.onApply = (e) => {
@@ -610,9 +629,9 @@ export class CameraViewer {
       m.environmentIntensity = 0;
       return m;
     };
-    const { style, w, d, h, upright, mods, rig } = body;
-    const key = JSON.stringify([style, w, d, h, !!upright, mods]);
-    const f = this.model(`fixture ${key}`, () => fixtureModel({ style, w, d, h, upright, mods }));
+    const { style, w, d, h, upright, mods, rig, doors, gel, poleCm } = body;
+    const key = JSON.stringify([style, w, d, h, !!upright, mods, doors, !!gel]);
+    const f = this.model(`fixture ${key}`, () => fixtureModel({ style, w, d, h, upright, mods, doors, gel: !!gel }));
     const at = W(body.pos, l.heightCm);
     const yaw = Math.atan2(l.dir[0], -l.dir[1]);
     const round = style === 'lantern' || style === 'balloon' || style === 'bulb' || style === 'practical' || (style === 'tube' && upright);
@@ -620,13 +639,20 @@ export class CameraViewer {
     const head = this.nodeAt(`${l.id}-head`, at, yaw, root);
     head.rotation.x = pitch;
     this.place(l.id, key, f.head, head, add, { glow: lit('glow', 1), glowSoft: lit('glowSoft', 0.45) });
+    if (f.gel && gel) {
+      const tint = lit('gel', 0.25);
+      tint.albedoColor = col(gel).toLinearSpace();
+      tint.emissiveColor = col(gel).toLinearSpace();
+      tint.alpha = 0.6;
+      this.place(`${l.id}-gel`, `${key}|gel`, f.gel, head, add, { gel: tint });
+    }
     // The tilting axis, wherever the tilt has put it.
     const flat = (z: number, y = 0) => new Vector3(Math.sin(yaw) * z, y, Math.cos(yaw) * z);
     const z = (f.pivot / 100) * Math.cos(pitch);
     const axis = at.add(flat(z, (-f.pivot / 100) * Math.sin(pitch)));
     if (f.yoke.length) {
       const yoke = this.nodeAt(`${l.id}-yoke`, axis, yaw, root);
-      if (rig) yoke.rotation.z = Math.PI;
+      if (rig || poleCm) yoke.rotation.z = Math.PI;
       this.place(l.id, `${key}|yoke`, f.yoke, yoke, add);
     }
     let hold = axis;
@@ -635,9 +661,16 @@ export class CameraViewer {
       hold = axis.add(flat(-0.05 - (Math.abs(Math.sin(pitch)) * h) / 200));
       this.rod(`${l.id}-pin`, axis, hold, 0.022, 'silver', add);
     }
-    if (rig) return this.arm(l.id, rig, hold.add(new Vector3(0, f.behind ? 0 : f.drop / 100, 0)), f.behind ? (h / 200) * Math.cos(pitch) + 0.06 : 0.04, root, add);
+    if (poleCm) {
+      // Under the goal post's pole: a drop up to the clamp round it.
+      const pole = W(body.pos, poleCm);
+      this.rod(`${l.id}-drop`, hold.add(new Vector3(0, f.behind ? 0 : f.drop / 100, 0)), pole.add(new Vector3(0, -0.05, 0)), 0.024, 'silver', add);
+      this.place(l.id, 'pipe clamp', this.model('pipe clamp', pipeClamp), this.nodeAt(`${l.id}-clamp`, pole, rad(body.poleDeg ?? 0), root), add);
+      return;
+    }
+    if (rig) return this.arm(l.id, rig, body.stand === 'c' ? 'c' : 'combo', hold.add(new Vector3(0, f.behind ? 0 : f.drop / 100, 0)), f.behind ? (h / 200) * Math.cos(pitch) + 0.06 : 0.04, root, add);
     const top = Math.max(5, Math.round(hold.y * 100 - (f.behind ? 0 : f.drop)));
-    const kind = f.lamp ? 'lamp' : w > 90 || style === 'par' || style === 'fresnel' ? 'combo' : 'light';
+    const kind = f.lamp ? 'lamp' : (body.stand ?? 'light');
     // An upright tube is clamped along its back to the stand, not balanced on it.
     const stand = this.nodeAt(`${l.id}-stand`, new Vector3(hold.x, 0, hold.z), yaw, root);
     this.place(l.id, `stand ${kind} ${top}`, this.model(`stand ${kind} ${top}`, () => standModel(top, kind)), stand, add);
@@ -646,7 +679,7 @@ export class CameraViewer {
   /** An arm over a light: the stand off to one side, the grip head, the arm (with a sandbag on
    *  the far end of long ones) and the short drop the light hangs from. `at`: the top of the
    *  fixture's mount; `up`: how far above it the arm's end is, metres. */
-  private arm(id: string, rig: NonNullable<NonNullable<Light3D['body']>['rig']>, at: Vector3, up: number, root: TransformNode, add: (m: Mesh) => void) {
+  private arm(id: string, rig: NonNullable<NonNullable<Light3D['body']>['rig']>, kind: 'c' | 'combo', at: Vector3, up: number, root: TransformNode, add: (m: Mesh) => void) {
     const tip = at.add(new Vector3(0, up, 0));
     const foot = W(rig.stand, 0);
     const out = new Vector3(foot.x - at.x, 0, foot.z - at.z);
@@ -660,7 +693,6 @@ export class CameraViewer {
     const tail = pivot.add(out.scale(rig.tailCm / 100)).add(new Vector3(0, ((pivot.y - tip.y) / reach) * (rig.tailCm / 100), 0));
     this.rod(`${id}-arm`, tail, tip, rig.weight ? 0.042 : 0.018, 'silver', add);
     this.rod(`${id}-drop`, at, tip.add(new Vector3(0, 0.03, 0)), 0.024, 'silver', add);
-    const kind = rig.weight ? 'combo' : 'c';
     const top = Math.round(pivot.y * 100 - 4);
     this.place(id, `stand ${kind} ${top}`, this.model(`stand ${kind} ${top}`, () => standModel(top, kind)), this.nodeAt(`${id}-stand`, foot, yaw, root), add);
     const grip = this.model('grip head', gripHead);
@@ -682,13 +714,15 @@ export class CameraViewer {
   /** Cameras, stands, frames. */
   private gear(p: Gear3D, d: Scene3D, root: TransformNode, solid: (m: Mesh) => void, loose: (m: Mesh) => void) {
     const [w, h0, h1] = [p.w, p.h0, p.h1].map(Math.round) as [number, number, number];
-    const key = `${p.model} ${w} ${h0} ${h1} ${p.fabric ?? ''}`;
+    const key = `${p.model} ${w} ${h0} ${h1} ${p.fabric ?? ''} ${p.stands ?? ''}`;
     const fabric: Stuff | null = p.fabric === 'diffusion' ? 'diffusion' : p.fabric === 'black' ? 'fabric' : p.fabric === 'bounce' ? 'white' : p.fabric === 'green' ? 'green' : p.fabric === 'blue' ? 'chroma' : null;
     const make = {
       camera: () => cameraModel(h1),
       'c-stand': () => standModel(h1, 'c'),
       'combo-stand': () => standModel(h1, 'combo'),
-      frame: () => frameModel(w, h1 - h0, h0, fabric),
+      frame: () => frameModel(w, h1 - h0, h0, fabric, p.stands),
+      'board-stand': () => boardStand(w, h0, h1),
+      'goal-post': () => goalPost(w, h1),
       'flag-stand': () => flagStand(w, h0, h1),
     }[p.model];
     const node = this.nodeAt(p.id, W(p.pos, 0), rad(p.rotationDeg), root);
@@ -902,6 +936,12 @@ export class CameraViewer {
       if (e.shadow?.useContactHardeningShadow && e.light instanceof SpotLight) e.shadow.contactHardeningLightSizeUVRatio = lightSpread(l.sizeCm, e.light.angle);
     });
 
+    let masks = 0;
+    ranked.forEach((l) => {
+      const e = this.lights.get(l.id);
+      if (e) this.maskFor(e, l, !!l.edges && masks++ < MAX_DOOR_MASKS);
+    });
+
     // Everything solid casts shadows and shows in the depth maps.
     for (const e of this.lights.values()) {
       const map = e.shadow?.getShadowMap();
@@ -915,6 +955,44 @@ export class CameraViewer {
     this.buildBeams(ranked.slice(0, Math.min(this.q.hazeLights, MAX_HAZE_LIGHTS)));
     this.placeCamera(d);
     this.dirty = true;
+  }
+
+  /** Cuts a light's beam where its barn doors are. */
+  private maskFor(e: LightEntry, l: Light3D, allowed: boolean) {
+    if (!(e.light instanceof SpotLight)) return;
+    const s = e.light;
+    const key = l.edges && allowed ? JSON.stringify([l.edges, l.coneDeg]) : '';
+    if ((e.mask?.key ?? '') !== key) {
+      e.mask?.texture.dispose();
+      e.mask = undefined;
+      if (key) {
+        const N = 128;
+        const wide = Math.tan(s.angle / 2);
+        const at = (deg: number) => (deg >= l.coneDeg / 2 - 0.01 ? 9 : Math.tan(rad(deg)) / wide);
+        const [up, right, down, left] = [at(l.edges!.up), at(l.edges!.right), at(l.edges!.down), at(l.edges!.left)];
+        // Softer edges from a bigger face.
+        const soft = 0.02 + 0.12 * softness(l);
+        const past = (edge: number, x: number) => Math.min(1, Math.max(0, (edge - x) / soft + 0.5));
+        const shut = l.edges!.up + l.edges!.down < 1 || l.edges!.left + l.edges!.right < 1;
+        const px = new Uint8Array(N * N * 4);
+        for (let j = 0; j < N; j++)
+          for (let i = 0; i < N; i++) {
+            const x = ((i + 0.5) / N) * 2 - 1;
+            const y = ((j + 0.5) / N) * 2 - 1;
+            const v = shut ? 0 : past(up, y) * past(down, -y) * past(right, x) * past(left, -x);
+            px.fill(Math.round(255 * v ** (1 / 2.2)), (j * N + i) * 4, (j * N + i) * 4 + 3);
+            px[(j * N + i) * 4 + 3] = 255;
+          }
+        const texture = RawTexture.CreateRGBATexture(px, N, N, this.scene, false, false, Texture.BILINEAR_SAMPLINGMODE);
+        texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+        e.mask = { key, texture };
+      }
+      s.projectionTexture = e.mask?.texture ?? null;
+    }
+    if (e.mask) {
+      s.projectionTextureUpDirection = lightUp(s.direction);
+      s.projectionTextureProjectionLightMatrix = Matrix.PerspectiveFovLH(s.angle, 1, 0.01, 100);
+    }
   }
 
   private lightFor(l: Light3D, shadows: boolean): LightEntry {
@@ -968,6 +1046,7 @@ export class CameraViewer {
 
   private dropLight(id: string, e: LightEntry) {
     e.shadow?.dispose();
+    e.mask?.texture.dispose();
     e.light.dispose();
     this.lights.delete(id);
   }
@@ -984,7 +1063,7 @@ export class CameraViewer {
       const spot = l.coneDeg < 300;
       const dir = spot ? new Vector3(l.dir[0], l.dir[2], -l.dir[1]).normalize() : new Vector3(0, -1, 0);
       const fov = rad(Math.min(170, l.coneDeg * 1.4));
-      const up = Math.abs(dir.y) > 0.95 ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0);
+      const up = lightUp(dir);
       const vp = Matrix.LookAtLH(pos, pos.add(dir), up).multiply(Matrix.PerspectiveFovLH(fov, 1, 0.05, 40));
       const mat = this.depthMaterial(`beamDepth${k}`);
       mat.setMatrix('vp', vp);
@@ -1035,6 +1114,7 @@ export class CameraViewer {
     const lcone: number[] = [];
     const lfar: number[] = [];
     const lsh: number[] = [];
+    const ldoor: number[] = [];
     const lvp = new Float32Array(16 * MAX_HAZE_LIGHTS);
     for (let k = 0; k < MAX_HAZE_LIGHTS; k++) {
       const b = beams[k];
@@ -1048,6 +1128,10 @@ export class CameraViewer {
       lcone.push(spot ? Math.cos(rad(Math.min(170, l!.coneDeg * 1.25)) / 2) : -2, spot ? Math.cos(rad(Math.min(150, l!.coneDeg * inner)) / 2) : -1);
       lfar.push(b?.far ?? 40);
       lsh.push(spot ? 1 : 0);
+      // Where the doors cut the beam, in its depth map's picture (which reaches a bit past the beam).
+      const wide = l ? Math.tan(rad(Math.min(170, l.coneDeg * 1.4)) / 2) : 1;
+      const edge = (deg: number | undefined) => (deg == null || deg >= l!.coneDeg / 2 - 0.01 ? 9 : Math.tan(rad(deg)) / wide);
+      ldoor.push(edge(l?.edges?.up), edge(l?.edges?.right), edge(l?.edges?.down), edge(l?.edges?.left));
       (b?.vp ?? Matrix.Identity()).copyToArray(lvp, k * 16);
       e.setTexture(`ld${k}`, (b ?? this.beams[0])?.rtt ?? this.camDepth);
     }
@@ -1057,6 +1141,7 @@ export class CameraViewer {
     e.setArray2('lcone', lcone);
     e.setFloatArray('lfar', lfar);
     e.setFloatArray('lshadow', lsh);
+    e.setArray4('ldoor', ldoor);
     e.setMatrices('lvp', lvp);
   }
 

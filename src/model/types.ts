@@ -46,6 +46,12 @@ export interface LightProps {
   skirt?: boolean[];
   throwCm?: number;
   heightCm?: number;
+  /** Tilted by hand, degrees: 0 level, −90 straight down. Unset: it aims at faces (or what it's pointed at). */
+  tiltDeg?: number;
+  /** Barn doors, how far each is closed, 0 (open) – 100: top, right, bottom, left (as seen from behind the light). */
+  doors?: number[];
+  /** Hung on a goal post's pole (see goalPost.ts), `atCm` from its middle; `postDeg` and `heightCm` follow from the post. */
+  onPole?: { to: string; atCm: number; postDeg: number; heightCm: number };
   circuit?: string;
   dmx?: { universe: number; address: number };
 }
@@ -81,7 +87,9 @@ export interface Item {
   inWall?: { wallId: string; seg: number; offsetCm: number; flip?: boolean };
   /** Frames: the fabric stretched on it (see library/fabrics.ts). */
   /** Grip: the fabric in a frame; for a stand from the catalogue, which one it is. */
-  grip?: { fabric?: string; standId?: string };
+  grip?: { fabric?: string; standId?: string;
+    /** Goal posts: how high the pole is. */
+    heightCm?: number };
   /** People placed as cast: points at the project's actor list (name, colour, gender live there). */
   actorId?: string;
   /** People: standing or seated (unset: interviewees sit, everyone else stands). */

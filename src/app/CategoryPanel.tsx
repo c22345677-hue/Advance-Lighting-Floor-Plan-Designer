@@ -1,6 +1,6 @@
 // The side panel when nothing is selected. It always matches the top category:
 // what of that category is in the scene, then how to add more.
-import type { Fixture, Stand } from '../catalog/schema';
+import type { Fixture } from '../catalog/schema';
 import { FABRIC_KIND_LABEL, fabricById } from '../library/fabrics';
 import { NOTE_COLORS, PEN_WIDTHS } from '../model/notes';
 import { LIBRARY, libraryItem, type LibraryCategory, type LibraryItem } from '../library/items';
@@ -20,7 +20,7 @@ import { useCanvasColors } from './theme';
 import { limitingList, type GearScope } from './gearScope';
 import { displayLabel, itemName, meterName } from './PlanCanvas';
 
-export type PlaceRequest = { library: LibraryItem } | { fixture: Fixture } | { stand: Stand };
+export type PlaceRequest = { library: LibraryItem } | { fixture: Fixture };
 
 /** Drag-and-drop payload type for panel tiles: "lib:<id>", "fixture:<id>" or "stand:<id>". */
 export const DRAG_TYPE = 'application/x-lfpd-item';

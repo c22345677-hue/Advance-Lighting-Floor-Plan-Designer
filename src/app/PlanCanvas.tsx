@@ -22,6 +22,8 @@ import { FABRIC_FILL, fabricById } from '../library/fabrics';
 import { isOpening, libraryItem } from '../library/items';
 import { itemFixture, itemLook, standById } from '../model/gear';
 import { frameAimDeg } from '../model/framing';
+import { dragToPole } from '../model/goalPost';
+import { gripStands } from '../model/stands';
 import { armTo, rigOf, standPos, swingStand } from '../model/rig';
 import { aimAt, normDeg, rotate } from '../model/geometry';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from '../model/lens';
@@ -552,6 +554,9 @@ export function PlanCanvas(p: Props) {
   const groupDrag = useRef<{ id: string; item: Item }[]>([]);
   /** The light being dragged is held by its arm: its stand comes along. */
   const rigWhole = useRef(false);
+  /** The pole the light being dragged hangs on now, and whether it touched one in this drag. */
+  const poleNow = useRef<NonNullable<Item['light']>['onPole']>(undefined);
+  const poleSeen = useRef(false);
   /** Selected items that move with `item` (doors and windows follow their walls instead). */
   const groupOf = (item: Item) => {
     // The selection (when the item is part of it), and everything attached to any of them.
@@ -910,7 +915,18 @@ export function PlanCanvas(p: Props) {
       if (rigWhole.current || altCopy.current || groupDrag.current.length || !rigOf(from)) return null;
       return { light: { ...from.light, rig: armTo(from, standPos(from), pos) } };
     };
+    /** A light dragged by itself snaps onto a goal post's pole nearby, slides along it, or comes off it. */
+    const magnet = (pos: Vec2): Partial<Item> | null => {
+      if (item.kind !== 'light' || rigWhole.current || altCopy.current || groupDrag.current.length) return null;
+      const from = saved(item);
+      const patch = dragToPole({ ...from, light: { ...from.light, onPole: poleNow.current } }, pos, all);
+      poleNow.current = patch?.light?.onPole;
+      // Free of any pole all along: an ordinary drag.
+      return patch?.light?.onPole || from.light?.onPole || poleSeen.current ? ((poleSeen.current = true), patch ?? { light: { ...from.light, onPole: undefined } }) : null;
+    };
     const dragStart = (whole = false) => {
+      poleNow.current = saved(item).light?.onPole;
+      poleSeen.current = false;
       rigWhole.current = whole;
       gestureOn.current = true;
       pickRemove.current = null;
@@ -941,9 +957,14 @@ export function PlanCanvas(p: Props) {
         return;
       }
       if (item.wall) liveOpenings({ ...item, pos });
-      follow(item, pos);
-      const arm = stretch(pos);
-      if (arm) reportLive(item.id, arm);
+      const hung = magnet(pos);
+      if (hung?.pos) n.position(hung.pos);
+      follow(item, hung?.pos ?? pos);
+      if (hung?.light?.onPole) reportLive(item.id, hung);
+      else {
+        const arm = stretch(pos);
+        if (arm || hung) reportLive(item.id, { ...hung, ...arm });
+      }
       if (groupDrag.current.length) moveGroup({ x: pos.x - saved(item).pos.x, y: pos.y - saved(item).pos.y });
     };
     const dragEnd = (n: Konva.Node) => {
@@ -996,6 +1017,14 @@ export function PlanCanvas(p: Props) {
       }
       if (isOpening(item.catalogId)) {
         dispatch({ type: 'update', id: item.id, patch });
+        return;
+      }
+      const hung = magnet(pos);
+      if (hung) {
+        const to = hung.pos ?? pos;
+        n.position(to);
+        follow(item, to);
+        dispatch({ type: 'update', id: item.id, patch: { ...hung, pos: to, ...(hung.light?.onPole ? {} : arm) } });
         return;
       }
       follow(item, pos);
@@ -2795,6 +2824,23 @@ function gridLines(view: View, width: number, height: number, c: CanvasColors) {
   return lines;
 }
 
+/** Stands on the plan: a grey that shows on light and dark. */
+const STAND_GREY = '#7f868e';
+
+/** A stand from above: three legs and its top, with an arm to `arm`. */
+function PlanStand({ x, y, r, color, arm }: { x: number; y: number; r: number; color: string; arm?: [number, number] }) {
+  return (
+    <>
+      {[90, 210, 330].map((a) => {
+        const q = (a * Math.PI) / 180;
+        return <Line key={a} points={[x, y, x + Math.cos(q) * r, y + Math.sin(q) * r]} stroke={color} strokeWidth={3} lineCap="round" opacity={0.75} />;
+      })}
+      {arm && <Line points={[x, y, ...arm]} stroke={color} strokeWidth={3} lineCap="round" />}
+      <Circle x={x} y={y} radius={4.5} fill={color} />
+    </>
+  );
+}
+
 /** Simple top-down symbols, drawn at real size facing up (-y). */
 export function ItemShape({
   item,
@@ -2803,10 +2849,13 @@ export function ItemShape({
   bodyOnly,
   muted,
   tone,
+  standless,
 }: {
   item: Item;
   actors: readonly Actor[];
   colors: CanvasColors;
+  /** Without the stands it comes with. */
+  standless?: boolean;
   /** Leave out the camera's angle-of-view cone (for the selection outline). */
   bodyOnly?: boolean;
   /** Greyed out: not in the category being edited. */
@@ -2828,7 +2877,34 @@ export function ItemShape({
       </Group>
     );
   }
+  const on = gripStands(item);
+  if (on && !standless)
+    return (
+      <>
+        {/* The stands it comes with: one behind it (beside a flag), or one at each side. */}
+        {on.count === 2 ? (
+          <>
+            <PlanStand x={-hw - 6} y={0} r={55} color={STAND_GREY} />
+            <PlanStand x={hw + 6} y={0} r={55} color={STAND_GREY} />
+          </>
+        ) : (
+          <PlanStand x={shape === 'flag' ? hw + 22 : 0} y={shape === 'flag' ? 4 : 9} r={38} color={STAND_GREY} arm={shape === 'flag' ? [hw - 4, 0] : undefined} />
+        )}
+        <ItemShape item={item} actors={actors} colors={colors} muted={muted} tone={tone} bodyOnly={bodyOnly} standless />
+      </>
+    );
   switch (shape) {
+    case 'goal-post':
+      return (
+        <>
+          <PlanStand x={-hw} y={0} r={62} color={STAND_GREY} />
+          <PlanStand x={hw} y={0} r={62} color={STAND_GREY} />
+          <Rect x={-hw - 12} y={-4} width={w + 24} height={8} cornerRadius={4} fill={c.label} stroke={c.grip} strokeWidth={1.5} />
+          {[-hw, hw].map((x) => (
+            <Rect key={x} x={x - 7} y={-8} width={14} height={16} cornerRadius={3} fill={c.grip} />
+          ))}
+        </>
+      );
     case 'flag':
       return <Rect x={-hw} y={-Math.max(hd, 3)} width={w} height={Math.max(d, 6)} fill={c.grip} cornerRadius={1} />;
     case 'mirror': {

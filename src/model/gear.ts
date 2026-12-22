@@ -40,7 +40,7 @@ export type StandCheck = 'ok' | 'over' | 'unknown';
 
 /** Does the light's stand carry its rig weight? */
 export function standCheck(item: Item): StandCheck | null {
-  const stand = standById(item.light?.standId);
+  const stand = item.light?.onPole ? undefined : standById(item.light?.standId);
   if (!stand) return null;
   const kg = itemRigWeightKg(item);
   if (kg === null || stand.loadCapacityKg === null) return 'unknown';
