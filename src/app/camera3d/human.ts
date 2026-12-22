@@ -54,10 +54,10 @@ const tint = (c: [number, number, number], to: RGB, t: number) => {
 // ---- Head -----------------------------------------------------------------------------------
 // Origin between the eyes; x to their left/right (symmetric), y up, z out of the face.
 
-const EYE: P3 = [3.2, 0, 6.82];
-const EYE_R = 1.4;
+const EYE: P3 = [3.2, 0, 6.66];
+const EYE_R = 1.56;
 /** The opening between the lids: half its width, and its height above and below the middle. */
-const OPEN = { w: 1.22, up: 0.43, down: 0.57 };
+const OPEN = { w: 1.36, up: 0.475, down: 0.635 };
 /** 1 at the edge of the opening, less inside (x to the eye's middle, y up). */
 const eyeEdge = (ex: number, y: number) => {
   return Math.hypot(ex / OPEN.w, y / (y > 0 ? OPEN.up : OPEN.down));
