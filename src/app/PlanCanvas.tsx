@@ -1515,6 +1515,44 @@ export function PlanCanvas(p: Props) {
           ));
         })()}
         {(() => {
+          // Move tool: a rotate handle just in front of the selection. Drag the item to move it,
+          // drag the handle to turn it (the rest of the selection turns with it): no tool switch.
+          if (tool !== 'move' || p.scaleId || dragging || p.wallTool) return null;
+          const sel = visible.filter((i) => selection.includes(i.id) && !i.locked && !i.wall && !i.inWall && !isFocusLocked(i, all) && inMode(i, mode) && !layer(i)?.locked);
+          const lead = sel[0];
+          if (!lead) return null;
+          const front = -itemLocalBox(lead).y0;
+          const r = (lead.rotationDeg * Math.PI) / 180;
+          const dir = { x: Math.sin(r), y: -Math.cos(r) };
+          const rr = (coarse ? 17 : 12) / view.scale;
+          const reach = front + rr + 22 / view.scale;
+          const at = { x: lead.pos.x + dir.x * reach, y: lead.pos.y + dir.y * reach };
+          const grab = (e: KonvaEventObject<MouseEvent | TouchEvent>) => {
+            e.cancelBubble = true;
+            startRotate(lead, sel.slice(1));
+          };
+          return (
+            <Group key="rotate-handle" name="ui-only">
+              <Line points={[lead.pos.x + dir.x * front, lead.pos.y + dir.y * front, at.x - dir.x * rr, at.y - dir.y * rr]} stroke={colors.rotate} strokeWidth={1.5 / view.scale} dash={[4 / view.scale, 3 / view.scale]} listening={false} />
+              <Circle
+                name="rotate-handle"
+                x={at.x}
+                y={at.y}
+                radius={rr}
+                fill={colors.canvas}
+                stroke={colors.rotate}
+                strokeWidth={2.5 / view.scale}
+                hitStrokeWidth={24 / view.scale}
+                onMouseDown={grab}
+                onTouchStart={grab}
+                onMouseEnter={() => setCursor(ROTATE_CURSOR)}
+                onMouseLeave={() => setCursor('')}
+              />
+              <Arc x={at.x} y={at.y} innerRadius={rr * 0.36} outerRadius={rr * 0.56} angle={280} rotation={-50} fill={colors.rotate} listening={false} />
+            </Group>
+          );
+        })()}
+        {(() => {
           // Scale: a handle on the drawing's corner; drag it out to enlarge, in to shrink (about its centre).
           const sel = p.scaleId ? visible.find((i) => i.id === p.scaleId) : undefined;
           if (!sel) return null;

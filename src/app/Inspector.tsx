@@ -23,7 +23,7 @@ import {
   standCheck,
   standsFor,
 } from '../model/gear';
-import { modeOf, ROLE_LABEL, roleOf, twoShotTargets, type ProjectKind } from '../model/project';
+import { isSeated, modeOf, ROLE_LABEL, roleOf, twoShotTargets, type ProjectKind } from '../model/project';
 import type { Actor, Item, LightProps } from '../model/types';
 import { FixtureSearch } from './FixtureSearch';
 import { COMMON_LENSES_MM, COMMON_ZOOMS_MM, DEFAULT_LENS_MM, horizontalFovDeg, LENS_RANGE_MM } from '../model/lens';
@@ -116,6 +116,16 @@ export function Inspector(props: Props) {
 
       {item.kind === 'person' && (
         <Section title="In this scene">
+          <div className="field">
+            <span className="field-label">Pose</span>
+            <div className="segmented" role="radiogroup" aria-label="Pose">
+              {(['standing', 'seated'] as const).map((p) => (
+                <button key={p} id={`pose-${p}`} role="radio" aria-checked={isSeated(item, actors) === (p === 'seated')} onClick={() => onUpdate({ pose: p })}>
+                  {p === 'standing' ? 'Standing' : 'Seated'}
+                </button>
+              ))}
+            </div>
+          </div>
           <FollowPerson
             label="Looking at"
             hint="They turn to face this person, and keep facing them when either of them moves."

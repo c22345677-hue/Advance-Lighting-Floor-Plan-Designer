@@ -38,3 +38,26 @@ describe('exposure', () => {
     expect(withBack / base).toBeLessThan(1.3);
   });
 });
+
+describe('seated people', () => {
+  const actors = [
+    { id: 'A1', name: 'Dana', role: 'interviewee' as const, color: '#e5484d' },
+    { id: 'A2', name: 'Sam', role: 'interviewer' as const, color: '#3e8ed0' },
+  ];
+  it('interviewees sit unless set to stand; others stand unless set to sit', () => {
+    const who: Item = { ...person, id: 'I', actorId: 'A1' };
+    const asker: Item = { ...person, id: 'Q', actorId: 'A2', pos: { x: 150, y: 0 } };
+    const s = buildScene3D(cam, [cam, who, asker], actors as never);
+    expect(s.people.find((p) => p.id === 'I')!.seated?.own).toBe(true);
+    expect(s.people.find((p) => p.id === 'Q')!.seated).toBeUndefined();
+    const flipped = buildScene3D(cam, [cam, { ...who, pose: 'standing' }, { ...asker, pose: 'seated' }], actors as never);
+    expect(flipped.people.find((p) => p.id === 'I')!.seated).toBeUndefined();
+    expect(flipped.people.find((p) => p.id === 'Q')!.seated).toBeDefined();
+  });
+  it('a seated person on a sofa sits on it, and it is not drawn as a solid block', () => {
+    const sofa: Item = { id: 'S', kind: 'prop', catalogId: 'generic.prop.sofa', pos: { x: 0, y: 0 }, rotationDeg: 180 };
+    const s = buildScene3D(cam, [cam, { ...person, pose: 'seated' }, sofa], []);
+    expect(s.people[0]!.seated).toMatchObject({ kind: 'sofa', own: false });
+    expect(s.solids.some((x) => x.id === 'S')).toBe(false);
+  });
+});

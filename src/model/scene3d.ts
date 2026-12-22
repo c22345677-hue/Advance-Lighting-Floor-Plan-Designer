@@ -9,6 +9,7 @@ import { luxFrom, withBounces } from './exposure';
 import { itemLook } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
 import { lightSource, occluders } from './shadows';
+import { isSeated } from './project';
 import type { Actor, Item, Vec2 } from './types';
 
 export const EYE_HEIGHT_CM = 150;
@@ -33,7 +34,19 @@ export interface Person3D {
   rotationDeg: number;
   /** Clothing. */
   color: string;
+  /** Sitting: on the chair, sofa or stool from the plan they sit in, or on a chair of their own. */
+  seated?: { seatCm: number; kind: 'chair' | 'sofa' | 'stool'; own: boolean; w: number; d: number; rotationDeg: number; pos: Vec2 };
 }
+
+/** Seats in the prop library: their kind and seat height, cm. */
+const SEATS: Record<string, { kind: 'chair' | 'sofa' | 'stool'; seatCm: number }> = {
+  chair: { kind: 'chair', seatCm: 46 },
+  'office-chair': { kind: 'chair', seatCm: 48 },
+  armchair: { kind: 'sofa', seatCm: 42 },
+  sofa: { kind: 'sofa', seatCm: 42 },
+  stool: { kind: 'stool', seatCm: 65 },
+  bench: { kind: 'stool', seatCm: 45 },
+};
 
 export interface Light3D {
   id: string;
@@ -133,10 +146,37 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   const camera: Camera3D = { pos: cam.pos, heightCm: EYE_HEIGHT_CM, rotationDeg: cam.rotationDeg, hfovDeg, pitchDeg: 0 };
 
   // Solids: everything that blocks light in the plan, given a sensible height.
+  // Who sits, and on what: a seat from the plan under them, or a chair of their own.
+  const people: Person3D[] = [];
+  const usedSeats = new Set<string>();
+  for (const i of items) {
+    if (i.kind !== 'person') continue;
+    const color = actors.find((a) => a.id === i.actorId)?.color ?? '#6f757c';
+    if (!isSeated(i, actors)) {
+      people.push({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color });
+      continue;
+    }
+    const seat = items.find((o) => {
+      const lib = libraryItem(o.catalogId);
+      const k = lib?.id.replace('generic.prop.', '') ?? '';
+      if (!SEATS[k] || usedSeats.has(o.id)) return false;
+      const look = itemLook(o);
+      return Math.hypot(o.pos.x - i.pos.x, o.pos.y - i.pos.y) < Math.max(look.w, look.d) / 2 + 15;
+    });
+    if (seat) {
+      usedSeats.add(seat.id);
+      const k = libraryItem(seat.catalogId)!.id.replace('generic.prop.', '');
+      const look = itemLook(seat);
+      people.push({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color, seated: { ...SEATS[k]!, own: false, w: look.w, d: look.d, rotationDeg: seat.rotationDeg, pos: seat.pos } });
+    } else {
+      people.push({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color, seated: { kind: 'chair', seatCm: 46, own: true, w: 46, d: 46, rotationDeg: i.rotationDeg, pos: i.pos } });
+    }
+  }
+
   const solids: Solid[] = [];
   for (const o of occluders(items)) {
     const item = items.find((i) => i.id === o.id.split('#')[0]);
-    if (!item || item.kind === 'person') continue;
+    if (!item || item.kind === 'person' || usedSeats.has(item.id)) continue;
     const look = itemLook(item);
     const lib = libraryItem(item.catalogId);
     let kind: SolidKind;
@@ -160,9 +200,6 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     solids.push({ id: o.id, kind, points: o.points, h0, h1, color: SOLID_COLOR[kind] });
   }
 
-  const people: Person3D[] = items
-    .filter((i) => i.kind === 'person')
-    .map((i) => ({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color: actors.find((a) => a.id === i.actorId)?.color ?? '#6f757c' }));
 
   // Lights, with their strength from the same light model the meter uses (cone, dimmer,
   // modifiers, gels), measured without anything in the way.
@@ -214,7 +251,9 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   const dist = Math.hypot(subject.x - cam.pos.x, subject.y - cam.pos.y);
   if (dist > 50 && items.some((i) => i.kind === 'person' && Math.hypot(i.pos.x - subject.x, i.pos.y - subject.y) < 1)) {
     const vHalf = Math.atan(Math.tan(toRad(hfovDeg) / 2) / (16 / 9));
-    const toEyes = Math.atan((165 - camera.heightCm) / dist);
+    const sitter = people.find((q) => Math.hypot(q.pos.x - subject.x, q.pos.y - subject.y) < 1);
+    const eyes = sitter?.seated ? sitter.seated.seatCm + 74 : 165;
+    const toEyes = Math.atan((eyes - camera.heightCm) / dist);
     camera.pitchDeg = ((toEyes - vHalf / 3) * 180) / Math.PI;
   }
   const toCam = unit({ x: cam.pos.x - subject.x, y: cam.pos.y - subject.y });

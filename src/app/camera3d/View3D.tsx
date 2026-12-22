@@ -10,10 +10,11 @@ export const Camera3DSettings = createContext<{
   on: boolean;
   haze: number;
   setHaze: (h: number) => void;
-  /** The camera whose view is open in its own window, if any. */
-  popped: string | null;
-  setPopped: (id: string | null) => void;
-}>({ on: true, haze: 0.35, setHaze: () => {}, popped: null, setPopped: () => {} });
+  /** Cameras whose views are kept open in the dock beside the plan (all live). */
+  docked: string[];
+  dock: (id: string) => void;
+  undock: (id: string) => void;
+}>({ on: true, haze: 0.35, setHaze: () => {}, docked: [], dock: () => {}, undock: () => {} });
 export const useCamera3D = () => useContext(Camera3DSettings);
 
 /** Phones and small tablets get lighter shadows and haze (`?quality=low` or `high` in the address forces one). */

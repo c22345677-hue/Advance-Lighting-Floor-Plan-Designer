@@ -8,7 +8,7 @@ import type { Actor, Item } from '../model/types';
 import { displayLabel, itemName } from './PlanCanvas';
 import { useCamera3D, View3D } from './camera3d/View3D';
 import type { CameraViewer } from './camera3d/viewer';
-import { IconClose, IconFit } from './icons';
+import { IconClose, IconExport, IconFit } from './icons';
 
 const W = 320;
 const H = 180;
@@ -40,20 +40,20 @@ export function CameraView({ cam, items, actors }: { cam: Item; items: Item[]; a
     }
   };
   const pt = ([x, y]: [number, number]) => `${((x + 1) / 2) * W},${((1 - y) / 2) * H}`;
-  const { on, popped, setPopped } = useCamera3D();
+  const { on, docked, dock, undock } = useCamera3D();
   const [failed, setFailed] = useState(false);
   const shown = useRef<CameraViewer | null>(null);
   const use3d = on && !failed;
-  const out = popped === cam.id;
+  const out = docked.includes(cam.id);
   return (
     <div className="camera-view">
       {use3d && !out && <View3D cam={cam} items={items} actors={actors} onFail={() => setFailed(true)} viewerRef={(v) => (shown.current = v)} />}
-      {use3d && out && <div className="view3d view3d-away">Showing in its own window</div>}
+      {use3d && out && <div className="view3d view3d-away">Kept open in the camera dock</div>}
       {use3d && (
         <div className="view3d-tools">
           <HazeSlider />
           {out ? (
-            <button className="btn" onClick={() => setPopped(null)}>
+            <button className="btn" onClick={() => undock(cam.id)}>
               Back here
             </button>
           ) : (
@@ -61,8 +61,8 @@ export function CameraView({ cam, items, actors }: { cam: Item; items: Item[]; a
               <button className="btn" onClick={() => saveView(shown.current, label(cam))}>
                 Save view
               </button>
-              <button id="view3d-popout" className="btn" onClick={() => setPopped(cam.id)} title="Keep this view open in a window while you work on the plan">
-                Pop out
+              <button id="view3d-popout" className="btn" onClick={() => dock(cam.id)} title="Keep this camera's view open beside the plan while you work; you can keep several">
+                Keep open
               </button>
             </>
           )}
@@ -111,34 +111,53 @@ function saveView(v: CameraViewer | null, name: string) {
 }
 
 /**
- * A camera's 3D view in its own window over the plan, so it stays open while lights are moved
- * and changed: it follows every change as it happens. Small in a corner, or full screen.
+ * The camera dock: the views of the cameras kept open, beside the plan, every one live (they
+ * follow each change as it happens). Each can go full screen or close; one haze slider for all.
  */
-export function CameraWindow({ items, actors }: { items: Item[]; actors: Actor[] }) {
-  const { on, popped, setPopped } = useCamera3D();
+export function CameraDock({ items, actors }: { items: Item[]; actors: Actor[] }) {
+  const { on, docked } = useCamera3D();
+  const cams = docked.map((id) => items.find((i) => i.id === id && i.kind === 'camera')).filter((c): c is Item => !!c);
+  if (!on || !cams.length) return null;
+  return (
+    <aside className="camera-dock" aria-label="Camera views">
+      <div className="camera-dock-head">
+        <span className="camera-dock-title">Cameras</span>
+        <HazeSlider />
+      </div>
+      <div className="camera-dock-list">
+        {cams.map((cam) => (
+          <DockedView key={cam.id} cam={cam} items={items} actors={actors} />
+        ))}
+      </div>
+    </aside>
+  );
+}
+
+function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: Actor[] }) {
+  const { undock } = useCamera3D();
   const [full, setFull] = useState(false);
   const shown = useRef<CameraViewer | null>(null);
-  const cam = items.find((i) => i.id === popped && i.kind === 'camera');
-  if (!on || !cam) return null;
   const name = displayLabel(cam, actors) || itemName(cam);
   return (
-    <div className={`camera-window ${full ? 'full' : ''}`} role="dialog" aria-label={`${name}: camera view`}>
+    <div className={`camera-window ${full ? 'full' : ''}`} role="group" aria-label={`${name}: camera view`}>
       <div className="camera-window-head">
         <span className="camera-window-title">{name}</span>
+        <button className="icon-btn" onClick={() => saveView(shown.current, name)} aria-label="Save this view as an image" title="Save view">
+          <IconExport />
+        </button>
         <button className="icon-btn" onClick={() => setFull((f) => !f)} aria-label={full ? 'Smaller' : 'Full screen'} title={full ? 'Smaller' : 'Full screen'}>
           <IconFit />
         </button>
-        <button className="icon-btn" onClick={() => setPopped(null)} aria-label="Close the camera view" title="Close">
+        <button className="icon-btn" onClick={() => undock(cam.id)} aria-label={`Close ${name}'s view`} title="Close">
           <IconClose />
         </button>
       </div>
-      <View3D cam={cam} items={items} actors={actors} onFail={() => setPopped(null)} viewerRef={(v) => (shown.current = v)} />
-      <div className="view3d-tools">
-        <HazeSlider />
-        <button className="btn" onClick={() => saveView(shown.current, name)}>
-          Save view
-        </button>
-      </div>
+      <View3D cam={cam} items={items} actors={actors} onFail={() => undock(cam.id)} viewerRef={(v) => (shown.current = v)} />
+      {full && (
+        <div className="view3d-tools">
+          <HazeSlider />
+        </div>
+      )}
       {full && <p className="view3d-turn">Turn your phone sideways for a bigger view.</p>}
     </div>
   );

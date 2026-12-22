@@ -369,7 +369,8 @@ export function occluders(items: readonly Item[]): Occluder[] {
     }
     const { w, d, shape } = itemLook(i);
     if (i.kind === 'person') {
-      out.push({ id: i.id, points: ellipse(i, 26, 14), heightCm: 175 });
+      // Seated, a person's head is about 130 cm up instead of 175.
+      out.push({ id: i.id, points: ellipse(i, 26, 14), heightCm: i.pose === 'seated' ? 130 : 175 });
     } else if (lib?.category === 'props') {
       const h = PROP_HEIGHT_CM[lib.id.replace('generic.prop.', '')] ?? 90;
       if (lib.style === 'rug') continue;

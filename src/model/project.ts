@@ -84,6 +84,13 @@ export const KIND_ROLES: Record<ProjectKind, CastRole[]> = {
 
 export const roleOf = (a: Actor): CastRole => a.role ?? 'actor';
 
+/** Whether a person sits: as set, else interviewees sit and everyone else stands. */
+export function isSeated(person: Item, actors: readonly Actor[]): boolean {
+  if (person.pose) return person.pose === 'seated';
+  const a = actors.find((x) => x.id === person.actorId);
+  return !!a && roleOf(a) === 'interviewee';
+}
+
 /** What the cast list is called: "Actors" for narrative, "People" for doc. */
 export const castTitle = (kind: ProjectKind | undefined): string => (kind === 'doc' ? 'People' : 'Actors');
 

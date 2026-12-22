@@ -292,7 +292,7 @@ export class CameraViewer {
    * torso and sleeves in their colour, hands, neck and head in a skin tone, hair, and a nose so
    * it's clear which way they face. Merged into one mesh (one draw) per person.
    */
-  private person(id: string, clothing: string): Mesh {
+  private person(id: string, clothing: string, seatM?: number): Mesh {
     const scene = this.scene;
     const h = [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
     const skin = SKIN[h % SKIN.length]!;
@@ -304,44 +304,88 @@ export class CameraViewer {
       parts.push(m);
       return m;
     };
+    // Seated, everything above the hips comes down to sit on the seat, the thighs run forward
+    // and the shins down to the floor, the hands rest on the thighs.
+    const hipY = seatM !== undefined ? seatM + 0.07 : 0.94;
+    const up = hipY - 0.94;
     for (const s of [-1, 1]) {
-      const shoe = part(CreateBox(`${id}-shoe`, { width: 0.1, height: 0.07, depth: 0.27 }, scene), '#26272a', 0.6);
-      shoe.position = new Vector3(s * 0.1, 0.035, 0.04);
-      const leg = part(CreateCapsule(`${id}-leg`, { height: 0.9, radiusTop: 0.078, radiusBottom: 0.052, tessellation: 10, subdivisions: 1 }, scene), trousers);
-      leg.position = new Vector3(s * 0.098, 0.5, 0);
+      if (seatM === undefined) {
+        const shoe = part(CreateBox(`${id}-shoe`, { width: 0.1, height: 0.07, depth: 0.27 }, scene), '#26272a', 0.6);
+        shoe.position = new Vector3(s * 0.1, 0.035, 0.04);
+        const leg = part(CreateCapsule(`${id}-leg`, { height: 0.9, radiusTop: 0.078, radiusBottom: 0.052, tessellation: 10, subdivisions: 1 }, scene), trousers);
+        leg.position = new Vector3(s * 0.098, 0.5, 0);
+      } else {
+        const thigh = part(CreateCapsule(`${id}-thigh`, { height: 0.5, radiusTop: 0.08, radiusBottom: 0.062, tessellation: 10, subdivisions: 1 }, scene), trousers);
+        thigh.rotation.x = Math.PI / 2;
+        thigh.position = new Vector3(s * 0.1, hipY - 0.01, 0.2);
+        const shin = part(CreateCapsule(`${id}-shin`, { height: hipY + 0.02, radiusTop: 0.06, radiusBottom: 0.05, tessellation: 10, subdivisions: 1 }, scene), trousers);
+        shin.position = new Vector3(s * 0.1, (hipY + 0.02) / 2, 0.43);
+        const shoe = part(CreateBox(`${id}-shoe`, { width: 0.1, height: 0.07, depth: 0.27 }, scene), '#26272a', 0.6);
+        shoe.position = new Vector3(s * 0.1, 0.035, 0.49);
+      }
       const arm = part(CreateCapsule(`${id}-arm`, { height: 0.64, radiusTop: 0.052, radiusBottom: 0.04, tessellation: 10, subdivisions: 1 }, scene), clothing);
-      arm.position = new Vector3(s * 0.205, 1.17, 0);
+      arm.position = new Vector3(s * 0.205, 1.17 + up, seatM !== undefined ? 0.1 : 0);
       arm.rotation.z = s * 0.06;
+      if (seatM !== undefined) arm.rotation.x = -0.55;
       const hand = part(CreateSphere(`${id}-hand`, { diameter: 0.09, segments: 8 }, scene), skin, 0.6);
-      hand.position = new Vector3(s * 0.228, 0.83, 0.01);
+      hand.position = seatM !== undefined ? new Vector3(s * 0.17, hipY + 0.08, 0.3) : new Vector3(s * 0.228, 0.83, 0.01);
       hand.scaling = new Vector3(0.7, 1.2, 1);
     }
     // Shoulders and pelvis: rounded bars across, joining arms and legs to the body.
     const shoulders = part(CreateCapsule(`${id}-shoulders`, { height: 0.46, radius: 0.068, tessellation: 12, subdivisions: 1 }, scene), clothing);
     shoulders.rotation.z = Math.PI / 2;
     shoulders.scaling = new Vector3(1, 1, 0.8);
-    shoulders.position = new Vector3(0, 1.455, 0);
+    shoulders.position = new Vector3(0, 1.455 + up, 0);
     const hips = part(CreateCapsule(`${id}-hips`, { height: 0.3, radius: 0.092, tessellation: 12, subdivisions: 1 }, scene), trousers);
     hips.rotation.z = Math.PI / 2;
     hips.scaling = new Vector3(1, 1, 0.9);
-    hips.position = new Vector3(0, 0.94, 0);
+    hips.position = new Vector3(0, 0.94 + up, 0);
     const torso = part(CreateCapsule(`${id}-torso`, { height: 0.62, radiusTop: 0.175, radiusBottom: 0.145, tessellation: 14, subdivisions: 2 }, scene), clothing);
     torso.scaling = new Vector3(1.05, 1, 0.62);
-    torso.position = new Vector3(0, 1.23, 0);
+    torso.position = new Vector3(0, 1.23 + up, 0);
     const neck = part(CreateCylinder(`${id}-neck`, { height: 0.1, diameter: 0.1, tessellation: 10 }, scene), skin, 0.6);
-    neck.position = new Vector3(0, 1.56, 0);
+    neck.position = new Vector3(0, 1.56 + up, 0);
     const head = part(CreateSphere(`${id}-head`, { diameter: 0.21, segments: 20 }, scene), skin, 0.6);
     head.scaling = new Vector3(0.82, 1.08, 0.95);
-    head.position = new Vector3(0, 1.67, 0.005);
+    head.position = new Vector3(0, 1.67 + up, 0.005);
     // Hair over the top and back of the head; set back so its line across the forehead is clean.
     const hair = part(CreateSphere(`${id}-hair`, { diameter: 0.22, segments: 20 }, scene), hairCol, 0.95);
     hair.scaling = new Vector3(0.9, 0.9, 0.96);
-    hair.position = new Vector3(0, 1.715, -0.034);
+    hair.position = new Vector3(0, 1.715 + up, -0.034);
     const nose = part(CreateSphere(`${id}-nose`, { diameter: 0.03, segments: 6 }, scene), skin, 0.6);
     nose.scaling = new Vector3(0.75, 1.1, 1);
-    nose.position = new Vector3(0, 1.655, 0.094);
+    nose.position = new Vector3(0, 1.655 + up, 0.094);
     const merged = Mesh.MergeMeshes(parts, true, true, undefined, false, true);
     return merged ?? parts[0]!;
+  }
+
+  /** A chair (seat, four legs, back), a sofa or armchair (cushions, back, arms) or a stool. */
+  private seat(id: string, kind: 'chair' | 'sofa' | 'stool', seatM: number, w: number, d: number): Mesh {
+    const scene = this.scene;
+    const parts: Mesh[] = [];
+    const box = (wx: number, hy: number, dz: number, x: number, y: number, z: number, hex: string) => {
+      const b = CreateBox(`${id}-seat`, { width: wx, height: hy, depth: dz }, scene);
+      b.position = new Vector3(x, y, z);
+      b.material = this.mat(hex, 0.8);
+      parts.push(b);
+    };
+    if (kind === 'sofa') {
+      const ww = Math.max(w, 0.8);
+      const dd = Math.max(d, 0.75);
+      box(ww, seatM, dd, 0, seatM / 2, 0, '#5c5550');
+      box(ww, 0.45, 0.18, 0, seatM + 0.22, -dd / 2 + 0.09, '#5c5550');
+      for (const s of [-1, 1]) box(0.16, 0.22, dd, s * (ww / 2 - 0.08), seatM + 0.11, 0, '#544d48');
+    } else if (kind === 'stool') {
+      box(0.36, 0.05, 0.36, 0, seatM - 0.025, 0, '#4a3f36');
+      box(0.05, seatM - 0.05, 0.05, 0, (seatM - 0.05) / 2, 0, '#2a2c30');
+    } else {
+      const ww = Math.min(Math.max(w, 0.42), 0.6);
+      const dd = Math.min(Math.max(d, 0.42), 0.6);
+      box(ww, 0.05, dd, 0, seatM - 0.025, 0, '#4a3f36');
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.035, seatM - 0.05, 0.035, sx * (ww / 2 - 0.03), (seatM - 0.05) / 2, sz * (dd / 2 - 0.03), '#2a2c30');
+      box(ww, 0.42, 0.035, 0, seatM + 0.24, -dd / 2 + 0.02, '#4a3f36');
+    }
+    return Mesh.MergeMeshes(parts, true, true, undefined, false, true) ?? parts[0]!;
   }
 
   private depthMaterial(name: string) {
@@ -397,10 +441,20 @@ export class CameraViewer {
       add(m);
     }
     for (const p of d.people) {
-      const person = this.person(p.id, p.color);
+      const st = p.seated;
+      const person = this.person(p.id, p.color, st ? st.seatCm / 100 : undefined);
       person.position = W(p.pos, 0);
       person.rotation.y = rad(p.rotationDeg);
       add(person);
+      if (st) {
+        // The seat: their own chair (set back so they sit on it), or the one from the plan.
+        const seat = this.seat(p.id, st.kind, st.seatCm / 100, st.w / 100, st.d / 100);
+        const r = rad(st.own ? p.rotationDeg : st.rotationDeg);
+        const back = st.own ? 0.06 : 0;
+        seat.position = W(st.pos, 0).add(new Vector3(-Math.sin(r) * back, 0, -Math.cos(r) * back));
+        seat.rotation.y = r;
+        add(seat);
+      }
     }
     for (const p of d.props) {
       const b = CreateBox(p.id, { width: p.w / 100, depth: p.d / 100, height: p.h / 100 }, scene);

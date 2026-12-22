@@ -76,6 +76,8 @@ export interface Item {
   grip?: { fabric?: string; standId?: string };
   /** People placed as cast: points at the project's actor list (name, colour, gender live there). */
   actorId?: string;
+  /** People: standing or seated (unset: interviewees sit, everyone else stands). */
+  pose?: 'standing' | 'seated';
   /** Notes on the plan: text, an arrow or a marked area (size in sizeCm; arrow length is d). */
   note?: {
     text: string;

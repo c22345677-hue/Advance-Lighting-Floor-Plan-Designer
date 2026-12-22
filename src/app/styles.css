@@ -2905,18 +2905,44 @@ kbd {
   }
 }
 
-/* A camera's 3D view in its own window over the plan: it stays open while you work. */
-.camera-window {
-  position: fixed;
-  left: 12px;
-  bottom: 44px;
-  z-index: 40;
-  width: min(440px, calc(100vw - 24px));
-  padding: 8px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
+/* The camera dock: the kept-open camera views beside the plan, each live. */
+.camera-dock {
+  display: flex;
+  flex-direction: column;
+  width: clamp(260px, 26vw, 400px);
+  flex-shrink: 0;
+  min-height: 0;
   background: var(--surface);
-  box-shadow: 0 12px 36px rgb(0 0 0 / 0.35);
+  border-right: 1px solid var(--line);
+}
+.camera-dock-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.camera-dock-title {
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.camera-dock-head .view3d-haze {
+  flex: 1;
+}
+.camera-dock-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.camera-window {
+  position: relative;
 }
 .camera-window-head {
   display: flex;
@@ -2939,6 +2965,7 @@ kbd {
   margin-top: 6px;
 }
 .camera-window.full {
+  position: fixed;
   inset: 0;
   width: auto;
   border-radius: 0;
@@ -2958,26 +2985,38 @@ kbd {
   margin-left: auto;
   margin-right: auto;
 }
-/* Phones: docked across the top of the plan, compact (haze and saving are in its full screen
-   view); the selection bar moves down below it. */
+/* Phones: the dock is a strip across the top of the plan; swipe sideways between views. */
 @media (max-width: 520px) {
-  .camera-window:not(.full) {
+  .camera-dock {
     position: absolute;
-    top: 8px;
-    left: 8px;
-    right: 8px;
-    bottom: auto;
+    top: 0;
+    left: 0;
+    right: 0;
     width: auto;
-    padding: 4px 6px 6px;
+    z-index: 6;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
   }
-  .camera-window:not(.full) .view3d-tools {
-    display: none;
+  .camera-dock-head {
+    padding: 4px 8px;
   }
-  .camera-window:not(.full) .camera-window-head {
-    margin-bottom: 4px;
+  .camera-dock-list {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    padding: 6px 8px 8px;
+  }
+  .camera-dock-list .camera-window:not(.full) {
+    flex: 0 0 calc(100vw - 48px);
+    scroll-snap-align: center;
+  }
+  .camera-dock-list .camera-window:only-child:not(.full) {
+    flex-basis: 100%;
   }
   .cam-window-open .selection-bar {
-    top: calc(8px + 50px + (100vw - 30px) * 0.5625 + 10px) !important;
+    top: calc(52px + 44px + (100vw - 48px) * 0.5625 + 22px) !important;
   }
 }
 

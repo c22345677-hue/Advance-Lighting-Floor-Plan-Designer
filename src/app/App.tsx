@@ -30,7 +30,7 @@ import { makeSetup, placeSetup } from '../model/setups';
 import { LayersMenu } from './LayersMenu';
 import { MenuButton } from './MenuButton';
 import { clampInto, placeBar } from './barPlacement';
-import { turnedCorners } from './fixtureShapes';
+import { itemLocalBox, turnedCorners } from './fixtureShapes';
 import { isScalable, scaleItem } from '../model/scale';
 import { type ArrowStyle, drawingFromStrokes, drawingNote, drawingStrokes, NOTE_DEFAULT_COLOR, noteColor, PEN_WIDTHS, strokesTouch } from '../model/notes';
 import { parseProjectFile, projectFileName, toProjectFile } from '../model/projectFile';
@@ -88,7 +88,7 @@ import { Inspector } from './Inspector';
 import { clampScale, displayLabel, findAttachTarget, meterName, itemName, PlanCanvas, zoomAt, type ExportPng, type LayerState, type Tool, type View, type WallExtend } from './PlanCanvas';
 import { ProjectMenu } from './ProjectMenu';
 import { Camera3DSettings } from './camera3d/View3D';
-import { CameraWindow } from './CameraView';
+import { CameraDock } from './CameraView';
 import { ExportPanel } from './ExportPanel';
 import { composeImage, DEFAULT_EXPORT, exportPixelRatio, fileBase, imageExt, isoDate, saveImage, type ExportOptions } from './exportImage';
 import { deleteProject, listProjects, loadGearLists, loadProject, loadStartProject, saveGearLists, saveProject, loadSetups, saveSetups } from './storage';
@@ -363,12 +363,22 @@ export function App() {
   const toScreen = (q: Vec2) => (view ? { x: view.x + q.x * view.scale, y: view.y + q.y * view.scale } : q);
   const selBox = (() => {
     if (!view || !selectedItems.length) return null;
-    let [l, t, r, b] = [Infinity, Infinity, -Infinity, -Infinity];
+    let [l, t, r2, b] = [Infinity, Infinity, -Infinity, -Infinity];
     for (const i of selectedItems) {
       const e = i.wall ? { l: 0, t: 0, r: 0, b: 0 } : screenExtents(i, view.scale);
-      for (const q of (i.wall ? wallPoints(i) : [i.pos]).map(toScreen)) [l, t, r, b] = [Math.min(l, q.x + e.l), Math.min(t, q.y + e.t), Math.max(r, q.x + e.r), Math.max(b, q.y + e.b)];
+      for (const q of (i.wall ? wallPoints(i) : [i.pos]).map(toScreen)) [l, t, r2, b] = [Math.min(l, q.x + e.l), Math.min(t, q.y + e.t), Math.max(r2, q.x + e.r), Math.max(b, q.y + e.b)];
     }
-    return { x: l, y: t, w: r - l, h: b - t };
+    // The Move tool's rotate handle in front of the first item: the bar keeps clear of it too.
+    const lead = selectedItems[0];
+    if (tool === 'move' && lead && !lead.wall && !lead.inWall) {
+      const r = (lead.rotationDeg * Math.PI) / 180;
+      const reach = -itemLocalBox(lead).y0 * view.scale + 52;
+      const c = toScreen(lead.pos);
+      const hx = c.x + Math.sin(r) * reach;
+      const hy = c.y - Math.cos(r) * reach;
+      [l, t, r2, b] = [Math.min(l, hx - 22), Math.min(t, hy - 22), Math.max(r2, hx + 22), Math.max(b, hy + 22)];
+    }
+    return { x: l, y: t, w: r2 - l, h: b - t };
   })();
   const barBounds = { x: 8, y: 56, w: size.width - 16, h: size.height - 56 - 64 };
   const selectionBarAt = (() => {
@@ -913,17 +923,20 @@ export function App() {
     setDialog('schedule');
   };
 
-  /** A camera's 3D view open in its own window over the plan. */
-  const [poppedCam, setPoppedCam] = useState<string | null>(null);
+  /** Cameras kept open in the dock beside the plan (live 3D views; a few at most). */
+  const [docked, setDocked] = useState<string[]>([]);
+  const dockMax = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 520px)').matches ? 2 : 4;
   const camera3d = useMemo(
-    () => ({ on: prefs.camera3d !== false, haze: prefs.haze ?? 0.35, setHaze: (h: number) => setPrefs((p) => ({ ...p, haze: h })), popped: poppedCam,
-      setPopped: (id: string | null) => {
-        // Phones: the window takes the top of the plan, so the sheet makes way.
-        if (id && window.matchMedia?.('(max-width: 520px)').matches) setSheetOpen(false);
-        setPoppedCam(id);
+    () => ({ on: prefs.camera3d !== false, haze: prefs.haze ?? 0.35, setHaze: (h: number) => setPrefs((p) => ({ ...p, haze: h })), docked,
+      dock: (id: string) => {
+        // Phones: the dock takes the top of the plan, so the sheet makes way.
+        if (window.matchMedia?.('(max-width: 520px)').matches) setSheetOpen(false);
+        // Each live view is its own 3D engine: past the limit the oldest one closes.
+        setDocked((d) => [...d.filter((x) => x !== id), id].slice(-dockMax));
       },
+      undock: (id: string) => setDocked((d) => d.filter((x) => x !== id)),
     }),
-    [prefs.camera3d, prefs.haze, poppedCam],
+    [prefs.camera3d, prefs.haze, docked, dockMax],
   );
 
   /** "Open project file…" from the File menu picks a file through this hidden input. */
@@ -1034,7 +1047,7 @@ export function App() {
 
   return (
     <Camera3DSettings.Provider value={camera3d}>
-    <div className={`app ${poppedCam ? 'cam-window-open' : ''}`}>
+    <div className={`app ${docked.length ? 'cam-window-open' : ''}`}>
       <header className="topbar">
         <div className="topbar-left">
           <span className="brand-mark" aria-hidden="true" />
@@ -1223,7 +1236,7 @@ export function App() {
 
 
       <main className="workspace">
-        <CameraWindow items={items} actors={project.actors} />
+        <CameraDock items={items} actors={project.actors} />
         <div
           className={`stage tool-${wallTool ? 'walls' : tool}`}
           ref={stageBox}
