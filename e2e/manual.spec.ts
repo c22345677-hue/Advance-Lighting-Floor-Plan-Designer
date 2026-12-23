@@ -48,8 +48,12 @@ test('a flight lands on the plan, and undo takes it back in the picture too', as
   const sharp = await width();
   await view.getByRole('button', { name: 'Manual control' }).click();
   // Held until it's well away, however slow the machine.
-  await page.keyboard.down('d');
-  await expect.poll(moved, { timeout: 60_000 }).toBeGreaterThan(80);
+  const held = async () => {
+    // (Repeating, as a held key does: the window may lose it for a moment.)
+    await page.keyboard.down('d');
+    return moved();
+  };
+  await expect.poll(held, { timeout: 60_000 }).toBeGreaterThan(80);
   await page.keyboard.up('d');
   // At rest it's drawn in full again.
   await expect.poll(width, { timeout: 20_000 }).toBe(sharp);
