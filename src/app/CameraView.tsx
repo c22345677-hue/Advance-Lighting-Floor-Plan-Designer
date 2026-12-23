@@ -343,7 +343,7 @@ function FalseColorKey({ cam, items, actors }: { cam: Item; items: Item[]; actor
 }
 
 /** The buttons that move a flown camera on touch screens. */
-export function FlyPad({ hold, lower, higher }: { hold: (k: FlyKey, down: boolean) => void; lower: string; higher: string }) {
+export function FlyPad({ hold, lower, higher, crouch }: { hold: (k: FlyKey, down: boolean) => void; lower?: string; higher?: string; crouch?: string }) {
   const key = (k: FlyKey, label: string, does: string) => (
     <button
       className="btn"
@@ -361,9 +361,9 @@ export function FlyPad({ hold, lower, higher }: { hold: (k: FlyKey, down: boolea
   );
   return (
     <div className="fly-pad">
-      {key('q', 'Down', lower)}
+      {crouch ? key('c', 'Crouch', crouch) : key('q', 'Down', lower!)}
       {key('w', '↑', 'Forward')}
-      {key('e', 'Up', higher)}
+      {crouch ? <span /> : key('e', 'Up', higher!)}
       {key('a', '←', 'Left')}
       {key('s', '↓', 'Back')}
       {key('d', '→', 'Right')}

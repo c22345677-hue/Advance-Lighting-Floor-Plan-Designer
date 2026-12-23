@@ -10,8 +10,9 @@ export interface Pose {
   heightCm: number;
   pitchDeg: number;
 }
-export type FlyKey = 'w' | 'a' | 's' | 'd' | 'q' | 'e';
+export type FlyKey = 'w' | 'a' | 's' | 'd' | 'q' | 'e' | 'c';
 const KEYS = new Set<string>(['w', 'a', 's', 'd', 'q', 'e']);
+const WALK_KEYS = new Set<string>(['w', 'a', 's', 'd', 'c']);
 
 export const MIN_CAMERA_CM = 10;
 export const MAX_CAMERA_CM = 800;
@@ -54,6 +55,31 @@ export function glide(left: number, dt: number): number {
 }
 const GLIDE_S = 0.07;
 
+/** On foot: how high the eyes are, standing and crouching (C). There's no other way up or down. */
+export interface Feet {
+  standCm: number;
+  crouchCm: number;
+}
+/** The eyes on their way up or down, after `dt` seconds. */
+export function crouchStep(heightCm: number, crouched: boolean, f: Feet, dt: number): number {
+  const to = crouched ? f.crouchCm : f.standCm;
+  const left = to - heightCm;
+  return Math.abs(left) < 0.5 ? to : to - left * Math.exp(-dt / 0.09);
+}
+
+/** A point of the picture, 0–1 across and down; null: its middle, where the captured mouse points. */
+export type Spot = { x: number; y: number } | null;
+/** Picking things up in the picture. */
+export interface Hands {
+  /** Pressed on that spot: true if something is held from there on. `sure`: only what's already picked. */
+  grab: (at: Spot, sure: boolean) => boolean;
+  /** The hand or the view moved; `pose` is the newest. */
+  drag: (at: Spot, pose: Pose) => void;
+  drop: () => void;
+  /** Tapped without moving. */
+  tap: (at: Spot) => void;
+}
+
 /** Only one camera is flown at a time. */
 let stopOther: (() => void) | null = null;
 
@@ -62,8 +88,9 @@ let stopOther: (() => void) | null = null;
  * somewhere else (every frame), `keep` does so on the plan, `every` ms at most and wherever it stops,
  * and `settle` is called at the end (a whole flight is one undo step).
  */
-export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => Pose; hfovDeg: number; move: (p: Pose) => void; keep: (p: Pose) => void; every: number; settle: () => void }) {
+export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => Pose; hfovDeg: number; move: (p: Pose) => void; keep: (p: Pose) => void; every: number; settle: () => void; feet?: Feet; hands?: Hands }) {
   const [on, setOn] = useState(false);
+  const [caughtMouse, setCaughtMouse] = useState(false);
   const opts = useRef(o);
   opts.current = o;
   /** Keys held, from the keyboard or the buttons on touch screens. */
@@ -96,6 +123,14 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
     let frame = 0;
     let locked = false;
     let caught = 0;
+    let clicked = 0;
+    /** Something is held: at that spot of the picture, or wherever the captured mouse points. */
+    let holding: { at: Spot } | null = null;
+    const drop = () => {
+      if (!holding) return;
+      holding = null;
+      opts.current.hands?.drop();
+    };
     const stop = () => setOn(false);
     stopOther?.();
     stopOther = stop;
@@ -104,7 +139,11 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       frame = requestAnimationFrame(tick);
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (!keys.size && !taps.size && !pan && !tilt) {
+      const feet = opts.current.feet;
+      const was = moving ?? (rest && now - rest.at < 400 ? rest.pose : opts.current.pose());
+      const eyes = feet && crouchStep(was.heightCm, keys.has('c') || taps.has('c'), feet, dt);
+      const still = eyes === undefined || (eyes === was.heightCm && ![...keys].some((k) => k !== 'c'));
+      if (still && (feet || !keys.size) && !taps.size && !pan && !tilt) {
         if (moving) {
           keep();
           rest = { pose: moving, at: now };
@@ -114,11 +153,13 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       }
       const turn = glide(pan, dt);
       const nod = glide(tilt, dt);
-      moving = flyStep(moving ?? (rest && now - rest.at < 400 ? rest.pose : opts.current.pose()), new Set([...keys, ...taps]), dt, fast, turn, nod);
+      moving = flyStep(was, new Set([...keys, ...taps]), dt, fast, turn, nod);
+      if (eyes !== undefined) moving.heightCm = eyes;
       taps.clear();
       pan -= turn;
       tilt -= nod;
       opts.current.move(moving);
+      if (holding) opts.current.hands?.drag(holding.at, moving);
       ahead = moving;
       // (Less often on a slow device, so most frames are the picture's alone.)
       if (now - kept >= Math.max(opts.current.every, Math.min(400, dt * 5000))) keep();
@@ -137,7 +178,7 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       fast = e.shiftKey;
       if (e.key === 'Escape') stop();
-      else if (KEYS.has(e.key.toLowerCase())) {
+      else if ((opts.current.feet ? WALK_KEYS : KEYS).has(e.key.toLowerCase())) {
         keys.add(e.key.toLowerCase());
         if (!e.repeat) taps.add(e.key.toLowerCase());
       } else return;
@@ -154,30 +195,59 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       // Esc lets go of the mouse, and of the camera.
       if (locked && !now) stop();
       locked = now;
+      setCaughtMouse(now);
       caught = performance.now();
     };
     const mouse = (e: MouseEvent) => {
       // Catching the mouse can report a jump to the middle of the picture: not a turn of the camera.
       // (On a busy device it can come late: so also by when it was made, and big leaps early on.)
       if (!locked || e.timeStamp - caught < 150) return;
-      if (e.timeStamp - caught < 1500 && Math.hypot(e.movementX, e.movementY) > 120) return;
+      // (A click can bring the same jump again.)
+      if ((e.timeStamp - caught < 1500 || e.timeStamp - clicked < 400) && Math.hypot(e.movementX, e.movementY) > 120) return;
       look(e.movementX, e.movementY);
     };
     // Without the mouse captured (touch, or not allowed here): drag on the picture.
-    let drag: { id: number; x: number; y: number } | null = null;
+    let drag: { id: number; x: number; y: number; from: { x: number; y: number }; at: number } | null = null;
+    const spot = (e: PointerEvent): Spot => {
+      const b = el.getBoundingClientRect();
+      return { x: (e.clientX - b.left) / b.width, y: (e.clientY - b.top) / b.height };
+    };
     const press = (e: PointerEvent) => {
-      if (locked) return;
+      const hands = opts.current.hands;
+      if (locked) {
+        if (e.button === 0 && hands?.grab(null, false)) holding = { at: null };
+        clicked = performance.now();
+        return;
+      }
+      // A second finger doesn't take over from the first.
+      if (drag && e.pointerType === 'touch') return;
       if (e.pointerType === 'mouse') capture();
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { x: e.clientX, y: e.clientY }, at: e.timeStamp };
+      // What's picked already moves with the finger; anywhere else a drag looks around.
+      if (hands?.grab(spot(e), true)) holding = { at: spot(e) };
       e.preventDefault();
     };
     const pull = (e: PointerEvent) => {
       if (!drag || drag.id !== e.pointerId || locked) return;
+      if (holding) {
+        holding.at = spot(e);
+        opts.current.hands?.drag(holding.at, moving ?? (rest && performance.now() - rest.at < 400 ? rest.pose : opts.current.pose()));
+        return;
+      }
       look(drag.x - e.clientX, drag.y - e.clientY);
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      drag = { ...drag, x: e.clientX, y: e.clientY };
     };
     const release = (e: PointerEvent) => {
-      if (drag?.id === e.pointerId) drag = null;
+      if (locked) {
+        clicked = performance.now();
+        return drop();
+      }
+      if (drag?.id !== e.pointerId) return;
+      const d = drag;
+      drag = null;
+      const held = !!holding;
+      drop();
+      if (!held && e.type === 'pointerup' && e.timeStamp - d.at < 500 && Math.hypot(e.clientX - d.from.x, e.clientY - d.from.y) < 8) opts.current.hands?.tap(spot(e));
     };
     const capture = () => {
       try {
@@ -211,6 +281,8 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       if (document.pointerLockElement === el) document.exitPointerLock();
       if (stopOther === stop) stopOther = null;
       keys.clear();
+      setCaughtMouse(false);
+      drop();
       keep();
       opts.current.settle();
     };
@@ -222,5 +294,5 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       tapped.current.add(k);
     } else held.current.delete(k);
   };
-  return { on, setOn, hold };
+  return { on, setOn, hold, caught: caughtMouse };
 }

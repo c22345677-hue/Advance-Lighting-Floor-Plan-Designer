@@ -3868,6 +3868,40 @@ kbd {
   position: relative;
   cursor: pointer;
 }
+.walk-picture:active {
+  cursor: grabbing;
+}
+/* Where the captured mouse points. */
+.walk-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.55);
+  pointer-events: none;
+}
+.walk-picked {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  z-index: 1;
+  transform: translateX(-50%);
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 5px 11px;
+  border-radius: 8px;
+  background: rgb(20 22 25 / 0.85);
+  color: #ffb454;
+  font-size: 13px;
+  pointer-events: none;
+}
 .walk-help {
   text-align: center;
   font-size: 13px;

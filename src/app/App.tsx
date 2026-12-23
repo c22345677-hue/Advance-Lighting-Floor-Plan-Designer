@@ -2273,6 +2273,17 @@ export function App() {
       )}
       {dialog === 'walk' && (
         <WalkView
+          edit={
+            viewOnly
+              ? null
+              : {
+                  fixed: (i) => !!i.locked || !!prefs.layers?.[modeOf(i)]?.locked,
+                  select: setSelected,
+                  live: setLive,
+                  keep: (p) => sd({ type: 'updateMany', patches: [...p].map(([id, patch]) => ({ id, patch })) }),
+                  undo: () => dispatch({ type: 'undo' }),
+                }
+          }
           items={items}
           actors={project.actors}
           onClose={() => setDialog(null)}

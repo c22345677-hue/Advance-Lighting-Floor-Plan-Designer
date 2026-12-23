@@ -24,6 +24,8 @@ import { Camera } from '@babylonjs/core/Cameras/camera';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Ray } from '@babylonjs/core/Culling/ray';
+import '@babylonjs/core/Rendering/outlineRenderer';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { SpotLight } from '@babylonjs/core/Lights/spotLight';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
@@ -379,6 +381,11 @@ function lightUp(dir: Vector3): Vector3 {
   return new Vector3((-dir.x / flat) * dir.y, flat, (-dir.z / flat) * dir.y);
 }
 
+/** The colour of what's picked. */
+const MARK = new Color3(1, 0.3, 0.02);
+/** Whose piece it is, from its name ("solid ID 3", "gear ID"). */
+const idIn = (name: string) => name.replace(/^solid (.*) \d+$/, '$1').replace(/^(rug|backdrop|person|seat|gear|light) /, '');
+
 export class CameraViewer {
   /** How sharp the last view found this device can draw while moving: the next one starts there. */
   private static known = 1;
@@ -538,6 +545,60 @@ export class CameraViewer {
     this.camDepth.resize(this.hazeSize());
     if (this.desc) this.placeCamera(this.desc);
     this.dirty = true;
+  }
+
+  /** Which way a spot of the picture (0–1 across and down) lies: turn and tilt, degrees. */
+  aim(x: number, y: number): { rotationDeg: number; pitchDeg: number } {
+    const d = this.rayAt(x, y).direction;
+    return { rotationDeg: (Math.atan2(d.x, d.z) * 180) / Math.PI, pitchDeg: (Math.asin(Math.max(-1, Math.min(1, d.y))) * 180) / Math.PI };
+  }
+  private rayAt(x: number, y: number): Ray {
+    const inv = Matrix.Invert(this.camVP);
+    const eye = this.camera.position.clone();
+    const to = Vector3.TransformCoordinates(new Vector3(x * 2 - 1, 1 - y * 2, 0.5), inv);
+    return new Ray(eye, to.subtract(eye).normalize(), FAR);
+  }
+
+  /** What's at a spot of the picture: the id it has in the scene. Next to something thin counts too. */
+  pick(x: number, y: number): string | null {
+    const aspect = this.engine.getRenderWidth() / Math.max(1, this.engine.getRenderHeight());
+    const hit = (dx: number, dy: number) => {
+      const ray = this.rayAt(x + dx, y + dy * aspect);
+      let best: { id: string; far: number } | null = null;
+      for (const [name, p] of this.pieces)
+        for (const m of p.root.getChildMeshes()) {
+          const far = ray.intersectsMesh(m as Mesh, false);
+          if (far.hit && (!best || far.distance < best.far)) best = { id: idIn(name), far: far.distance };
+        }
+      return best?.id ?? null;
+    };
+    const straight = hit(0, 0);
+    if (straight) return straight;
+    for (const r of [0.006, 0.014])
+      for (let k = 0; k < 8; k++) {
+        const near = hit(Math.cos((k * Math.PI) / 4) * r, Math.sin((k * Math.PI) / 4) * r);
+        if (near) return near;
+      }
+    return null;
+  }
+
+  /** Tints what's picked. `ids`: as in the scene. */
+  mark(ids: (id: string) => boolean) {
+    this.marked = ids;
+    this.showMarks(true);
+    this.dirty = true;
+  }
+  private marked: ((id: string) => boolean) | null = null;
+  private showMarks(on: boolean) {
+    if (!this.marked) return;
+    for (const [name, p] of this.pieces) {
+      const is = on && this.marked(idIn(name));
+      for (const m of p.root.getChildMeshes()) {
+        m.renderOverlay = is;
+        m.overlayColor = MARK;
+        m.overlayAlpha = 0.35;
+      }
+    }
   }
 
   /** Where the camera is being flown: ahead of the plan, which follows a few times a second. */
@@ -1413,6 +1474,7 @@ export class CameraViewer {
     for (const m of seen) this.camDepth.setMaterialForRendering(m, this.camDepthMat);
 
     this.buildBeams(ranked.slice(0, Math.min(this.q.hazeLights, MAX_HAZE_LIGHTS)), solids, casts);
+    this.showMarks(true);
     this.placeCamera(d);
     this.dirty = true;
   }
@@ -1614,8 +1676,12 @@ export class CameraViewer {
   snapshot(): string {
     this.arrive();
     this.rest();
+    this.showMarks(false);
     this.scene.render();
-    return this.canvas.toDataURL('image/png');
+    const url = this.canvas.toDataURL('image/png');
+    this.showMarks(true);
+    this.dirty = true;
+    return url;
   }
 
   /** The scene is loaded and what's shown is up to date. */

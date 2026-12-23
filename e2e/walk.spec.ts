@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('a walk around the set moves nothing on the plan', async ({ page }, info) => {
+test('a walk around the set moves only what you pick up', async ({ page }, info) => {
   test.skip(!['desktop', 'phone'].includes(info.project.name), 'checked on desktop and phone');
   test.setTimeout(90_000);
   await page.goto('./');
@@ -28,6 +28,28 @@ test('a walk around the set moves nothing on the plan', async ({ page }, info) =
   const file = page.waitForEvent('download');
   await page.keyboard.press('p');
   expect((await file).suggestedFilename()).toBe('Walk around view.png');
+  if (info.project.name === 'desktop') {
+    // Back where the camera beside you is in the middle: click it, and carry it off.
+    await page.waitForTimeout(500);
+    await page.keyboard.press('Escape');
+    await walk.getByRole('button', { name: 'Back to start' }).click();
+    await walk.locator('.view3d-canvas').click();
+    await expect(walk.locator('.walk-dot')).toHaveCount(1);
+    await page.waitForTimeout(1600);
+    await page.mouse.down();
+    await expect(walk.locator('.walk-picked')).toHaveText(/Cam/);
+    await page.waitForTimeout(500);
+    const box = (await walk.locator('.view3d-canvas').boundingBox())!;
+    for (let k = 1; k <= 8; k++) {
+      await page.mouse.move(box.x + box.width / 2 + k * 15, box.y + box.height / 2);
+      await page.waitForTimeout(60);
+    }
+    await page.waitForTimeout(500);
+    await page.mouse.up();
+    await expect.poll(plan).not.toBe(was);
+    await page.keyboard.press('Control+z');
+    await expect.poll(plan).toBe(was);
+  }
   await page.keyboard.press('Escape');
   await expect(walk).not.toHaveClass(/fly-on/);
   // A walking key carries on (and isn't the Move tool).

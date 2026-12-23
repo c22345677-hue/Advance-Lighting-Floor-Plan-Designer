@@ -79,7 +79,7 @@ const GROUPS: { title: string; rows: [ReactNode, string][] }[] = [
       [<>{k('Space')} + drag</>, 'Pan'],
       ['Mouse wheel', 'Zoom'],
       ['Two fingers', 'Pan and zoom (touch)'],
-      ['Walk (top bar)', 'Walk around the set in 3D at eye level, starting where you overlook it. No camera moves; P saves a screenshot'],
+      ['Walk (top bar)', 'Walk around the set in 3D at eye level, starting where you overlook it. No camera moves. Click a thing to select it, hold and drag to move it (touch: tap it, then drag it), Ctrl+Z to undo; C crouches, P saves a screenshot'],
       ['Shadow button (bottom right)', 'Show or hide the shadows the lights cast'],
     ],
   },
