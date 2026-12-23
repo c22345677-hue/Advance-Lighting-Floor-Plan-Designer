@@ -43,13 +43,12 @@ const drawnInSoftware = () => {
   return software;
 };
 
-/** Phones, small tablets and computers without a graphics chip get lighter shadows and haze (`?quality=low` or `high` in the address forces one). */
-const lowPower = () => {
-  if (typeof window === 'undefined') return false;
+/** Phones, small tablets and computers without a graphics chip get lighter shadows and haze (`?quality=high`, `low` or `plain` in the address forces one). */
+const quality = (): 'high' | 'low' | 'plain' => {
   const forced = new URLSearchParams(window.location.search).get('quality');
-  if (forced === 'low' || forced === 'high') return forced === 'low';
-  if (drawnInSoftware()) return true;
-  return (window.matchMedia?.('(pointer: coarse)').matches ?? false) && Math.min(window.screen.width, window.screen.height) < 900;
+  if (forced === 'high' || forced === 'low' || forced === 'plain') return forced;
+  if (drawnInSoftware()) return 'plain';
+  return (window.matchMedia?.('(pointer: coarse)').matches ?? false) && Math.min(window.screen.width, window.screen.height) < 900 ? 'low' : 'high';
 };
 
 /** The scene a camera sees, worked out once for the view and its exposure controls. */
@@ -75,7 +74,7 @@ export function View3D({ cam, items, actors, onFail, viewerRef, falseColor = fal
       .then((m) => {
         if (!alive || !canvas.current) return;
         if (!m.webglAvailable()) return onFail();
-        const v = new m.CameraViewer(canvas.current, m.QUALITY[lowPower() ? 'low' : 'high']);
+        const v = new m.CameraViewer(canvas.current, m.QUALITY[quality()]);
         viewer.current = v;
         viewerRef?.(v);
         setReady(true);

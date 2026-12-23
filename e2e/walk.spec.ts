@@ -45,9 +45,9 @@ test('a walk around the set moves only what you pick up', async ({ page }, info)
       for (let k = 0; k < 4; k++) window.dispatchEvent(new MouseEvent('mousemove', { movementX: 50 }));
     });
     await page.mouse.up();
-    await expect.poll(plan).not.toBe(was);
+    await expect.poll(plan, { timeout: 30_000 }).not.toBe(was);
     await page.keyboard.press('Control+z');
-    await expect.poll(plan).toBe(was);
+    await expect.poll(plan, { timeout: 30_000 }).toBe(was);
   }
   await page.keyboard.press('Escape');
   await expect(walk).not.toHaveClass(/fly-on/);

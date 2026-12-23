@@ -76,6 +76,8 @@ export interface Quality {
   shadowLights: number;
   /** Finer soft shadows, and shadows from bulbs that shine all round. */
   softShadows: boolean;
+  /** Every shadow with the same narrow edge, however big the light: the quickest. */
+  crispShadows?: boolean;
   /** Most lights shaded at once. */
   maxLights: number;
   /** Edge smoothing: how many looks at each pixel (1: none). */
@@ -89,9 +91,12 @@ export interface Quality {
   coarse: boolean;
 }
 
-export const QUALITY: Record<'high' | 'low', Quality> = {
+const LOW: Quality = { scale: 0.75, shadowMap: 512, shadowLights: 2, softShadows: false, maxLights: 4, samples: 1, hazeRatio: 0.34, hazeSteps: 14, hazeLights: 3, depthMap: 128, coarse: true };
+/** `plain`: no graphics chip, the processor draws it all, and soft shadows would take it too long. */
+export const QUALITY: Record<'high' | 'low' | 'plain', Quality> = {
   high: { scale: 1, shadowMap: 1024, shadowLights: 4, softShadows: true, maxLights: 8, samples: 4, hazeRatio: 0.5, hazeSteps: 24, hazeLights: 4, depthMap: 256, coarse: false },
-  low: { scale: 0.75, shadowMap: 512, shadowLights: 2, softShadows: false, maxLights: 4, samples: 1, hazeRatio: 0.34, hazeSteps: 14, hazeLights: 3, depthMap: 128, coarse: true },
+  low: LOW,
+  plain: { ...LOW, crispShadows: true },
 };
 
 /** Exposure: a mid-grey surface lit by the key renders mid-grey. */
@@ -1545,7 +1550,7 @@ export class CameraViewer {
       shadow.bias = 0.002;
       // Small: this shrinks what casts the shadow, and light would leak round a nose or an eyelid.
       shadow.normalBias = 0.03;
-      if (grade === 'hard') {
+      if (grade === 'hard' || (spot && this.q.crispShadows)) {
         // Hard light: crisp shadow edges.
         shadow.usePercentageCloserFiltering = true;
         shadow.filteringQuality = ShadowGenerator.QUALITY_HIGH;
