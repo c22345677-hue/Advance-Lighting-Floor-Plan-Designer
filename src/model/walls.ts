@@ -3,6 +3,21 @@ import { rotate } from './geometry';
 import type { Item, Vec2 } from './types';
 
 export const DEFAULT_WALL_CM = 15;
+/** Plain plaster, and the paints offered next to it. */
+export const DEFAULT_WALL_COLOR = '#c9c5bd';
+export const WALL_COLORS: readonly (readonly [string, string])[] = [
+  [DEFAULT_WALL_COLOR, 'Plaster'],
+  ['#f2f2ef', 'White'],
+  ['#8b8d90', 'Grey'],
+  ['#1d1f22', 'Black'],
+  ['#d8c3a0', 'Sand'],
+  ['#b5654a', 'Terracotta'],
+  ['#7d8f78', 'Sage'],
+  ['#2f5d50', 'Forest green'],
+  ['#7fa3bf', 'Light blue'],
+  ['#2c3e5c', 'Navy'],
+  ['#7a2e36', 'Burgundy'],
+];
 
 /** A wall chain's corners in world coordinates (item position and rotation applied). */
 export function wallPoints(item: Item): Vec2[] {

@@ -46,6 +46,7 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import { PassPostProcess } from '@babylonjs/core/PostProcesses/passPostProcess';
+import { WALL_COLORS } from '../../model/walls';
 import { FLOOR, type Gear3D, type Light3D, type Person3D, type Scene3D, type Solid } from '../../model/scene3d';
 import { headAt, humanParts, lookOf, partKey, whenSculpted, type Look, type Part } from './human';
 import type { HairStyle } from './hair';
@@ -514,6 +515,19 @@ export class CameraViewer {
     return m;
   }
 
+  /** Wall paint. A picked colour is the piece's own and goes with it: dragging over the picker makes many. */
+  private paint(hex: string): PBRMaterial {
+    if (WALL_COLORS.some(([c]) => c === hex)) return this.mat(hex);
+    const m = new PBRMaterial(`paint ${hex}`, this.scene);
+    m.albedoColor = col(hex).toLinearSpace();
+    m.roughness = 0.85;
+    m.metallic = 0;
+    m.environmentIntensity = 0;
+    m.maxSimultaneousLights = this.q.maxLights;
+    this.piece!.mats.push(m);
+    return m;
+  }
+
   private hair(style: HairStyle): PBRMaterial {
     const key = `hair ${style}`;
     let m = this.mats.get(key);
@@ -847,6 +861,7 @@ export class CameraViewer {
     const piece = this.piece!;
     if (p.model === 'camera') this.cameraNodes.set(p.id, node);
     const own: Partial<Record<Stuff, PBRMaterial>> = {};
+    if (p.color) own.plaster = this.paint(p.color);
     if (p.fabric === 'diffusion') {
       // With a light behind it the whole cloth lights up.
       const cloth = new PBRMaterial(`${p.id}-cloth`, this.scene);
@@ -1080,7 +1095,7 @@ export class CameraViewer {
       keep(`solid ${s.id} ${k}`, JSON.stringify(s), (root) => {
         if (s.model && this.prop(s.id, s.model, PROP_TOP[s.model.id] ?? s.h1, root, solid)) return;
         const m = prism(s.id, s.points, s.h0, s.h1, scene, s.cuts);
-        m.material = s.kind === 'mirror' ? this.mat('#dfe6ee', 0.08, 1) : this.mat(s.color, s.kind === 'board' ? 0.95 : 0.85);
+        m.material = s.kind === 'mirror' ? this.mat('#dfe6ee', 0.08, 1) : s.kind === 'wall' ? this.paint(s.color) : this.mat(s.color, s.kind === 'board' ? 0.95 : 0.85);
         add(m);
       });
     });

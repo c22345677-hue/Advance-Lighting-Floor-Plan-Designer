@@ -10,7 +10,7 @@ import { MODIFIERS } from '../catalog/data';
 import type { Fixture, Modifier, ModifierType } from '../catalog/schema';
 import { FABRIC_KIND_LABEL, FABRICS, takesFabric, type FabricKind } from '../library/fabrics';
 import { isOpening, libraryItem } from '../library/items';
-import { DEFAULT_WALL_CM, wallLength } from '../model/walls';
+import { DEFAULT_WALL_CM, DEFAULT_WALL_COLOR, WALL_COLORS, wallLength } from '../model/walls';
 import { beamReach, DEFAULT_THROW_CM, lightSource } from '../model/shadows';
 import { isMeter } from '../model/attach';
 import { circuitName, lightWatts } from '../model/power';
@@ -171,6 +171,26 @@ export function Inspector(props: Props) {
             <span className="field-label">Thickness</span>
             <LengthInput label="Thickness" cm={item.wall.thicknessCm ?? DEFAULT_WALL_CM} min={5} max={60} onCm={(v) => onUpdate({ wall: { ...item.wall!, thicknessCm: v } })} />
           </label>
+          <div className="field top">
+            <span className="field-label">Colour</span>
+            <div className="swatches" role="radiogroup" aria-label="Wall colour">
+              {WALL_COLORS.map(([c, name]) => (
+                <button
+                  key={c}
+                  role="radio"
+                  aria-checked={(item.wall!.color ?? DEFAULT_WALL_COLOR) === c}
+                  aria-label={name}
+                  title={name}
+                  className="swatch"
+                  style={{ background: c }}
+                  onClick={() => onUpdate({ wall: { ...item.wall!, color: c === DEFAULT_WALL_COLOR ? undefined : c } })}
+                />
+              ))}
+              <label className={`swatch custom ${WALL_COLORS.some(([c]) => c === (item.wall!.color ?? DEFAULT_WALL_COLOR)) ? '' : 'on'}`} title="Custom colour">
+                <input type="color" value={item.wall.color ?? DEFAULT_WALL_COLOR} onChange={(e) => onUpdate({ wall: { ...item.wall!, color: e.target.value } }, 'wall-color')} aria-label="Custom wall colour" />
+              </label>
+            </div>
+          </div>
           {item.wall.points.length > 2 && (
             <label className="field toggle">
               <span className="field-label">Closed room</span>

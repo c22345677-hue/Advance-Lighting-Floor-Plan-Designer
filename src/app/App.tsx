@@ -1310,9 +1310,13 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (viewOnly || tracing || dialog || document.querySelector('.dialog') || (e.target as HTMLElement).closest('input, textarea, select')) return;
+      if (viewOnly || tracing || dialog || document.querySelector('.dialog')) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
+      // Text boxes keep their own undo; a slider, tick box or colour just used has none, so there it's the plan's.
+      const field = (e.target as HTMLElement).closest('input, textarea, select');
+      const textless = field?.matches('input[type="range"], input[type="checkbox"], input[type="color"]');
+      if (field && !(textless && mod && (k === 'z' || k === 'y'))) return;
       // Ctrl (or Ctrl+Shift, where the browser keeps Ctrl+number for tabs) + 1–9 groups the
       // selection; Shift + 1–9 picks that group.
       const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];

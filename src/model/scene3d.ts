@@ -23,6 +23,7 @@ import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
 import { lightSource, occluders, pointInPolygon } from './shadows';
 import { isSeated } from './project';
 import type { Actor, Item, Vec2 } from './types';
+import { DEFAULT_WALL_COLOR } from './walls';
 
 export const EYE_HEIGHT_CM = 150;
 export const WALL_HEIGHT_CM = 280;
@@ -61,8 +62,9 @@ export interface Gear3D {
   fabric?: 'black' | 'diffusion' | 'bounce' | 'green' | 'blue';
   /** Black flags: the cloth, and how it's turned. */
   cloth?: BlackCloth;
-  /** Doors and windows. */
+  /** Doors and windows, and the colour of the wall they're in. */
   opening?: Opening;
+  color?: string;
 }
 
 export interface Person3D {
@@ -231,7 +233,9 @@ function hit(from: V3, d: V3, solids: readonly Solid[], max: number): { t: numbe
  * The camera's own meter, for when nobody is in front of it: the brightness of what the frame
  * shows, sampled across it, the middle counting most; as the lux that would light mid grey so.
  */
-function frameLux(c: Camera3D, solids: readonly Solid[], lights: readonly Light3D[]): number {
+function frameLux(c: Camera3D, all: readonly Solid[], lights: readonly Light3D[]): number {
+  // Walls count as plain plaster: a black wall should look black, not have the iris opened until it's grey.
+  const solids = all.map((s) => (s.kind === 'wall' ? { ...s, color: SOLID_COLOR.wall } : s));
   const f = dirOf(c.rotationDeg);
   const r = { x: -f.y, y: f.x };
   const [cp, sp] = [Math.cos(toRad(c.pitchDeg)), Math.sin(toRad(c.pitchDeg))];
@@ -332,7 +336,7 @@ export function autoTiltDeg(l: Item, items: readonly Item[]): number {
 }
 
 const SOLID_COLOR: Record<SolidKind, string> = {
-  wall: '#c9c5bd',
+  wall: DEFAULT_WALL_COLOR,
   set: '#9c9790',
   prop: '#8a7660',
   flag: '#151618',
@@ -429,7 +433,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       }
     }
     const fabric = item.kind === 'grip' ? fabricById(item.grip?.fabric)?.kind : undefined;
-    const color = item.catalogId === GENERIC.greenScreen || fabric === 'green' ? '#35d868' : fabric === 'blue' ? '#2456d8' : fabric === 'bounce' ? '#f2f2ef' : SOLID_COLOR[kind];
+    const color = item.catalogId === GENERIC.greenScreen || fabric === 'green' ? '#35d868' : fabric === 'blue' ? '#2456d8' : fabric === 'bounce' ? '#f2f2ef' : (item.wall?.color ?? SOLID_COLOR[kind]);
     const model =
       lib?.category === 'props' || kind === 'screen'
         ? { id: lib!.id.replace(/^generic\.(prop|camera)\./, ''), pos: item.pos, rotationDeg: item.rotationDeg, w: look.w, d: look.d }
@@ -440,30 +444,38 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
 
 
   // Doors and windows, and the wall over and under them (the plan leaves the whole height open).
+  const fills: Solid[] = [];
   for (const i of items) {
     const o = openingOf(i, items);
     if (!o) continue;
     const { w, d } = o.opening;
-    props.push({ id: i.id, model: 'opening', pos: i.pos, rotationDeg: i.rotationDeg, w, h0: o.h0, h1: o.h1, opening: o.opening });
+    const color = items.find((q) => q.id === i.inWall?.wallId)?.wall?.color ?? SOLID_COLOR.wall;
+    props.push({ id: i.id, model: 'opening', pos: i.pos, rotationDeg: i.rotationDeg, w, h0: o.h0, h1: o.h1, opening: o.opening, color });
     if (!i.inWall) continue;
-    // Flush with the wall, its ends running on a hair inside it.
-    const [x, y, on, thin] = [w / 2, d / 2, w / 2 + 1, d / 2 - 0.02];
-    const points = [[-on, -thin], [-x, -y], [x, -y], [on, -thin], [on, thin], [x, y], [-x, y], [-on, thin]].map(([px, py]) => {
-      const r = rotate({ x: px!, y: py! }, i.rotationDeg);
-      return { x: i.pos.x + r.x, y: i.pos.y + r.y };
-    });
     // The wall's cut ends show only in the hole: a face behind the parts that fill it in would glint through the joint.
+    const joined = { left: false, right: false };
     for (const q of solids) {
       if (!q.id.startsWith(`${i.inWall.wallId}#`)) continue;
       q.points.forEach((a, k) => {
         const b = q.points[(k + 1) % q.points.length]!;
         const mid = rotate({ x: (a.x + b.x) / 2 - i.pos.x, y: (a.y + b.y) / 2 - i.pos.y }, -i.rotationDeg);
-        if (Math.abs(Math.abs(mid.x) - w / 2) < 0.5 && Math.abs(mid.y) < 0.5) (q.cuts ??= []).push({ side: k, h0: o.h0, h1: o.h1 });
+        if (Math.abs(Math.abs(mid.x) - w / 2) > 0.5 || Math.abs(mid.y) > 0.5) return;
+        joined[mid.x < 0 ? 'left' : 'right'] = true;
+        (q.cuts ??= []).push({ side: k, h0: o.h0, h1: o.h1 });
       });
     }
+    // Flush with the wall and running on a little over it, without end faces there, so no joint shows.
+    const x0 = -w / 2 - (joined.left ? 0.5 : 0);
+    const x1 = w / 2 + (joined.right ? 0.5 : 0);
+    const points = [[x0, -d / 2], [x1, -d / 2], [x1, d / 2], [x0, d / 2]].map(([px, py]) => {
+      const r = rotate({ x: px!, y: py! }, i.rotationDeg);
+      return { x: i.pos.x + r.x, y: i.pos.y + r.y };
+    });
+    const cuts = [...(joined.right ? [{ side: 1, h0: 0, h1: 0 }] : []), ...(joined.left ? [{ side: 3, h0: 0, h1: 0 }] : [])];
     for (const [h0, h1] of [[0, o.h0], [o.h1, WALL_HEIGHT_CM]] as const)
-      if (h1 - h0 > 1) solids.push({ id: `${i.inWall.wallId}#${i.id}`, kind: 'wall', points, h0, h1, color: SOLID_COLOR.wall });
+      if (h1 - h0 > 1) fills.push({ id: `${i.inWall.wallId}#${i.id}`, kind: 'wall', points, h0, h1, color, cuts });
   }
+  solids.push(...fills);
 
   // Lights, with their strength from the same light model the meter uses (cone, dimmer,
   // modifiers, gels), measured without anything in the way.

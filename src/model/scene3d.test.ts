@@ -71,7 +71,7 @@ describe('doors and windows in walls', () => {
   const look = (catalogId: string, w: number) => {
     const items = room(catalogId, w);
     const s = buildScene3D(items[0]!, items, []);
-    return { cuts: s.solids.flatMap((q) => q.cuts ?? []), model: s.props.find((p) => p.id === 'o'), fill: s.solids.filter((q) => q.id === 'w#o').map((q) => [q.h0, q.h1]) };
+    return { cuts: s.solids.filter((q) => q.id !== 'w#o').flatMap((q) => q.cuts ?? []), model: s.props.find((p) => p.id === 'o'), fill: s.solids.filter((q) => q.id === 'w#o').map((q) => [q.h0, q.h1]) };
   };
   it('puts a door in its hole, with the wall going on above it', () => {
     const { model, fill } = look('generic.door.sliding', 160);
@@ -84,6 +84,17 @@ describe('doors and windows in walls', () => {
     expect(cuts.map((c) => [c.h0, c.h1])).toEqual([[model!.h0, model!.h1], [model!.h0, model!.h1]]);
     expect(fill).toEqual([[0, model!.h0], [model!.h1, WALL_HEIGHT_CM]]);
     expect(model!.h0).toBeGreaterThan(60);
+  });
+  it('paints the wall, over and around its openings, in the colour picked', () => {
+    const items = room('generic.window.bay', 240).map((i) => (i.wall ? { ...i, wall: { ...i.wall, color: '#2c3e5c' } } : i));
+    const s = buildScene3D(items[0]!, items, []);
+    expect(new Set(s.solids.map((q) => q.color))).toEqual(new Set(['#2c3e5c']));
+    expect(s.props.find((p) => p.id === 'o')!.color).toBe('#2c3e5c');
+    // The meter doesn't open up for dark paint, or black walls would come out grey.
+    const lamp: Item = { id: 'K', kind: 'light', catalogId: 'generic.light.cob', pos: { x: -100, y: 250 }, rotationDeg: 10, light: { unitId: 'L1' } };
+    const plain = buildScene3D(items[0]!, [...room('generic.window.bay', 240), lamp], []).keyLux;
+    expect(plain).toBeGreaterThan(0);
+    expect(buildScene3D(items[0]!, [...items, lamp], []).keyLux).toBeCloseTo(plain, 6);
   });
   it('knows the old door and window too, and stands them without a wall', () => {
     for (const id of ['generic.set.door', 'generic.set.window']) {

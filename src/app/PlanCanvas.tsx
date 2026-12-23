@@ -3118,7 +3118,7 @@ export function ItemShape({
       return (
         <>
           <Line name="wall-line" points={pts} closed={!!item.wall?.closed} fillEnabled={false} stroke={c.wallEdge} strokeWidth={t} lineJoin="miter" lineCap="square" hitStrokeWidth={Math.max(t, 24)} />
-          <Line name="wall-line" points={pts} closed={!!item.wall?.closed} fillEnabled={false} stroke={c.set} strokeWidth={Math.max(t * 0.5, t - 5)} lineJoin="miter" lineCap="square" listening={false} />
+          <Line name="wall-line" points={pts} closed={!!item.wall?.closed} fillEnabled={false} stroke={item.wall?.color ?? c.set} strokeWidth={Math.max(t * 0.5, t - 5)} lineJoin="miter" lineCap="square" listening={false} />
         </>
       );
     }

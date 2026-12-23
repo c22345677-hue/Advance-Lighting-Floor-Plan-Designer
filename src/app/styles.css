@@ -1631,7 +1631,8 @@ kbd {
   border: 2px solid transparent;
 }
 
-.swatch[aria-checked='true'] {
+.swatch[aria-checked='true'],
+.swatch.custom.on {
   border-color: var(--fg);
   box-shadow: 0 0 0 2px var(--surface) inset;
 }
