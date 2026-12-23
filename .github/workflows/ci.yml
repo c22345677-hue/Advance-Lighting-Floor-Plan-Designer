@@ -10,7 +10,6 @@ permissions:
 
 jobs:
   test:
-    # Pinned: Playwright can't install its browser on newer Ubuntu images yet.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -24,13 +23,30 @@ jobs:
         run: npm run typecheck
       - name: Unit tests
         run: npm test
+
+  # The 3D views are drawn in software here, which is slow: three machines share the browser checks.
+  browser:
+    # Pinned: Playwright can't install its browser on newer Ubuntu images yet.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - name: Install browser
         run: npx playwright install --with-deps chromium
       - name: Layout checks (desktop, tablets, phone)
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.part }}/3
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.part }}
           path: test-results/
           retention-days: 7
