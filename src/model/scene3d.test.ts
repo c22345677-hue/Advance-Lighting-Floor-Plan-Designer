@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildScene3D } from './scene3d';
+import { buildScene3D, WALL_HEIGHT_CM } from './scene3d';
 import type { Item } from './types';
 
 const cam: Item = { id: 'C', kind: 'camera', catalogId: 'generic.camera', pos: { x: 0, y: 400 }, rotationDeg: 0, camera: { focalMm: 35 } };
@@ -59,5 +59,39 @@ describe('seated people', () => {
     const s = buildScene3D(cam, [cam, { ...person, pose: 'seated' }, sofa], []);
     expect(s.people[0]!.seated).toMatchObject({ kind: 'sofa', own: false });
     expect(s.solids.some((x) => x.id === 'S')).toBe(false);
+  });
+});
+
+describe('doors and windows in walls', () => {
+  const room = (catalogId: string, w: number): Item[] => [
+    { id: 'cam', kind: 'camera', catalogId: 'generic.camera', pos: { x: 0, y: 300 }, rotationDeg: 0, camera: { focalMm: 24 } },
+    { id: 'w', kind: 'set', catalogId: 'generic.set.walls', pos: { x: -300, y: 0 }, rotationDeg: 0, wall: { points: [{ x: 0, y: 0 }, { x: 600, y: 0 }], closed: false, thicknessCm: 20 } },
+    { id: 'o', kind: 'set', catalogId, pos: { x: 0, y: 0 }, rotationDeg: 0, sizeCm: { w, d: 20 }, inWall: { wallId: 'w', seg: 0, offsetCm: 300 } },
+  ];
+  const look = (catalogId: string, w: number) => {
+    const items = room(catalogId, w);
+    const s = buildScene3D(items[0]!, items, []);
+    return { cuts: s.solids.flatMap((q) => q.cuts ?? []), model: s.props.find((p) => p.id === 'o'), fill: s.solids.filter((q) => q.id === 'w#o').map((q) => [q.h0, q.h1]) };
+  };
+  it('puts a door in its hole, with the wall going on above it', () => {
+    const { model, fill } = look('generic.door.sliding', 160);
+    expect(model).toMatchObject({ model: 'opening', w: 160, h0: 0, opening: { kind: 'door', style: 'sliding', d: 20 } });
+    expect(fill).toEqual([[model!.h1, WALL_HEIGHT_CM]]);
+  });
+  it('puts a window between the wall under it and over it', () => {
+    const { model, fill, cuts } = look('generic.window.standard', 120);
+    // Both cut ends of the wall show only in the hole.
+    expect(cuts.map((c) => [c.h0, c.h1])).toEqual([[model!.h0, model!.h1], [model!.h0, model!.h1]]);
+    expect(fill).toEqual([[0, model!.h0], [model!.h1, WALL_HEIGHT_CM]]);
+    expect(model!.h0).toBeGreaterThan(60);
+  });
+  it('knows the old door and window too, and stands them without a wall', () => {
+    for (const id of ['generic.set.door', 'generic.set.window']) {
+      const o: Item = { id: 'o', kind: 'set', catalogId: id, pos: { x: 0, y: 0 }, rotationDeg: 30 };
+      const cam = room(id, 90)[0]!;
+      const s = buildScene3D(cam, [cam, o], []);
+      expect(s.props.map((p) => p.model)).toContain('opening');
+      expect(s.solids).toEqual([]);
+    }
   });
 });

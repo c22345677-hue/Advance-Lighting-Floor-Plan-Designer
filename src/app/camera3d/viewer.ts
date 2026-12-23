@@ -46,7 +46,7 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import { PassPostProcess } from '@babylonjs/core/PostProcesses/passPostProcess';
-import { FLOOR, type Gear3D, type Light3D, type Person3D, type Scene3D } from '../../model/scene3d';
+import { FLOOR, type Gear3D, type Light3D, type Person3D, type Scene3D, type Solid } from '../../model/scene3d';
 import { headAt, humanParts, lookOf, partKey, whenSculpted, type Look, type Part } from './human';
 import type { HairStyle } from './hair';
 import { cutShine, lightSpread, SHADOW_FAR, SHADOW_NEAR, trueSoftShadows } from './softShadows';
@@ -56,6 +56,7 @@ import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
 import { boardStand, cameraModel, fixtureModel, flagStand, frameModel, goalPost, gripHead, pipeClamp, sandbag, standModel } from './gear3d';
 import { propModel } from './furniture3d';
+import { openingModel } from './openings3d';
 import { luxOf } from '../../model/cameraExposure';
 import type { Vec2 } from '../../model/types';
 
@@ -69,6 +70,8 @@ export interface Quality {
   softShadows: boolean;
   /** Most lights shaded at once. */
   maxLights: number;
+  /** Edge smoothing: how many looks at each pixel (1: none). */
+  samples: number;
   /** Haze: resolution share, steps per ray, beams traced, depth map size. */
   hazeRatio: number;
   hazeSteps: number;
@@ -79,8 +82,8 @@ export interface Quality {
 }
 
 export const QUALITY: Record<'high' | 'low', Quality> = {
-  high: { scale: 1, shadowMap: 1024, shadowLights: 4, softShadows: true, maxLights: 8, hazeRatio: 0.5, hazeSteps: 40, hazeLights: 4, depthMap: 256, coarse: false },
-  low: { scale: 0.75, shadowMap: 512, shadowLights: 2, softShadows: false, maxLights: 4, hazeRatio: 0.34, hazeSteps: 20, hazeLights: 3, depthMap: 128, coarse: true },
+  high: { scale: 1, shadowMap: 1024, shadowLights: 4, softShadows: true, maxLights: 8, samples: 4, hazeRatio: 0.5, hazeSteps: 40, hazeLights: 4, depthMap: 256, coarse: false },
+  low: { scale: 0.75, shadowMap: 512, shadowLights: 2, softShadows: false, maxLights: 4, samples: 1, hazeRatio: 0.34, hazeSteps: 20, hazeLights: 3, depthMap: 128, coarse: true },
 };
 
 /** Exposure: a mid-grey surface lit by the key renders mid-grey. */
@@ -117,6 +120,8 @@ const STUFF: Record<Stuff, [string, number, number?]> = {
   rubber: ['#141415', 0.85],
   glass: ['#1a222c', 0.06],
   screen: ['#0c1420', 0.12],
+  pane: ['#c4d6d6', 0.05],
+  plaster: ['#c9c5bd', 0.85],
   wood: ['#8a5f3c', 0.55],
   darkWood: ['#4b3222', 0.5],
   paleWood: ['#b89468', 0.5],
@@ -376,6 +381,7 @@ export class CameraViewer {
     this.camDepthMat = this.depthMaterial('camDepth');
     this.camDepth = this.depthTarget('camDepthRT', this.hazeSize());
     const pass = new PassPostProcess('scene', 1, this.camera);
+    pass.samples = Math.min(q.samples, this.engine.getCaps().maxMSAASamples ?? 1);
     Effect.ShadersStore.lfpdHazeFragmentShader = hazeShader();
     this.hazePass = new PostProcess('haze', 'lfpdHaze', ['invViewProj', 'camPos', 'camFar', 'lp', 'ldir', 'lcol', 'lcone', 'lfar', 'lshadow', 'ldoor', 'lvp', 'count', 'density', 'steps', 'exposure'], ['camDepth', ...Array.from({ length: MAX_HAZE_LIGHTS }, (_, k) => `ld${k}`)], q.hazeRatio, this.camera);
     this.hazePass.onApply = (e) => this.applyHaze(e);
@@ -664,7 +670,29 @@ export class CameraViewer {
       // There's no room to reflect, so bare metal would read as black: treat part of it as paint.
       m.metallic = Math.min(metal, 0.45);
     }
+    // Window glass: light and haze go through it, only a sheen of it shows.
+    if (s === 'pane' && !m.opacityTexture) {
+      m.alpha = 0.99;
+      m.opacityTexture = this.sheen();
+    }
     return m;
+  }
+
+  /** What shows on a pane of glass: a faint film all over, with soft slanting reflections. */
+  private sheen(): RawTexture {
+    const N = 256;
+    const px = new Uint8Array(N * 4);
+    const bump = (u: number, at: number, wide: number) => Math.exp(-(((u - at) / wide) ** 2));
+    for (let x = 0; x < N; x++) {
+      const u = x / N;
+      px.fill(255, x * 4, x * 4 + 3);
+      px[x * 4 + 3] = Math.round(255 * (0.07 + 0.17 * bump(u, 0.35, 0.09) + 0.12 * bump(u, 0.58, 0.035)));
+    }
+    const t = RawTexture.CreateRGBATexture(px, N, 1, this.scene, false, false, Texture.BILINEAR_SAMPLINGMODE);
+    t.hasAlpha = true;
+    t.wrapU = Texture.WRAP_ADDRESSMODE;
+    t.wrapV = Texture.CLAMP_ADDRESSMODE;
+    return t;
   }
 
   /** Models already made, by name (they don't depend on where things are). */
@@ -803,7 +831,7 @@ export class CameraViewer {
   /** Cameras, stands, frames. */
   private gear(p: Gear3D, root: TransformNode, solid: (m: Mesh) => void, loose: (m: Mesh) => void) {
     const [w, h0, h1] = [p.w, p.h0, p.h1].map(Math.round) as [number, number, number];
-    const key = `${p.model} ${w} ${h0} ${h1} ${p.fabric ?? ''} ${p.stands ?? ''} ${p.cloth ? JSON.stringify(p.cloth) : ''}`;
+    const key = `${p.model} ${w} ${h0} ${h1} ${p.fabric ?? ''} ${p.stands ?? ''} ${p.cloth ? JSON.stringify(p.cloth) : ''} ${p.opening ? JSON.stringify(p.opening) : ''}`;
     const fabric: Stuff | null = p.fabric === 'diffusion' ? 'diffusion' : p.fabric === 'black' ? 'fabric' : p.fabric === 'bounce' ? 'white' : p.fabric === 'green' ? 'green' : p.fabric === 'blue' ? 'chroma' : null;
     const make = {
       camera: () => cameraModel(h1),
@@ -813,6 +841,7 @@ export class CameraViewer {
       'board-stand': () => boardStand(w, h0, h1),
       'goal-post': () => goalPost(w, h1),
       'flag-stand': () => flagStand(p.cloth!, h0, h1),
+      opening: () => openingModel(p.opening!, h0, h1),
     }[p.model];
     const node = this.nodeAt(p.id, W(p.pos, 0), rad(p.rotationDeg), root);
     const piece = this.piece!;
@@ -844,7 +873,7 @@ export class CameraViewer {
       own.diffusion = cloth;
     }
     // Cloth that stops light and the camera itself are solid; pipes and stands aren't worth the shadow.
-    this.place(p.id, key, this.model(key, make), node, (m) => (p.model === 'camera' || (fabric && p.fabric !== 'diffusion') ? solid(m) : loose(m)), own);
+    this.place(p.id, key, this.model(key, make), node, (m) => (p.model === 'camera' || (p.opening && (m.material?.alpha ?? 1) === 1) || (fabric && p.fabric !== 'diffusion') ? solid(m) : loose(m)), own);
   }
 
   private depthMaterial(name: string) {
@@ -1050,7 +1079,7 @@ export class CameraViewer {
       // (A wall is several solids with one name.)
       keep(`solid ${s.id} ${k}`, JSON.stringify(s), (root) => {
         if (s.model && this.prop(s.id, s.model, PROP_TOP[s.model.id] ?? s.h1, root, solid)) return;
-        const m = prism(s.id, s.points, s.h0, s.h1, scene);
+        const m = prism(s.id, s.points, s.h0, s.h1, scene, s.cuts);
         m.material = s.kind === 'mirror' ? this.mat('#dfe6ee', 0.08, 1) : this.mat(s.color, s.kind === 'board' ? 0.95 : 0.85);
         add(m);
       });
@@ -1416,7 +1445,7 @@ function caster(parts: (readonly [Part, readonly number[]])[]): Geometry {
   return { positions, normals, indices };
 }
 
-function prism(name: string, pts: Vec2[], h0: number, h1: number, scene: Scene): Mesh {
+function prism(name: string, pts: Vec2[], h0: number, h1: number, scene: Scene, cuts: Solid['cuts'] = []): Mesh {
   const P = pts.map((p) => W(p));
   const cx = P.reduce((a, p) => a + p.x, 0) / P.length;
   const cz = P.reduce((a, p) => a + p.z, 0) / P.length;
@@ -1436,7 +1465,9 @@ function prism(name: string, pts: Vec2[], h0: number, h1: number, scene: Scene):
     let n = new Vector3(b.z - a.z, 0, -(b.x - a.x)).normalize();
     const mid = new Vector3((a.x + b.x) / 2 - cx, 0, (a.z + b.z) / 2 - cz);
     if (Vector3.Dot(n, mid) < 0) n = n.scale(-1);
-    quad(new Vector3(a.x, y0, a.z), new Vector3(b.x, y0, b.z), new Vector3(b.x, y1, b.z), new Vector3(a.x, y1, a.z), n);
+    const cut = cuts.find((c) => c.side === k);
+    const [lo, hi] = cut ? [cut.h0 / 100, cut.h1 / 100] : [y0, y1];
+    quad(new Vector3(a.x, lo, a.z), new Vector3(b.x, lo, b.z), new Vector3(b.x, hi, b.z), new Vector3(a.x, hi, a.z), n);
   }
   // Top and bottom as fans.
   for (const [y, ny] of [

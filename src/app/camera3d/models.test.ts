@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureModel, standModel, type FixtureSpec } from './gear3d';
 import { propModel } from './furniture3d';
+import { openingModel } from './openings3d';
+import { openingOf } from '../../model/openings';
 import { LIBRARY } from '../../library/items';
 import { humanPartsNow, lookOf } from './human';
 import type { Geometry } from './sculpt';
@@ -72,4 +74,21 @@ describe('props', () => {
     for (const p of m!) check(p.geometry);
   });
   it('unknown props have none', () => expect(propModel({ id: 'nope', w: 10, d: 10, h: 10, coarse: true })).toBeNull());
+});
+
+describe('doors and windows', () => {
+  const all = LIBRARY.filter((i) => i.category === 'doors' || i.category === 'windows');
+  it.each(all.flatMap((i) => [0.5, 1, 2].map((q) => [i.name, q, i] as const)))('%s at %s times its size is sound and fills its hole', (_, q, i) => {
+    const w = i.sizeCm.w * q;
+    const { opening, h0, h1 } = openingOf({ id: 'o', kind: 'set', catalogId: i.id, pos: { x: 0, y: 0 }, rotationDeg: 0, sizeCm: { w, d: 15 } }, [])!;
+    const m = openingModel(opening, h0, h1);
+    m.forEach((p) => check(p.geometry));
+    const all3 = m.map((p) => p.geometry);
+    const [x0, x1] = span(all3, 0);
+    expect(x0).toBeLessThanOrEqual(-w / 200 + 0.001);
+    expect(x1).toBeGreaterThanOrEqual(w / 200 - 0.001);
+    expect(span(all3, 1)[1]).toBeLessThan(2.81);
+    const glass = i.category === 'windows' || ['sliding', 'garage'].includes(i.style!);
+    expect(m.some((p) => p.stuff === 'pane')).toBe(glass);
+  });
 });

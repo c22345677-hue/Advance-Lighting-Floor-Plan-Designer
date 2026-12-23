@@ -17,6 +17,7 @@ import { fabricById } from '../library/fabrics';
 import { blackCloth, clothHeights, isBlack, type BlackCloth } from './blacks';
 import type { ModifierType } from '../catalog/schema';
 import { luxFrom, withBounces } from './exposure';
+import { openingOf, type Opening } from './openings';
 import { itemLook, itemModifiers } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
 import { lightSource, occluders, pointInPolygon } from './shadows';
@@ -39,6 +40,8 @@ export interface Solid {
   color: string;
   /** Only blocks light; what's seen is a model in `props` (a frame with its fabric). */
   unseen?: boolean;
+  /** Walls: sides (from point `side` to the next) that show only between these heights, in a door's or window's hole. */
+  cuts?: { side: number; h0: number; h1: number }[];
   /** A prop with a model of its own: which one, and how it stands on the plan. */
   model?: { id: string; pos: Vec2; rotationDeg: number; w: number; d: number };
 }
@@ -46,7 +49,7 @@ export interface Solid {
 /** Gear that isn't a light: cameras, stands, frames with their fabric, what holds flags up. */
 export interface Gear3D {
   id: string;
-  model: 'camera' | 'c-stand' | 'combo-stand' | 'frame' | 'flag-stand' | 'board-stand' | 'goal-post';
+  model: 'camera' | 'c-stand' | 'combo-stand' | 'frame' | 'flag-stand' | 'board-stand' | 'goal-post' | 'opening';
   pos: Vec2;
   rotationDeg: number;
   w: number;
@@ -58,6 +61,8 @@ export interface Gear3D {
   fabric?: 'black' | 'diffusion' | 'bounce' | 'green' | 'blue';
   /** Black flags: the cloth, and how it's turned. */
   cloth?: BlackCloth;
+  /** Doors and windows. */
+  opening?: Opening;
 }
 
 export interface Person3D {
@@ -433,6 +438,32 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       ...(cloth || (item.kind === 'grip' && look.shape === 'frame' && !lib?.id.endsWith('vflat')) ? { unseen: true } : {}) });
   }
 
+
+  // Doors and windows, and the wall over and under them (the plan leaves the whole height open).
+  for (const i of items) {
+    const o = openingOf(i, items);
+    if (!o) continue;
+    const { w, d } = o.opening;
+    props.push({ id: i.id, model: 'opening', pos: i.pos, rotationDeg: i.rotationDeg, w, h0: o.h0, h1: o.h1, opening: o.opening });
+    if (!i.inWall) continue;
+    // Flush with the wall, its ends running on a hair inside it.
+    const [x, y, on, thin] = [w / 2, d / 2, w / 2 + 1, d / 2 - 0.02];
+    const points = [[-on, -thin], [-x, -y], [x, -y], [on, -thin], [on, thin], [x, y], [-x, y], [-on, thin]].map(([px, py]) => {
+      const r = rotate({ x: px!, y: py! }, i.rotationDeg);
+      return { x: i.pos.x + r.x, y: i.pos.y + r.y };
+    });
+    // The wall's cut ends show only in the hole: a face behind the parts that fill it in would glint through the joint.
+    for (const q of solids) {
+      if (!q.id.startsWith(`${i.inWall.wallId}#`)) continue;
+      q.points.forEach((a, k) => {
+        const b = q.points[(k + 1) % q.points.length]!;
+        const mid = rotate({ x: (a.x + b.x) / 2 - i.pos.x, y: (a.y + b.y) / 2 - i.pos.y }, -i.rotationDeg);
+        if (Math.abs(Math.abs(mid.x) - w / 2) < 0.5 && Math.abs(mid.y) < 0.5) (q.cuts ??= []).push({ side: k, h0: o.h0, h1: o.h1 });
+      });
+    }
+    for (const [h0, h1] of [[0, o.h0], [o.h1, WALL_HEIGHT_CM]] as const)
+      if (h1 - h0 > 1) solids.push({ id: `${i.inWall.wallId}#${i.id}`, kind: 'wall', points, h0, h1, color: SOLID_COLOR.wall });
+  }
 
   // Lights, with their strength from the same light model the meter uses (cone, dimmer,
   // modifiers, gels), measured without anything in the way.
