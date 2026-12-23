@@ -47,7 +47,7 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import { PassPostProcess } from '@babylonjs/core/PostProcesses/passPostProcess';
 import { WALL_COLORS } from '../../model/walls';
-import { FLOOR, type Gear3D, type Light3D, type Person3D, type Scene3D, type Solid } from '../../model/scene3d';
+import { FLOOR, type Camera3D, type Gear3D, type Light3D, type Person3D, type Scene3D, type Solid } from '../../model/scene3d';
 import { headAt, humanParts, lookOf, partKey, whenSculpted, type Look, type Part } from './human';
 import type { HairStyle } from './hair';
 import { cutShine, lightSpread, SHADOW_FAR, SHADOW_NEAR, trueSoftShadows } from './softShadows';
@@ -172,6 +172,14 @@ varying vec3 vW;
 ${PACK}
 void main(void) { gl_FragColor = packDepth(clamp(distance(vW, eye) / far, 0.0, 0.9999)); }`;
 
+/** Fine noise, -1 to 1 and mostly near 0: added before a picture is stored in 8 bits, it turns steps into smooth gradients. */
+const NOISE = `float rand1(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float grain(vec2 p) { return rand1(p) + rand1(p + 61.7) - 1.0; }`;
+
 const hazeShader = () => {
   const per = Array.from({ length: MAX_HAZE_LIGHTS }, (_, k) => `
     if (${k} < count) {
@@ -221,6 +229,7 @@ uniform float steps;
 uniform float exposure;
 const float G = 0.35;
 ${PACK}
+${NOISE}
 void main(void) {
   vec4 f = invViewProj * vec4(vUV * 2.0 - 1.0, 1.0, 1.0);
   vec3 rd = normalize(f.xyz / f.w - camPos);
@@ -246,7 +255,7 @@ void main(void) {
   }
   // Exposed, tone-mapped and gamma-encoded here: the pass is stored in 8 bits, and encoded
   // like this its dark gradients don't band.
-  gl_FragColor = vec4(pow(1.0 - exp(-acc / steps * density * exposure), vec3(1.0 / 2.2)), 1.0);
+  gl_FragColor = vec4(pow(1.0 - exp(-acc / steps * density * exposure), vec3(1.0 / 2.2)) + grain(gl_FragCoord.xy) / 255.0, 1.0);
 }`;
 };
 
@@ -265,6 +274,7 @@ uniform float falseOn;
 uniform float falseAt[${FALSE_STEPS.length}];
 uniform vec3 falseRgb[${FALSE_COLORS.length}];
 ${PACK}
+${NOISE}
 void main(void) {
   vec3 scene = texture2D(sceneSampler, vUV).rgb;
   // A soft 9-tap blur over the low-resolution haze hides the stepping of its rays.
@@ -275,9 +285,7 @@ void main(void) {
   float dist = min(unpackDepth(texture2D(camDepth, vUV)) * camFar, 40.0);
   // What's close stays clear; the haze between only shows with distance.
   float T = exp(-density * 0.6 * max(0.0, dist - 3.0));
-  // A touch of noise breaks up any remaining steps.
-  float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-  vec3 haze = clamp(v + n / 255.0, 0.0, 1.0);
+  vec3 haze = clamp(v, 0.0, 1.0);
   vec3 c = scene * T + hazeColor * (1.0 - T);
   vec3 seen = 1.0 - (1.0 - c) * (1.0 - haze);
   if (falseOn > 0.5) {
@@ -285,7 +293,8 @@ void main(void) {
     seen = falseRgb[0];
     for (int k = 0; k < ${FALSE_STEPS.length}; k++) if (y > falseAt[k]) seen = falseRgb[k + 1];
   }
-  gl_FragColor = vec4(seen, 1.0);
+  // Less than a step of noise, or a slow gradient on a wall would show as rings.
+  gl_FragColor = vec4(seen + (falseOn > 0.5 ? 0.0 : grain(gl_FragCoord.xy + 17.0) / 255.0), 1.0);
 }`;
 
 // ---- The viewer -------------------------------------------------------------------------
@@ -306,10 +315,18 @@ interface Piece {
   tune?: () => void;
 }
 
-/** Sets how bright something glows; too small a change to see isn't worth going over every shader. */
-const setGlow = (m: PBRMaterial, k: number) => {
-  if (Math.abs(m.emissiveIntensity - k) > 0.02 * k) m.emissiveIntensity = k;
-};
+/**
+ * Sets a number the engine hands to its shaders with every picture. Its own setters also have every
+ * material looked over again for a new shader, which these never need once in use: while the exposure
+ * glides that took longer than drawing the picture. (1 or 0 can mean "off", so there it's done in full.)
+ */
+function setQuietly(of: object, name: 'exposure' | 'emissiveIntensity', v: number) {
+  const o = of as Record<string, number>;
+  const inner = `_${name}`;
+  if (inner in o && ![0, 1].includes(o[inner]!) && ![0, 1].includes(v)) o[inner] = v;
+  else o[name] = v;
+}
+const setGlow = (m: PBRMaterial, k: number) => setQuietly(m, 'emissiveIntensity', k);
 
 interface LightEntry {
   /** What its shadow map was drawn from. */
@@ -357,7 +374,7 @@ export class CameraViewer {
     private q: Quality,
   ) {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: false, powerPreference: 'high-performance' }, false);
-    this.engine.setHardwareScalingLevel(1 / (Math.min(2, window.devicePixelRatio || 1) * q.scale));
+    this.engine.setHardwareScalingLevel(1 / this.sharpest());
     trueSoftShadows();
     cutShine();
     const scene = (this.scene = new Scene(this.engine));
@@ -365,6 +382,9 @@ export class CameraViewer {
     scene.imageProcessingConfiguration.toneMappingEnabled = true;
     scene.imageProcessingConfiguration.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
     scene.imageProcessingConfiguration.contrast = 1.1;
+    // (Smooth gradients in 8 bits: see NOISE.)
+    scene.imageProcessingConfiguration.ditheringEnabled = true;
+    scene.imageProcessingConfiguration.ditheringIntensity = 1.5 / 255;
     this.camera = new FreeCamera('view', Vector3.Zero(), scene);
     this.camera.fovMode = Camera.FOVMODE_HORIZONTAL_FIXED;
     this.camera.minZ = 0.05;
@@ -407,12 +427,78 @@ export class CameraViewer {
     });
     this.engine.runRenderLoop(() => {
       if (this.follow()) this.dirty = true;
+      this.pace();
       if (!this.dirty && this.scene.isReady()) return;
       this.scene.render();
       this.ready = this.scene.isReady();
       this.dirty = !this.ready;
     });
   }
+  /** Pixels drawn per pixel of the page when nothing moves. */
+  private sharpest = () => Math.min(2, window.devicePixelRatio || 1) * this.q.scale;
+
+  // While the camera moves, a device that can't keep up draws a little less sharply, and in full
+  // again as soon as it rests. The shapes stay as they are.
+  private movedAt = -1e9;
+  /** How sharp it's drawing now, and how sharp this device can while moving (1: in full). */
+  private sharp = 1;
+  private canDo = 1;
+  private lastTick = 0;
+  private ticks: number[] = [];
+  /** Frame time before the last step down, to see whether it helped; false once it's known not to. */
+  private before: number | false | null = null;
+  private pace() {
+    const now = performance.now();
+    const took = now - this.lastTick;
+    this.lastTick = now;
+    if (now - this.movedAt > 250) {
+      this.ticks.length = 0;
+      if (this.sharp !== 1) this.sharpen(1);
+      return;
+    }
+    if (this.sharp !== this.canDo) this.sharpen(this.canDo);
+    // (The frames right after a change of size don't count.)
+    if (this.ticks.push(took) < 14) return;
+    const ms = this.ticks.slice(4).sort((a, b) => a - b)[5]!;
+    this.ticks.length = 0;
+    if (this.before === false) return;
+    if (this.before && ms > this.before * 0.93) {
+      // Fewer pixels didn't help, so they aren't what's slow.
+      this.canDo = Math.min(1, this.canDo / 0.8);
+      this.before = false;
+    } else if (ms > 24 && this.canDo > 0.55) {
+      this.before = ms;
+      this.canDo *= 0.8;
+    } else this.before = null;
+  }
+  private sharpen(k: number) {
+    this.sharp = k;
+    this.engine.setHardwareScalingLevel(1 / (this.sharpest() * k));
+    this.camDepth.resize(this.hazeSize());
+    if (this.desc) this.placeCamera(this.desc);
+    this.dirty = true;
+  }
+
+  /** Where the camera is being flown: ahead of the plan, which follows a few times a second. */
+  private flown: Partial<Camera3D> | null = null;
+  private landing: ReturnType<typeof setTimeout> | undefined;
+  /** The scene as the plan last had it. */
+  private planned: Scene3D | null = null;
+  fly(at: Partial<Camera3D> | null) {
+    clearTimeout(this.landing);
+    this.flown = at;
+    if (!at || !this.desc) return;
+    // Once it rests and the plan has caught up, the plan says where it is again (undo, say).
+    this.landing = setTimeout(() => {
+      this.flown = null;
+      if (this.planned) this.show(this.planned);
+    }, 700);
+    this.desc = { ...this.desc, camera: { ...this.desc.camera, ...at } };
+    this.movedAt = performance.now();
+    this.placeCamera(this.desc);
+    this.dirty = true;
+  }
+
   /** The last picture had everything in it. */
   private ready = false;
 
@@ -604,7 +690,8 @@ export class CameraViewer {
   private grain(p: Person3D): number {
     const c = this.desc!.camera;
     const dist = Math.max(40, Math.hypot(p.pos.x - c.pos.x, p.pos.y - c.pos.y));
-    const pxPerCm = this.engine.getRenderWidth() / (2 * dist * Math.tan(rad(c.hfovDeg) / 2));
+    // (As drawn at rest: moving never makes anyone coarser.)
+    const pxPerCm = this.engine.getRenderWidth() / this.sharp / (2 * dist * Math.tan(rad(c.hfovDeg) / 2));
     return pxPerCm > 6 ? 1.25 : pxPerCm > 2.4 ? 1.7 : ROUGH;
   }
 
@@ -934,6 +1021,8 @@ export class CameraViewer {
 
   /** Shows the scene; when only the exposure changed, nothing is rebuilt. */
   show(d: Scene3D) {
+    this.planned = d;
+    if (this.flown) d = { ...d, camera: { ...d.camera, ...this.flown } };
     // Everything but the cameras: where they are and look is quick to change.
     const plan = JSON.stringify({ ...d, settings: undefined, keyLux: undefined, camera: undefined, props: d.props.map((p) => (p.model === 'camera' ? { ...p, pos: undefined, rotationDeg: undefined } : p)) });
     if (plan !== this.plan || !this.desc) {
@@ -959,6 +1048,8 @@ export class CameraViewer {
     this.expose(d);
     const own = JSON.stringify([d.camera, d.settings]);
     if (own !== this.own || !moved) {
+      if (this.own && JSON.stringify(d.camera) !== this.stood) this.movedAt = performance.now();
+      this.stood = JSON.stringify(d.camera);
       this.own = own;
       this.placeCamera(d);
       this.dirty = true;
@@ -982,6 +1073,7 @@ export class CameraViewer {
   /** The other cameras in the picture. */
   private cameraNodes = new Map<string, TransformNode>();
   private own = '';
+  private stood = '';
   private soon: ReturnType<typeof setTimeout> | undefined;
   private later: ReturnType<typeof setTimeout> | undefined;
 
@@ -1039,7 +1131,7 @@ export class CameraViewer {
   private showExposure(d: Scene3D) {
     const { lux, key } = this.meter!;
     this.exposure = EXPOSURE_K / lux;
-    this.scene.imageProcessingConfiguration.exposure = this.exposure;
+    setQuietly(this.scene.imageProcessingConfiguration, 'exposure', this.exposure);
     // The air brightens and darkens with the exposure; with no light on at all it's nearly black.
     const open = (key / lux) * (d.lights.length ? 1 : 0.005);
     const [r, g, b] = AIR.map((v) => (1 - (1 - v ** 2.2) ** open) ** (1 / 2.2));
@@ -1059,6 +1151,7 @@ export class CameraViewer {
   }
 
   update(d: Scene3D) {
+    if (this.flown) d = { ...d, camera: { ...d.camera, ...this.flown } };
     clearTimeout(this.later);
     this.later = undefined;
     this.desc = d;
@@ -1377,13 +1470,14 @@ export class CameraViewer {
   /** The picture as a PNG data URL (for saving the camera's view). */
   snapshot(): string {
     this.arrive();
+    if (this.sharp !== 1) this.sharpen(1);
     this.scene.render();
     return this.canvas.toDataURL('image/png');
   }
 
   /** The scene is loaded and what's shown is up to date. */
   get settled(): boolean {
-    return !!this.desc && !isWaiting(this) && !this.later && !this.soon && !this.pending && !this.dirty && !this.gliding() && this.scene.isReady();
+    return !!this.desc && !isWaiting(this) && !this.later && !this.soon && !this.pending && !this.dirty && !this.gliding() && this.sharp === 1 && this.scene.isReady();
   }
 
   /** The picture at any size (16:9), whatever size the view is on screen. */
@@ -1413,6 +1507,7 @@ export class CameraViewer {
     leave(this);
     clearTimeout(this.later);
     clearTimeout(this.soon);
+    clearTimeout(this.landing);
     this.stopWaiting?.();
     this.engine.stopRenderLoop();
     this.scene.dispose();

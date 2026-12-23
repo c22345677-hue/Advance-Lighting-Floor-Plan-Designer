@@ -16,6 +16,33 @@ test('manual control starts from the top row and shows how to steer until it end
   await expect(button).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('a flight lands on the plan, and undo takes it back in the picture too', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'checked on desktop');
+  test.setTimeout(90_000);
+  await page.goto('./');
+  const view = page.locator('.camera-window').first();
+  const width = () => view.locator('canvas').evaluate((c: HTMLCanvasElement) => c.width);
+  const picture = () => view.locator('canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL('image/jpeg', 0.4).length);
+  const saved = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.startsWith('lfpd.project.')).map(([, v]) => v.match(/"kind":"camera".{0,200}/)?.[0])));
+  // The people are in and the picture has settled.
+  let last = -1;
+  await expect.poll(async () => { const now = await picture(); const same = now === last; last = now; return same; }, { timeout: 40_000, intervals: [2500] }).toBe(true);
+  const full = await width();
+  const [before, was] = [last, await saved()];
+  await view.getByRole('button', { name: 'Manual control' }).click();
+  await page.keyboard.down('d');
+  await page.waitForTimeout(1200);
+  await page.keyboard.up('d');
+  await expect.poll(saved, { timeout: 15_000 }).not.toBe(was);
+  await expect.poll(async () => Math.abs((await picture()) - before) > 150, { timeout: 15_000 }).toBe(true);
+  // At rest it's drawn in full again.
+  await expect.poll(width, { timeout: 15_000 }).toBe(full);
+  await page.waitForTimeout(1000);
+  await page.keyboard.press('Control+z');
+  await expect.poll(saved, { timeout: 15_000 }).toBe(was);
+  await expect.poll(async () => Math.abs((await picture()) - before) < 150, { timeout: 15_000 }).toBe(true);
+});
+
 test('full screen starts manual control, Esc hands the mouse back, and leaving ends it', async ({ page }, info) => {
   test.skip(!['desktop', 'phone'].includes(info.project.name), 'checked on desktop and phone');
   await page.goto('./');

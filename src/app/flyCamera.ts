@@ -59,9 +59,10 @@ let stopOther: (() => void) | null = null;
 
 /**
  * Manual control for the view in `picture`. `pose` is where the camera is now, `move` puts it
- * somewhere else, `settle` is called at the end (a whole flight is one undo step).
+ * somewhere else (every frame), `keep` does so on the plan, `every` ms at most and wherever it stops,
+ * and `settle` is called at the end (a whole flight is one undo step).
  */
-export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => Pose; hfovDeg: number; move: (p: Pose) => void; settle: () => void }) {
+export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => Pose; hfovDeg: number; move: (p: Pose) => void; keep: (p: Pose) => void; every: number; settle: () => void }) {
   const [on, setOn] = useState(false);
   const opts = useRef(o);
   opts.current = o;
@@ -80,6 +81,17 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
     let pan = 0;
     let tilt = 0;
     let moving: Pose | null = null;
+    /** Not on the plan yet. */
+    let ahead: Pose | null = null;
+    let kept = 0;
+    /** Where it last came to rest: the plan may take a moment to say the same. */
+    let rest: { pose: Pose; at: number } | null = null;
+    const keep = () => {
+      if (!ahead) return;
+      opts.current.keep(ahead);
+      ahead = null;
+      kept = performance.now();
+    };
     let last = performance.now();
     let frame = 0;
     let locked = false;
@@ -93,16 +105,23 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       if (!keys.size && !taps.size && !pan && !tilt) {
+        if (moving) {
+          keep();
+          rest = { pose: moving, at: now };
+        }
         moving = null;
         return;
       }
       const turn = glide(pan, dt);
       const nod = glide(tilt, dt);
-      moving = flyStep(moving ?? opts.current.pose(), new Set([...keys, ...taps]), dt, fast, turn, nod);
+      moving = flyStep(moving ?? (rest && now - rest.at < 400 ? rest.pose : opts.current.pose()), new Set([...keys, ...taps]), dt, fast, turn, nod);
       taps.clear();
       pan -= turn;
       tilt -= nod;
       opts.current.move(moving);
+      ahead = moving;
+      // (Less often on a slow device, so most frames are the picture's alone.)
+      if (now - kept >= Math.max(opts.current.every, Math.min(400, dt * 5000))) keep();
     };
     const look = (dx: number, dy: number) => {
       // Slower on long lenses, so the picture moves with the hand.
@@ -192,6 +211,7 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       if (document.pointerLockElement === el) document.exitPointerLock();
       if (stopOther === stop) stopOther = null;
       keys.clear();
+      keep();
       opts.current.settle();
     };
   }, [on, picture]);

@@ -367,13 +367,21 @@ function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: 
     setKeeping(false);
     return picture;
   };
+  const [full, setFull] = useState(false);
+  const shown = useRef<CameraViewer | null>(null);
   const picture = useRef<HTMLDivElement>(null);
   const seen = sceneFor(cam, items, actors).camera;
   const manual = useFly(picture, {
     pose: () => ({ pos: cam.pos, rotationDeg: cam.rotationDeg, heightCm: seen.heightCm, pitchDeg: seen.pitchDeg }),
     hfovDeg: seen.hfovDeg,
-    move: (q) => fly(cam.id, { pos: q.pos, rotationDeg: q.rotationDeg, camera: flownCamera(cam.camera, q) }),
-    settle: slideEnd,
+    move: (q) => shown.current?.fly({ pos: q.pos, rotationDeg: q.rotationDeg, heightCm: q.heightCm, pitchDeg: q.pitchDeg }),
+    keep: (q) => fly(cam.id, { pos: q.pos, rotationDeg: q.rotationDeg, camera: flownCamera(cam.camera, q) }),
+    // Redrawing the plan takes longer than the 3D picture; behind a full screen view it can wait.
+    every: full ? 250 : 80,
+    settle: () => {
+      shown.current?.fly(null);
+      slideEnd();
+    },
   });
   const key = (k: FlyKey, label: string, does: string) => (
     <button
@@ -400,8 +408,6 @@ function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: 
     help.current?.closest('.camera-window')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manual.on, folded, cam.locked]);
-  const [full, setFull] = useState(false);
-  const shown = useRef<CameraViewer | null>(null);
   const name = displayLabel(cam, actors) || itemName(cam);
   return (
     <div className={`camera-window ${full ? 'full' : ''} ${manual.on ? 'fly-on' : ''}`} role="group" aria-label={`${name}: camera view`}>
