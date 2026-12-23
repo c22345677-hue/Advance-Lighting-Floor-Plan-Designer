@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('lights have a trash can in the list, and picking one turns the camera to it', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'checked once');
+  const slow = { timeout: 30_000 }; // every step of the turn is drawn in 3D, in software on a slow runner
   await page.goto('./');
   await expect(page.locator('.camera-dock')).toBeVisible();
   const cam = () =>
@@ -25,12 +26,12 @@ test('lights have a trash can in the list, and picking one turns the camera to i
       if (!s) return 999;
       const off = s.lights.map((l) => (Math.atan2(l.pos.x - s.cam.pos.x, s.cam.pos.y - l.pos.y) * 180) / Math.PI - s.cam.rotationDeg);
       return Math.min(...off.map((d) => Math.abs(((((d % 360) + 540) % 360)) - 180)));
-    })
+    }, slow)
     .toBeLessThan(0.5);
   expect((await cam())!.cam.camera.focusActorId).toBeUndefined();
   await page.locator('#undo').click(); // the whole turn is one step
-  await expect.poll(async () => (await cam())!.cam.camera.focusActorId ?? (await cam())!.cam.camera.twoShot).toBeTruthy();
+  await expect.poll(async () => (await cam())!.cam.camera.focusActorId ?? (await cam())!.cam.camera.twoShot, slow).toBeTruthy();
   if (await page.locator('#panel-back').isVisible()) await page.locator('#panel-back').click();
   await rows.first().locator('.icon-btn').click();
-  await expect(rows).toHaveCount(n - 1);
+  await expect(rows).toHaveCount(n - 1, slow);
 });
