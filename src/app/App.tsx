@@ -2279,7 +2279,7 @@ export function App() {
               : {
                   fixed: (i) => !!i.locked || !!prefs.layers?.[modeOf(i)]?.locked,
                   select: setSelected,
-                  live: setLive,
+                  preview: (p) => sceneItems(liveScene(savedScene, p, project.actors)),
                   keep: (p) => sd({ type: 'updateMany', patches: [...p].map(([id, patch]) => ({ id, patch })) }),
                   undo: () => dispatch({ type: 'undo' }),
                 }

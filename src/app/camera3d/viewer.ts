@@ -57,6 +57,7 @@ import { headAt, humanParts, lookOf, onNeck, partKey, poseKey, whenSculpted, typ
 import type { HairStyle } from './hair';
 import { cutShine, lightSpread, SHADOW_FAR, SHADOW_NEAR, skipShadows, trueSoftShadows } from './softShadows';
 import { isWaiting, leave, takeTurn } from './pace';
+import { rigids, shift, type Stand } from './rigid';
 import { hairMaterial } from './hairMaterial';
 import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
@@ -340,6 +341,12 @@ void main(void) {
 /** One thing of the plan in the 3D scene, kept from one change to the next until it changes itself. */
 interface Piece {
   key: string;
+  /** What it looks like, wherever it stands; where it was made, and where it stands now. */
+  look: string;
+  made: Stand | null;
+  now: Stand | null;
+  /** People: how finely sculpted. */
+  grain?: number;
   root: TransformNode;
   /** What stops light, what's only seen, and people's skin and clothes. */
   solids: Mesh[];
@@ -489,6 +496,7 @@ export class CameraViewer {
       this.scene.render();
       this.ready = this.scene.isReady();
       this.dirty = !this.ready;
+      if (this.gone.length && (this.ready || this.gone.length > 60)) this.clear();
     });
   }
   /** The exposure moved on since the last picture. */
@@ -773,12 +781,15 @@ export class CameraViewer {
   /** The one being made. */
   private piece: Piece | null = null;
   /** The piece called `name`: as it was if nothing about it (`key`) changed, else made anew. */
-  private keep(name: string, key: string, make: (root: TransformNode) => void): Piece {
+  private keep(name: string, key: string, make: (root: TransformNode) => void, at: Stand | null = null, look = key): Piece {
     const had = this.pieces.get(name);
-    if (had?.key === key) return had;
+    if (had?.key === key) {
+      if (at) this.stand(had, at);
+      return had;
+    }
     if (had) this.drop(name, had);
     const root = new TransformNode(name, this.scene);
-    const piece: Piece = (this.piece = { key, root, solids: [], looks: [], skins: [], shapes: new Set(), mats: [] });
+    const piece: Piece = (this.piece = { key, look, made: at, now: at, root, solids: [], looks: [], skins: [], shapes: new Set(), mats: [] });
     const pending = this.pending;
     this.pending = false;
     make(root);
@@ -789,10 +800,48 @@ export class CameraViewer {
     this.pieces.set(name, piece);
     return piece;
   }
+  /** Slides a piece to where it stands now. True if it wasn't there yet. */
+  private stand(p: Piece, at: Stand): boolean {
+    if (!p.made || !p.now || (p.now.pos.x === at.pos.x && p.now.pos.y === at.pos.y && p.now.deg === at.deg)) return false;
+    p.now = at;
+    const { by, deg } = shift(p.made, at);
+    p.root.position = W(by);
+    p.root.rotation.y = rad(deg);
+    return true;
+  }
   private drop(name: string, p: Piece) {
-    p.root.dispose(false, false);
-    p.mats.forEach((m) => m.dispose());
+    // Out of sight now, but only gone once what takes its place has been drawn: if nothing used its
+    // shaders for a moment the graphics chip would have to build them again, which takes long.
+    p.root.setEnabled(false);
+    this.gone.push(p);
     this.pieces.delete(name);
+  }
+  private gone: Piece[] = [];
+  private clear() {
+    for (const p of this.gone.splice(0)) {
+      p.root.dispose(false, false);
+      p.mats.forEach((m) => m.dispose());
+    }
+  }
+
+  /** What only moved goes to its new place at once, ahead of its light and shadow (see `show`). */
+  private slide(d: Scene3D) {
+    for (const [name, r] of rigids(d)) {
+      const p = this.pieces.get(name);
+      if (p?.look === r.key) this.stand(p, r.at);
+    }
+    for (const p of d.props) this.standCamera(p);
+    this.holdShadows(this.ready);
+    this.dirty = true;
+  }
+  private standCamera(p: Gear3D): boolean {
+    const node = p.model === 'camera' ? this.cameraNodes.get(p.id) : undefined;
+    if (!node) return false;
+    const at = W(p.pos, p.h0);
+    if (node.position.equalsWithEpsilon(at, 1e-6) && Math.abs(node.rotation.y - rad(p.rotationDeg)) < 1e-6) return false;
+    node.position = at;
+    node.rotation.y = rad(p.rotationDeg);
+    return true;
   }
 
   private fromGeometry(name: string, g: Geometry): Mesh {
@@ -1153,10 +1202,11 @@ export class CameraViewer {
       const area = Math.max(0.2, (w * (h1 - h0)) / 10000);
       piece.tune = () => {
         const d = this.desc!;
+        const at = (d.props.find((q) => q.id === p.id) ?? p).pos;
         let lit: Color3 | null = null;
         let k = 0;
         for (const l of d.lights)
-          if (l.body && Math.hypot(l.pos.x - p.pos.x, l.pos.y - p.pos.y) < 2 && Math.hypot(l.pos.x - l.body.pos.x, l.pos.y - l.body.pos.y) > 4) {
+          if (l.body && Math.hypot(l.pos.x - at.x, l.pos.y - at.y) < 2 && Math.hypot(l.pos.x - l.body.pos.x, l.pos.y - l.body.pos.y) > 4) {
             lit = new Color3(l.rgb[0] / 255, l.rgb[1] / 255, l.rgb[2] / 255);
             k = Math.max(0.0001, Math.min((1.5 * this.meter!.key) / EXPOSURE_K, l.candela / area));
           }
@@ -1224,21 +1274,14 @@ export class CameraViewer {
       this.plan = plan;
       if (!this.desc) return this.update(d);
       this.movedAt = performance.now();
+      this.slide(d);
       return takeTurn(this, () => this.update(d));
     }
     // Still waiting for its turn with an older plan that's now the newest again.
     if (isWaiting(this)) return takeTurn(this, () => this.update(d));
     this.desc = d;
     let moved = false;
-    for (const p of d.props) {
-      const node = p.model === 'camera' ? this.cameraNodes.get(p.id) : undefined;
-      if (!node) continue;
-      const at = W(p.pos, p.h0);
-      if (node.position.equalsWithEpsilon(at, 1e-6) && Math.abs(node.rotation.y - rad(p.rotationDeg)) < 1e-6) continue;
-      node.position = at;
-      node.rotation.y = rad(p.rotationDeg);
-      moved = true;
-    }
+    for (const p of d.props) if (this.standCamera(p)) moved = true;
     // Another camera in the picture casts a shadow; this one moving changes none.
     this.holdShadows(!moved && this.scene.isReady());
     this.expose(d);
@@ -1356,9 +1399,11 @@ export class CameraViewer {
     this.pending = false;
     const used = new Set<string>();
     // Only what changed is made again: while one thing is dragged, the rest stays as it is.
-    const keep = (name: string, key: string, make: (root: TransformNode) => void) => {
+    const all3d = rigids(d);
+    const keep = (name: string, make: (root: TransformNode) => void, key?: string) => {
       used.add(name);
-      const p = this.keep(name, key, make);
+      const r = all3d.get(name);
+      const p = this.keep(name, key ?? r!.key, make, r?.at, r?.key);
       p.tune?.();
       return p;
     };
@@ -1381,7 +1426,7 @@ export class CameraViewer {
     d.solids.forEach((s, k) => {
       if (s.unseen) return;
       // (A wall is several solids with one name.)
-      keep(`solid ${s.id} ${k}`, JSON.stringify(s), (root) => {
+      keep(`solid ${s.id} ${k}`, (root) => {
         if (s.model && this.prop(s.id, s.model, PROP_TOP[s.model.id] ?? s.h1, root, solid)) return;
         const m = prism(s.id, s.points, s.h0, s.h1, scene, s.cuts);
         m.material = s.kind === 'mirror' ? this.mat('#dfe6ee', 0.08, 1) : s.kind === 'wall' ? this.paint(s.color) : this.mat(s.color, s.kind === 'board' ? 0.95 : 0.85);
@@ -1391,23 +1436,22 @@ export class CameraViewer {
     d.rugs.forEach((r, k) => {
       const w = Math.round(r.w);
       const l = Math.round(r.d);
-      keep(`rug ${r.id}`, JSON.stringify([w, l, r.pattern, r.color, k]), (root) => this.rug(r, w, l, 1.2 + k * 0.4, root, loose)).root.getChildTransformNodes(true).forEach((n) => {
-        n.position = W(r.pos, 0);
-        n.rotation.y = rad(r.rotationDeg);
-      });
+      keep(`rug ${r.id}`, (root) => this.rug(r, w, l, 1.2 + k * 0.4, root, loose));
     });
-    for (const b of d.backdrops) {
-      const { id, pos, rotationDeg, ...is } = b;
-      keep(`backdrop ${id}`, JSON.stringify(is), (root) => this.backdrop(b, root, solid, loose)).root.getChildTransformNodes(true).forEach((n) => {
-        n.position = W(pos, 0);
-        n.rotation.y = rad(rotationDeg);
-      });
-    }
+    for (const b of d.backdrops) keep(`backdrop ${b.id}`, (root) => this.backdrop(b, root, solid, loose));
+    let regrain = false;
     for (const p of d.people) {
       const st = p.seated;
-      keep(`person ${p.id}`, `${JSON.stringify(p)} ${this.grain(p)}`, (root) => this.person(p, add, root));
+      // On the move nobody is sculpted finer or coarser: that follows at rest.
+      const name = `person ${p.id}`;
+      const look = all3d.get(name)!.key;
+      const had = this.pieces.get(name);
+      const best = this.grain(p);
+      const grain = had?.key && had.look === look && had.grain && performance.now() - this.movedAt < 250 ? had.grain : best;
+      regrain ||= grain !== best;
+      keep(name, (root) => this.person(p, add, root), `${look} ${grain}`).grain = grain;
       if (st?.own)
-        keep(`seat ${p.id}`, JSON.stringify([st, p.pos, p.rotationDeg]), (root) => {
+        keep(`seat ${p.id}`, (root) => {
           // A chair of their own, set back so they sit on it.
           const r = p.rotationDeg;
           const pos = { x: p.pos.x - Math.sin(rad(r)) * 6, y: p.pos.y + Math.cos(rad(r)) * 6 };
@@ -1418,7 +1462,7 @@ export class CameraViewer {
     for (const p of d.props) {
       // Cameras are moved, not made again (see `show`).
       const cam = p.model === 'camera';
-      keep(`gear ${p.id}`, JSON.stringify(cam ? { ...p, pos: 0, rotationDeg: 0 } : p), (root) => this.gear(p, root, solid, loose));
+      keep(`gear ${p.id}`, (root) => this.gear(p, root, solid, loose), cam ? JSON.stringify({ ...p, pos: 0, rotationDeg: 0 }) : undefined);
       const node = cam && this.cameraNodes.get(p.id);
       if (!node) continue;
       node.position = W(p.pos, p.h0);
@@ -1437,7 +1481,7 @@ export class CameraViewer {
       const e = this.lightFor(l, k < this.q.shadowLights);
       const c = new Color3(l.rgb[0] / 255, l.rgb[1] / 255, l.rgb[2] / 255);
       // The fixture itself, its face bright, but not so bright that a coloured light burns to white.
-      if (l.body) keep(`light ${l.id}`, JSON.stringify([l.pos, l.heightCm, l.dir, l.rgb, l.body]), (root) => this.fixture(l, l.body!, () => ({ c, k: (1.8 * this.meter!.key) / EXPOSURE_K }), root, loose));
+      if (l.body) keep(`light ${l.id}`, (root) => this.fixture(l, l.body!, () => ({ c, k: (1.8 * this.meter!.key) / EXPOSURE_K }), root, loose));
       e.light.position = W(l.pos, l.heightCm);
       if (e.light instanceof SpotLight) e.light.direction = new Vector3(l.dir[0], l.dir[2], -l.dir[1]);
       e.light.diffuse = c;
@@ -1466,7 +1510,7 @@ export class CameraViewer {
     // Everything solid casts shadows and shows in the depth maps. A light's map is only drawn
     // again when something solid or the light itself changed.
     const solids = all.flatMap((p) => p.solids);
-    const casts = all.filter((p) => p.solids.length).map((p) => p.key || Math.random()).join('|') + camerasAt + JSON.stringify(d.backdrops.map((b) => [b.pos, b.rotationDeg]));
+    const casts = all.filter((p) => p.solids.length).map((p) => (p.key ? p.key + JSON.stringify(p.now) : Math.random())).join('|') + camerasAt;
     for (const l of ranked) {
       const e = this.lights.get(l.id)!;
       const map = e.shadow?.getShadowMap();
@@ -1485,6 +1529,11 @@ export class CameraViewer {
     this.showMarks(true);
     this.placeCamera(d);
     this.dirty = true;
+    if (regrain)
+      this.later = setTimeout(() => {
+        this.later = undefined;
+        if (this.desc) this.update(this.desc);
+      }, 300);
   }
 
   /** Cuts a light's beam where its barn doors are. */

@@ -35,8 +35,8 @@ interface Props {
   edit: {
     fixed: (i: Item) => boolean;
     select: (id: string | null) => void;
-    /** What's being moved, as it goes (null: nothing any more), and once it's put down. */
-    live: (p: Patches | null) => void;
+    /** The set with something on the move, and what's kept once it's put down. */
+    preview: (p: Patches) => Item[];
     keep: (p: Patches) => void;
     undo: () => void;
   } | null;
@@ -59,7 +59,10 @@ export function WalkView({ items, actors, onClose, onFail, edit }: Props) {
   const stays = (i: Item) => !edit || !!i.wall || edit.fixed(i);
   const now = useRef(pose);
   const held = useRef<{ hold: Hold; to: (pos: Vec2) => Patches; last: Patches | null; moved: boolean } | null>(null);
-  const frame = useRef(0);
+  // While something is carried it's shown straight away, past React and the plan (which nobody sees
+  // now, and which would have to be drawn again each time): that hears of it when it's put down.
+  const [moving, setMoving] = useState<Item[] | null>(null);
+  const carried = useRef<Item[] | null>(null);
   const aimed = (at: Spot, p: Pose): Aim => ({ pos: p.pos, ...(at && viewer.current ? viewer.current.aim(at.x, at.y) : { rotationDeg: p.rotationDeg, pitchDeg: p.pitchDeg }) });
   const find = (at: Spot) => {
     const id = viewer.current?.pick(at?.x ?? 0.5, at?.y ?? 0.5);
@@ -94,14 +97,16 @@ export function WalkView({ items, actors, onClose, onFail, edit }: Props) {
         if (!h.moved && turn < 0.8 && Math.hypot(aim.pos.x - h.hold.aim.pos.x, aim.pos.y - h.hold.aim.pos.y) < 6) return;
         h.moved = true;
         h.last = h.to(carriedTo(h.hold, aim));
-        cancelAnimationFrame(frame.current);
-        frame.current = requestAnimationFrame(() => held.current === h && edit?.live(h.last));
+        const all = edit?.preview(h.last);
+        if (!all) return;
+        carried.current = all;
+        viewer.current?.show(buildScene3D(walker(p), all, actors));
       },
       drop: () => {
         const last = held.current?.last;
         held.current = null;
-        cancelAnimationFrame(frame.current);
-        edit?.live(null);
+        carried.current = null;
+        setMoving(null);
         if (last?.size) edit?.keep(last);
       },
       tap: (at) => choose(find(at)),
@@ -112,7 +117,10 @@ export function WalkView({ items, actors, onClose, onFail, edit }: Props) {
       now.current = p;
       viewer.current?.fly(p);
     },
-    keep: setPose,
+    keep: (p) => {
+      setPose(p);
+      setMoving(carried.current);
+    },
     every: 250,
     settle: () => viewer.current?.fly(null),
   });
@@ -194,7 +202,7 @@ export function WalkView({ items, actors, onClose, onFail, edit }: Props) {
               {edit && stays(pickedItem) && ' · locked'}
             </span>
           )}
-          <View3D cam={me} items={items} actors={actors} onFail={onFail} viewerRef={(v) => (viewer.current = v)} />
+          <View3D cam={me} items={moving ?? items} actors={actors} onFail={onFail} viewerRef={(v) => (viewer.current = v)} />
         </div>
         <p className="walk-help">
           {!mouse ? (

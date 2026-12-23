@@ -12,7 +12,7 @@ describe('pace of the camera views', () => {
     for (let k = 0; k < 3; k++) p = nextPause(p, 60);
     expect(p).toBeGreaterThan(50);
     for (let k = 0; k < 50; k++) p = nextPause(p, 60);
-    expect(p).toBe(500);
+    expect(p).toBe(250);
     for (let k = 0; k < 300; k++) p = nextPause(p, 16.7);
     expect(p).toBe(0);
   });

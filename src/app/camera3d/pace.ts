@@ -3,7 +3,7 @@
 // turns with a pause in between, as long as it takes for the plan to keep moving smoothly.
 
 /** The pause between two views (ms), after a frame that took `frame` ms: half as long again as the frame, shrinking slowly. */
-export const nextPause = (pause: number, frame: number): number => (frame > 26 ? Math.min(500, Math.max(pause * 1.2 + 10, frame * 1.5)) : frame < 19 ? Math.max(0, pause - 2) : pause);
+export const nextPause = (pause: number, frame: number): number => (frame > 26 ? Math.min(250, Math.max(pause * 1.2 + 10, frame * 1.5)) : frame < 19 ? Math.max(0, pause - 2) : pause);
 
 const waiting = new Map<object, () => void>();
 let pause = 0;
