@@ -26,6 +26,6 @@ describe('camera view', () => {
       const ys = cameraFrame(cam, [cam, flag(g)]).shapes.find((s) => s.id === 'f')!.points.map((q) => q[1]);
       return Math.max(...ys) - Math.min(...ys);
     };
-    expect(tall({ floppy: true, turn: 'vertical' })).toBeGreaterThan(tall({}) * 1.5);
+    expect(tall({ floppy: true, turn: 'vertical' })).toBeGreaterThan(tall({ floppy: false }) * 1.5);
   });
 });

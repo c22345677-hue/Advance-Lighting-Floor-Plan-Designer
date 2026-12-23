@@ -1,7 +1,8 @@
+import { clothHeights, flagPin, type FlagCloth } from '../../model/blacks';
 import { DOLLY_DECK_CM } from '../../model/scene3d';
 import { STAND_SPECS, type StandKind } from '../../model/stands';
 import { describe, expect, it } from 'vitest';
-import { fixtureModel, dollyModel, standModel, type FixtureSpec } from './gear3d';
+import { fixtureModel, dollyModel, flagStand, standModel, type FixtureSpec } from './gear3d';
 import { propModel } from './furniture3d';
 import { openingModel } from './openings3d';
 import { openingOf } from '../../model/openings';
@@ -91,6 +92,25 @@ describe('fixtures', () => {
       expect(top).toBeGreaterThan(h / 100 - 0.02);
       if (h >= min) expect(top).toBeLessThan(h / 100 + 0.03);
     }
+  });
+});
+
+describe('flags', () => {
+  const cloths: FlagCloth[] = ([0, 45, 90] as const).flatMap((deg) => [
+    { w: 90, h: 60, deg, floppy: false, edge: false, kind: 'black' },
+    { w: 240, h: 120, deg, floppy: true, edge: true, kind: 'black' },
+    { w: 180, h: 60, deg, floppy: false, edge: false, kind: 'net', binding: 'green' },
+  ]);
+  it.each(cloths.flatMap((c) => [c, { ...c, out: true }]).map((c) => [JSON.stringify(c), c] as const))('%s stands on the floor, whole', (_, c) => {
+    const [y0, y1] = clothHeights(c, 280);
+    const parts = flagStand(c, y0, y1);
+    for (const p of parts) check(p.geometry);
+    const [bottom, top] = span(parts.map((p) => p.geometry), 1);
+    expect(bottom).toBeGreaterThan(-0.03);
+    expect(top).toBeLessThan(2.85);
+    // The stand is off to the side only with its arm out.
+    const x = span(parts.filter((p) => p.stuff === 'red').map((p) => p.geometry), 0);
+    expect((x[0]! + x[1]!) / 2 - flagPin(c).x / 100 > 0.5).toBe(!!c.out);
   });
 });
 

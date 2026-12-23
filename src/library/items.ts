@@ -118,7 +118,9 @@ export const LIBRARY: LibraryItem[] = [
   L('air-panel', 'Air panel 4×4', 'inflatable', 120, 120, 360),
   I('grip', 'grip', 'grip.flag-18x24', 'Flag 18×24', 'flag', 60, 4),
   I('grip', 'grip', 'grip.flag', 'Flag 24×36', 'flag', 90, 4),
-  I('grip', 'grip', 'grip.floppy', 'Floppy 4×4', 'flag', 120, 4),
+  I('grip', 'grip', 'grip.flag-4x4', 'Flag 4×4', 'flag', 120, 4),
+  // Open as it's used: a 4×4 frame with another 4×4 of cloth hanging from its edge.
+  I('grip', 'grip', 'grip.floppy', 'Floppy 4×8', 'flag', 120, 4),
   I('grip', 'grip', 'grip.cutter', 'Cutter 24×72', 'flag', 180, 4),
   I('grip', 'grip', 'grip.net-single', 'Single net 24×36', 'flag', 90, 4),
   I('grip', 'grip', 'grip.net-double', 'Double net 24×36', 'flag', 90, 4),

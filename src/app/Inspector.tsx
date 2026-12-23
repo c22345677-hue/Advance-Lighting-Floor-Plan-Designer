@@ -296,6 +296,16 @@ export function Inspector(props: Props) {
           <p className="hint-text">{comesWith.count === 2 ? 'Comes with two combo stands, one at each side.' : 'Comes with a C-stand.'}</p>
         </Section>
       )}
+      {(isFlag(item) || item.catalogId === 'generic.grip.c-stand') && (
+        <label className="field toggle">
+          <span className="field-label">Extended arm</span>
+          <input
+            type="checkbox"
+            checked={item.grip?.arm === 'out'}
+            onChange={(e) => onUpdate({ grip: { ...item.grip, arm: e.target.checked ? 'out' : undefined } })}
+          />
+        </label>
+      )}
       {item.kind === 'camera' && <CameraSection item={item} sceneItems={sceneItems} actors={actors} onUpdate={onUpdate} />}
       <AttachSection item={item} sceneItems={sceneItems} actors={actors} onUpdate={onUpdate} />
 

@@ -64,6 +64,8 @@ export interface Gear3D {
   fabric?: FabricKind;
   /** A net: a double one. */
   double?: boolean;
+  /** A C-stand with its arm swung out. */
+  armOut?: boolean;
   /** Flags: the cloth, and how it's turned. */
   cloth?: FlagCloth;
   /** Doors and windows, and the colour of the wall they're in. */
@@ -556,7 +558,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       const [h0, h1] = clothHeights(cloth, WALL_HEIGHT_CM);
       props.push({ ...at, id: `${i.id}-stand`, model: 'flag-stand', h0, h1, fabric: cloth.kind, cloth });
     }
-    else if (look.shape === 'stand') props.push({ ...at, model: libraryItem(i.catalogId)?.id.endsWith('c-stand') ? 'c-stand' : 'combo-stand', h0: 0, h1: 180 });
+    else if (look.shape === 'stand') props.push({ ...at, model: libraryItem(i.catalogId)?.id.endsWith('c-stand') ? 'c-stand' : 'combo-stand', h0: 0, h1: 180, ...(i.grip?.arm === 'out' ? { armOut: true } : {}) });
     else if (isGoalPost(i)) props.push({ ...at, w: poleCm(i), model: 'goal-post', h0: 0, h1: postHeightCm(i) });
     else if (look.shape === 'frame' && !libraryItem(i.catalogId)?.id.endsWith('vflat')) {
       // Off the floor when there's room for it, like a real frame on its stands.

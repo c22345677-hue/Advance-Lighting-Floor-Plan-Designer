@@ -1,17 +1,19 @@
 // The top of a flag's settings: a live picture of it on its stand to look round, its cloth and
-// size, how it's turned, and the 4×4's floppy.
+// size, how it's turned, and a floppy's flap.
 import { useEffect, useRef, useState } from 'react';
 import { takesFabric } from '../library/fabrics';
-import { BLACK_TURNS, flagCloth, blackTurn, FLAG_CLOTHS, flagClothId, flagSize, floppyOut, sizesFor, takesFloppy, type FlagSize } from '../model/blacks';
+import { BLACK_TURNS, flagCloth, blackTurn, FLAG_CLOTHS, flagClothId, flagSize, floppyOut, isFloppy, sizesFor, type FlagSize } from '../model/blacks';
 import type { Item } from '../model/types';
 import { usePreviewGl } from './LightPreview';
 
 /** Front three-quarters, about level. */
 const START = { aroundDeg: 28, overDeg: 6 };
+/** A floppy from behind, where its frame, flap and stand all show. */
+const BEHIND = { aroundDeg: 208, overDeg: 6 };
 
 export function BlackPreview({ item, onUpdate }: { item: Item; onUpdate: (p: Partial<Item>) => void }) {
   const { canvas, ready, failed, size, fit } = usePreviewGl();
-  const [view, setView] = useState(START);
+  const [view, setView] = useState(() => (floppyOut(item) ? BEHIND : START));
   const drag = useRef<{ x: number; y: number; view: typeof START } | null>(null);
   const cloth = flagCloth(item);
   const turn = blackTurn(item);
@@ -44,13 +46,13 @@ export function BlackPreview({ item, onUpdate }: { item: Item; onUpdate: (p: Par
               }}
               onPointerUp={end}
               onPointerCancel={end}
-              onDoubleClick={() => setView(START)}
+              onDoubleClick={() => setView(out ? BEHIND : START)}
             />
           </div>
           <p className="hint-text">Drag to look round it.</p>
         </>
       )}
-      {!takesFabric(item.catalogId) && (
+      {!takesFabric(item.catalogId) && !isFloppy(item) && (
         <>
           <label className="field">
             <span className="field-label">Cloth</span>
@@ -102,10 +104,10 @@ export function BlackPreview({ item, onUpdate }: { item: Item; onUpdate: (p: Par
         ))}
       </div>
       )}
-      {takesFloppy(item) && (
+      {isFloppy(item) && (
         <label className="field toggle">
-          <span className="field-label">Floppy (opens to 4×8)</span>
-          <input type="checkbox" checked={out} onChange={(e) => onUpdate({ grip: { ...item.grip, floppy: e.target.checked || undefined, turn: turn === 'diagonal' ? turn : undefined } })} />
+          <span className="field-label">Flap open (4×8)</span>
+          <input type="checkbox" checked={out} onChange={(e) => onUpdate({ grip: { ...item.grip, floppy: e.target.checked, turn: turn === 'diagonal' ? turn : undefined } })} />
         </label>
       )}
     </section>

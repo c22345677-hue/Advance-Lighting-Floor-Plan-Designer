@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flagCloth, clothHeights, clothSpan, flagName, isFlag, takesFloppy } from './blacks';
+import { flagCloth, clothHeights, clothSpan, flagName, isFlag, isFloppy } from './blacks';
 import { netPass } from './exposure';
 import { itemLook } from './gear';
 import { buildScene3D, WALL_HEIGHT_CM } from './scene3d';
@@ -14,12 +14,14 @@ describe('black flags', () => {
     expect(itemLook(flag('flag', { turn: 'diagonal' })).w).toBe(106);
     expect(itemLook(flag('flag', { turn: 'nonsense' as never })).w).toBe(90);
   });
-  it('a 4×4 opens to a 4×8, standing unless laid down', () => {
-    for (const f of [flag('floppy', { floppy: true }), flag('frame-4x4', { fabric: 'solid', floppy: true })]) {
+  it('a floppy is a 4×8, hanging unless laid down, and a 4×4 flag is not one', () => {
+    for (const f of [flag('floppy'), flag('floppy', { floppy: true }), flag('frame-4x4', { fabric: 'solid', floppy: true })]) {
       expect(clothSpan(flagCloth(f)!)).toEqual({ across: 120, up: 240 });
       expect(itemLook({ ...f, grip: { ...f.grip, turn: 'horizontal' } }).w).toBe(240);
     }
-    expect(takesFloppy(flag('flag'))).toBe(false);
+    expect(clothSpan(flagCloth(flag('floppy', { floppy: false }))!)).toEqual({ across: 120, up: 120 });
+    expect(clothSpan(flagCloth(flag('flag-4x4'))!)).toEqual({ across: 120, up: 120 });
+    expect([isFloppy(flag('flag')), isFloppy(flag('flag-4x4')), isFloppy(flag('floppy'))]).toEqual([false, false, true]);
     expect(itemLook(flag('flag', { floppy: true })).w).toBe(90);
   });
   it('a frame counts with a black, a net or a silk in it', () => {
@@ -29,13 +31,13 @@ describe('black flags', () => {
     expect(isFlag(flag('frame-6x6', { fabric: 'solid' }))).toBe(false);
   });
   it('fits under the ceiling whichever way, and only 4×4s show a frame', () => {
-    for (const id of ['flag-18x24', 'flag', 'cutter', 'floppy'])
+    for (const id of ['flag-18x24', 'flag', 'flag-4x4', 'cutter', 'floppy'])
       for (const turn of ['horizontal', 'vertical', 'diagonal'] as const) {
         const c = flagCloth(flag(id, { turn, floppy: true }))!;
         const [h0, h1] = clothHeights(c, WALL_HEIGHT_CM);
         expect(h0).toBeGreaterThanOrEqual(5);
         expect(h1).toBeLessThan(WALL_HEIGHT_CM);
-        expect(c.edge).toBe(id === 'floppy');
+        expect(c.edge).toBe(id === 'floppy' || id === 'flag-4x4');
       }
   });
   it('nets and silks wear their colour, black and white none', () => {
@@ -47,7 +49,8 @@ describe('black flags', () => {
   it('goes by its cloth and size', () => {
     expect(flagName(flag('flag'))).toBe('Flag 24×36');
     expect(flagName(flag('cutter', { size: '10×42' }))).toBe('Cutter 10×42');
-    expect(flagName(flag('floppy'))).toBe('Floppy 4×4');
+    expect(flagName(flag('flag-4x4'))).toBe('Flag 4×4');
+    expect(flagName(flag('floppy'))).toBe('Floppy 4×8');
     expect(flagName(flag('net-double', { size: '18×24' }))).toBe('Double net 18×24');
     expect(flagName(flag('flag', { size: '10″', fabric: 'net-single' }))).toBe('Single net dot 10″');
   });

@@ -284,9 +284,9 @@ export class LightPreviewGl {
     this.used.clear();
     this.doors = null;
     const [y0, y1] = clothHeights(cloth, WALL_HEIGHT_CM);
-    const across = clothSpan(cloth).across + 60;
+    const across = clothSpan(cloth).across + (cloth.out ? 200 : 60);
     const size = Math.max(y1, across * 0.8) / 100;
-    this.stage(view, size * 1.85, [0.2, y1 / 200, 0]);
+    this.stage(view, size * 1.85, [cloth.out ? 0.45 : 0.1, y1 / 200, 0]);
     const whole = this.model(`black ${JSON.stringify(cloth)}`, () => flagStand(cloth, y0, y1));
     const sheer = { net: [0.02, 0.02, 0.022, 0.42], net2: [0.012, 0.012, 0.014, 0.68], diffusion: [0.93, 0.93, 0.9, 0.72] } as Partial<Record<Stuff, [number, number, number, number]>>;
     const plain = { rgb: [255, 255, 255] as [number, number, number], power: 0 };

@@ -93,10 +93,12 @@ export interface Item {
   grip?: { fabric?: string; standId?: string;
     /** Goal posts: how high the pole is. */
     heightCm?: number;
-    /** Flags: their size (see blacks.ts), how the cloth is turned on its stand, and a 4×4 with its floppy out (4×8). */
+    /** Flags: their size (see blacks.ts), how the cloth is turned on its stand, and whether a floppy's flap hangs open (it does unless this is false). */
     size?: string;
     turn?: import('./blacks').BlackTurn;
-    floppy?: boolean };
+    floppy?: boolean;
+    /** C-stands: the arm swung out to the side (else it runs down beside the column). */
+    arm?: 'out' };
   /** People placed as cast: points at the project's actor list (name, colour, gender live there). */
   actorId?: string;
   /** People: how they stand, sit or lie (unset: interviewees sit, everyone else stands). */

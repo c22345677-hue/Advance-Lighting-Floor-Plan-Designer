@@ -116,7 +116,7 @@ describe('stands by weight', () => {
   });
   it('gives boards, flags and frames theirs', () => {
     const of = (id: string) => gripStands({ ...post, sizeCm: undefined, catalogId: `generic.grip.${id}` });
-    for (const id of ['polyboard', 'bounce-card', 'flag', 'flag-18x24', 'floppy', 'cutter', 'frame-4x4']) expect(of(id), id).toEqual({ kind: 'c', count: 1 });
+    for (const id of ['polyboard', 'bounce-card', 'flag', 'flag-18x24', 'flag-4x4', 'floppy', 'cutter', 'frame-4x4']) expect(of(id), id).toEqual({ kind: 'c', count: 1 });
     for (const id of ['frame-6x6', 'frame-8x8', 'frame-12x12', 'frame-20x20']) expect(of(id), id).toEqual({ kind: 'combo', count: 2 });
     expect(of('vflat')).toBeNull();
     expect(of('sandbag')).toBeNull();

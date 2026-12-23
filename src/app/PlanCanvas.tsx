@@ -31,7 +31,7 @@ import { isRug, rugOf } from '../model/rugs';
 import { RugShape } from './RugShape';
 import { dragToProp, facePos, isLying } from '../model/poses';
 import { gripStands } from '../model/stands';
-import { flagCloth, flagName, FLOPPY_LEAN_DEG } from '../model/blacks';
+import { ARM_BESIDE_CM, ARM_OUT_CM, flagCloth, flagName, flagPin, FLOPPY_LEAN_DEG } from '../model/blacks';
 import { armTo, rigOf, standPos, swingStand } from '../model/rig';
 import { aimAt, normDeg, rotate } from '../model/geometry';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from '../model/lens';
@@ -2991,7 +2991,13 @@ export function ItemShape({
             <PlanStand x={hw + 6} y={0} r={55} color={STAND_GREY} />
           </>
         ) : (
-          <PlanStand x={cloth ? hw + 22 : 0} y={cloth ? 4 : 9} r={38} color={STAND_GREY} arm={cloth ? [(cloth.deg === 45 ? cloth.w * 0.354 : hw) - 4, 0] : undefined} />
+          <PlanStand
+            x={(cloth ? flagPin(cloth).x + (cloth.out ? ARM_OUT_CM : 0) : 0) + (cloth?.out ? 0 : ARM_BESIDE_CM)}
+            y={cloth ? (cloth.floppy && cloth.deg === 90 ? 8 : 0) + (cloth.out ? 7 : 0) : 9}
+            r={38}
+            color={STAND_GREY}
+            arm={cloth ? [flagPin(cloth).x - (cloth.deg === 90 ? 0 : 10), cloth.floppy && cloth.deg === 90 ? 6 : 0] : undefined}
+          />
         )}
         <ItemShape item={item} actors={actors} colors={colors} muted={muted} tone={tone} bodyOnly={bodyOnly} standless />
       </>
@@ -3016,6 +3022,16 @@ export function ItemShape({
         <>
           <Rect x={0} y={-t / 2} width={hw} height={t} fill={fill} />
           <Rect x={0} y={0} offsetX={hw} offsetY={t / 2} width={hw} height={t} rotation={FLOPPY_LEAN_DEG} fill={fill} />
+        </>
+      );
+    if (cloth.floppy && cloth.deg === 90)
+      // Hanging: the frame leans out over the flap, so there are two edges to see, joined at the ends.
+      return (
+        <>
+          <Rect x={-hw} y={-t / 2 - 7} width={w} height={t} fill={fill} />
+          <Rect x={-hw + 2} y={t / 2 - 2} width={w - 4} height={3.5} fill={fill} />
+          <Line points={[-hw + 1, -4, -hw + 3, t / 2]} stroke={fill} strokeWidth={1.5} />
+          <Line points={[hw - 1, -4, hw - 3, t / 2]} stroke={fill} strokeWidth={1.5} />
         </>
       );
     return <Rect x={-hw} y={-t / 2} width={w} height={t} fill={fill} />;
@@ -3068,6 +3084,7 @@ export function ItemShape({
             const r = (a * Math.PI) / 180;
             return <Line key={a} points={[0, 0, Math.sin(r) * hw, -Math.cos(r) * hw]} stroke={c.grip} strokeWidth={4} lineCap="round" />;
           })}
+          {item.catalogId === 'generic.grip.c-stand' && item.grip?.arm === 'out' && <Line points={[16, -7, -ARM_OUT_CM, -7]} stroke={c.grip} strokeWidth={3} lineCap="round" />}
           <Circle radius={5} fill={c.grip} />
         </>
       );

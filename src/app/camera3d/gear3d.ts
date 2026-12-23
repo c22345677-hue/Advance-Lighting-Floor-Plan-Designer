@@ -2,7 +2,7 @@
 // yoke and stand, grip arms and the camera on its tripod. A fixture's origin is where it sits on
 // the plan at its rigged height; it faces +z.
 import type { StandKind } from '../../model/stands';
-import { clothSpan, FLOPPY_LEAN_DEG, type FlagCloth } from '../../model/blacks';
+import { ARM_BESIDE_CM, ARM_OUT_CM, FLOPPY_LEAN_DEG, flagPin, type FlagCloth } from '../../model/blacks';
 import type { LightStyle } from '../../model/emitter';
 import type { ModifierType } from '../../catalog/schema';
 import { Kit, type Model, type Stuff } from './kit';
@@ -825,7 +825,9 @@ export function standModel(h: number, kind: StandKind | 'lamp' = 'light'): Model
       const foot = 45 - i * 1.2;
       const knee = foot - 2.5 - y * 0.42;
       k.path(stuff, [[x * 2, y, z * 2], [x * (knee - 3), y, z * (knee - 3)], [x * knee, y - 1.6, z * knee], [x * foot, 1.6, z * foot]], 2.6);
-      k.rod('rubber', [x * (foot - 0.5), 2.4, z * (foot - 0.5)], [x * (foot + 0.4), 0, z * (foot + 0.4)], 3);
+      k.rod('red', [x * (foot - 0.7), 2.6, z * (foot - 0.7)], [x * (foot + 0.4), 0, z * (foot + 0.4)], 3);
+      // Its sleeve on the column.
+      k.rod('steel', [0, y - 2.1, 0], [0, y + 2.1, 0], 4.8, 4.8, 20);
       continue;
     }
     // Straight legs from the upper collar, each held by a brace from the lower one.
@@ -852,9 +854,11 @@ export function standModel(h: number, kind: StandKind | 'lamp' = 'light'): Model
       // Where each riser locks: a collar with its T-handle (wound-up ones have none).
       k.rod(black ? 'black' : 'steel', [0, top - 6, 0], [0, top, 0], (d + 1.5) * fat, (d + 1.5) * fat, 16);
       if (!crank) {
-        const turn = i % 2 ? -1 : 1;
+        // On a C-stand they're wing knobs, all on one side.
+        const turn = c || !(i % 2) ? 1 : -1;
         k.rod('steel', [0, top - 3, 0], [turn * 4.6 * fat, top - 3, 0], 1.1);
-        k.rod('black', [turn * 4.8 * fat, top - 5.4, 0], [turn * 4.8 * fat, top - 0.6, 0], 1.5);
+        if (c) k.box('silver', [5.4, top - 3, 0], [2.4, 3.4, 1.2], 0.5);
+        else k.rod('black', [turn * 4.8 * fat, top - 5.4, 0], [turn * 4.8 * fat, top - 0.6, 0], 1.5);
       }
     }
     y = top - 4;
@@ -885,6 +889,57 @@ export function gripHead(): Model {
   k.path('silver', [[-3.8, 0.8, 5.8], [0, 0, 5.6], [3.8, -0.8, 5.8]], 1.6);
   k.rod('silver', [0, -6, 0], [0, -2, 0], 3.6);
   k.rod('black', [0, -4.6, 0], [3.4, -4.6, 0], 1.1);
+  return k.done();
+}
+
+/** The discs of a grip head clamped round `p`, its T-handle out along `d`. */
+function gripAt(k: Kit, p: P3, d: P3) {
+  const at = (n: number, y = 0): P3 => [p[0] + d[0] * n, p[1] + d[1] * n + y, p[2] + d[2] * n];
+  k.rod('silver', at(-2.7), at(-0.3), 6.4, 6.4, 24);
+  k.rod('silver', at(0.3), at(2.7), 6.4, 6.4, 24);
+  k.rod('black', at(-0.4), at(0.4), 5.4, 5.4, 24);
+  for (const v of [-1, 1]) k.rod('steel', at(v * 2.7), at(v * 3.2), 4, 3.6, 24);
+  k.rod('steel', at(2.7), at(6), 1.7);
+  k.rod('silver', at(6.3, -4), at(6.3, 4), 2.2, 2.2, 14);
+}
+
+/**
+ * A C-stand holding something at `p` with the head on the end of its arm. The arm runs down beside
+ * the column, as it's mostly used, or `out` to the stand standing off to the side. `side`: what's
+ * held comes in from the side, else from above.
+ */
+function cStandAt(k: Kit, p: P3, { out = false, side = false }: { out?: boolean; side?: boolean } = {}) {
+  const [x, y, z] = p;
+  gripAt(k, p, side ? [0, 0, -1] : [-1, 0, 0]);
+  const post = (px: number, pz: number, h: number) => {
+    // The lower head's casting on top of the column, with its wing knob.
+    k.rod('silver', [px, h - 5, pz], [px, h + 2, pz], 4.6, 4.2, 20);
+    k.rod('steel', [px, h - 1, pz], [px + 5, h - 1, pz], 1.1);
+    k.box('silver', [px + 5.8, h - 1, pz], [2.4, 3.4, 1.2], 0.5);
+    k.group([px, 0, pz], [0, 0, 0], () => {
+      for (const part of standModel(h, 'c')) k.add(part.stuff, part.geometry);
+    });
+  };
+  if (out) {
+    const px = x + ARM_OUT_CM;
+    k.rod('steel', [x + 2, y, z], [px + 16, y, z], 1.6, 1.6, 14);
+    gripAt(k, [px, y, z], [0, 0, 1]);
+    k.rod('silver', [px, y, z - 2.7], [px, y, z - 7], 3);
+    post(px, z - 7, y);
+    return;
+  }
+  const h = Math.max(24, y - 16);
+  k.rod('silver', [x, y - 7, z], [x, y - 2.5, z], 3.2, 3.6, 18);
+  k.rod('steel', [x, Math.max(6, y - 104), z], [x, y - 5, z], 1.6, 1.6, 14);
+  gripAt(k, [x, h, z], [-1, 0, 0]);
+  k.rod('silver', [x + 2.7, h, z], [x + ARM_BESIDE_CM, h, z], 2.6);
+  post(x + ARM_BESIDE_CM, z, h);
+}
+
+/** A C-stand by itself, the head on its arm at `h`. */
+export function cStand(h: number, out = false): Model {
+  const k = new Kit();
+  cStandAt(k, [out ? -ARM_OUT_CM : -ARM_BESIDE_CM, h - 3.4, out ? 7 : 0], { out });
   return k.done();
 }
 
@@ -958,10 +1013,12 @@ export function frameModel(w: number, h: number, y: number, fabric: Stuff | null
         k.rod('silver', [0, m, 0], [-s * 8, m, 0], 3);
       });
   else
-    k.group([0, 0, -6], [0, 0, 0], () => {
-      for (const part of standModel(m, 'c')) k.add(part.stuff, part.geometry);
-      k.rod('silver', [0, m, 0], [0, m, 6], 3);
-    });
+    // Held at its bottom edge by a clamp in the head.
+    {
+      cStandAt(k, [0, y - 7, 0]);
+      k.rod('steel', [0, y - 6, 0], [0, y - 1, 0], 1.6);
+      k.box('black', [0, y - 0.4, 0], [6, 4, 4.4], 0.6);
+    }
   return k.done();
 }
 
@@ -994,18 +1051,48 @@ function cookie(k: Kit, w: number, h: number) {
     }
 }
 
-/** A flag on its C-stand: the cloth (with its floppy leaning forward, when it's out) between `y0` and `y1`. */
+/**
+ * A floppy open, facing +z: a 4×4 frame leaning out at the top, the flap hanging straight down from
+ * its bottom edge, and its C-stand behind the middle, holding it by the pin at the hinge.
+ */
+function floppyStand(k: Kit, w: number, y0: number, y1: number, out: boolean) {
+  const hinge = (y0 + y1) / 2;
+  const one = y1 - hinge;
+  // The flap: cloth only, a little narrower, with a stiffer hem along the bottom.
+  k.box('duvetyne', [0, (y0 + hinge) / 2, 0.4], [w - 3, hinge - y0, 0.5], 0);
+  k.box('black', [0, y0 + 1.4, 0.4], [w - 3, 2.8, 1], 0.4);
+  k.group([0, hinge, 0], [FLOPPY_TILT_DEG, 0, 0], () => {
+    k.box('duvetyne', [0, one / 2, 0.3], [w - 1, one - 1, 0.5], 0);
+    for (const s of [-1, 1]) {
+      k.rod('black', [s * (w / 2 - 0.8), 1, 0], [s * (w / 2 - 0.8), one - 1, 0], 1.6);
+      k.rod('black', [-w / 2 + 0.8, s < 0 ? 0.8 : one - 0.8, 0], [w / 2 - 0.8, s < 0 ? 0.8 : one - 0.8, 0], 1.6);
+      // The wire across each corner of the back.
+      for (const v of [0, one]) k.rod('metal', [s * (w / 2 - 16), Math.abs(v - 1), -0.7], [s * (w / 2 - 1), Math.abs(v - 16), -0.7], 0.8);
+    }
+  });
+  // The pin under the hinge, and the bar along it that spreads the load.
+  k.path('metal', [[-w / 2 + 1, hinge, -0.6], [-w / 2 + 2, hinge - 3, -1.6], [w / 2 - 2, hinge - 3, -1.6], [w / 2 - 1, hinge, -0.6]], 0.9);
+  k.box('blue', [0, hinge + 1.4, -1], [7, 3, 0.6], 0.2);
+  k.rod('metal', [0, hinge - 2, -1.6], [0, hinge - 13, -8], 1);
+  cStandAt(k, [0, hinge - 11.5, -8], { out });
+}
+/** How far an open floppy's frame leans out over its flap, degrees. */
+const FLOPPY_TILT_DEG = 10;
+
+/** A flag on its C-stand: the cloth (a floppy's flap out to the side when it isn't hanging) between `y0` and `y1`. */
 export function flagStand(cloth: FlagCloth, y0: number, y1: number): Model {
   const k = new Kit();
+  if (cloth.floppy && cloth.deg === 90) {
+    floppyStand(k, cloth.h, y0, y1, !!cloth.out);
+    return k.done();
+  }
   const m = (y0 + y1) / 2;
   const { w, h, deg, floppy, edge, kind, binding, double, round } = cloth;
   const one = floppy ? w / 2 : w;
   const stuff: Stuff = kind === 'net' ? (double ? 'net2' : 'net') : kind === 'diffusion' ? 'diffusion' : kind === 'bounce' ? 'white' : 'duvetyne';
   const rim: Stuff | null = binding ? BOUND[binding] : edge || kind === 'cookie' ? 'black' : null;
-  // Nets and silks up to 30×36 are open at one end, so they leave no hard edge; a 4×4 is framed all round.
+  // Nets and silks up to 30×36 are open at one end, the one away from the pin, so they leave no hard edge; a 4×4 is framed all round.
   const open = !!binding && one < 100 && !round;
-  /** The side the pin is on: the end when it lies, the long side when it stands. */
-  const up = deg === 90;
   /** One piece of cloth, from `x` along to the right. */
   const piece = (x: number) => {
     if (round) {
@@ -1015,36 +1102,24 @@ export function flagStand(cloth: FlagCloth, y0: number, y1: number): Model {
       return;
     }
     if (kind === 'cookie') k.group([x + one / 2, 0, 0], [0, 0, 0], () => cookie(k, one, h));
-    else k.box(stuff, [x + one / 2, 0, 0], [one - (open && up ? 0 : 0.4), h - 0.4, kind === 'net' ? 0.1 : 0.5], 0);
+    else k.box(stuff, [x + one / 2, 0, 0], [one - 0.4, h - 0.4, kind === 'net' ? 0.1 : 0.5], 0);
     if (!rim) return;
     const b = binding ? 2 : 1.4;
     for (const s of [-1, 1]) {
-      if (!(open && !up && s < 0)) k.box(rim, [x + one / 2, (s * (h - b)) / 2, 0], [one, b, 1.4], 0.4);
-      if (!(open && up && s < 0)) k.box(rim, [x + one / 2 + (s * (one - b)) / 2, 0, 0], [b, h, 1.4], 0.4);
+      k.box(rim, [x + one / 2, (s * (h - b)) / 2, 0], [one, b, 1.4], 0.4);
+      if (!(open && s < 0)) k.box(rim, [x + one / 2 + (s * (one - b)) / 2, 0, 0], [b, h, 1.4], 0.4);
     }
   };
   k.group([0, m, 0], [0, 0, -deg], () => {
     piece(floppy ? 0 : -w / 2);
-    // Lying, the floppy is on the far side from the stand; standing, it's the top half.
+    // The floppy is on the far side from the stand.
     if (floppy) k.group([0, 0, 0], [0, FLOPPY_LEAN_DEG, 0], () => piece(-one));
     // The pin, and the rods that brace it to the frame: both ways on a 4×4, one on the smaller ones.
-    if (up) {
-      const x = floppy ? one / 2 : 0;
-      k.rod('metal', [x, h / 2 - 1, 0], [x, h / 2 + 9, 0], 1);
-      for (const s of one > 100 ? [-1, 1] : [1]) k.path('metal', [[x, h / 2 + 5, 0], [x + s * one * 0.34, h / 2 + 0.6, 0]], 0.8);
-    } else {
-      k.rod('metal', [w / 2 - 1, 0, 0], [w / 2 + 9, 0, 0], 1);
-      if (!round) for (const s of h > 100 ? [-1, 1] : [1]) k.path('metal', [[w / 2 + 5, 0, 0], [w / 2 + 0.6, s * h * 0.34, 0]], 0.8);
-    }
+    k.rod('metal', [w / 2 - 1, 0, 0], [w / 2 + 14, 0, 0], 1);
+    if (!round) for (const s of h > 100 ? [-1, 1] : [1]) k.path('metal', [[w / 2 + 5, 0, 0], [w / 2 + 0.6, s * h * 0.34, 0]], 0.8);
   });
-  // Held by the pin at the middle of its side.
-  const pin = up ? { x: h / 2, y: m - (floppy ? one / 2 : 0) } : { x: (w / 2) * Math.cos((deg * Math.PI) / 180), y: m - (w / 2) * Math.sin((deg * Math.PI) / 180) };
-  const x = clothSpan(cloth).across / 2 + 22;
-  k.group([x, 0, -4], [0, 0, 0], () => {
-    for (const part of standModel(pin.y + 8, 'c')) k.add(part.stuff, part.geometry);
-  });
-  k.rod('silver', [x + 8, pin.y + 1, -1], [pin.x + 4, pin.y, 0], 1.7);
-  k.rod('silver', [x, pin.y + 1, -4], [x, pin.y + 1, 1], 6);
+  const pin = flagPin(cloth);
+  cStandAt(k, [pin.x, m + pin.dy, 0], { out: cloth.out, side: deg !== 90 });
   return k.done();
 }
 
@@ -1121,15 +1196,13 @@ export function dollyModel(western: boolean): Model {
   return k.done();
 }
 
-/** What holds a board up: a C-stand behind it, its arm along the back. */
+/** What holds a board up: a C-stand behind it, and a clamp across the back. */
 export function boardStand(w: number, y0: number, y1: number): Model {
   const k = new Kit();
   const m = (y0 + y1) / 2;
-  k.group([0, 0, -9], [0, 0, 0], () => {
-    for (const part of standModel(m + 6, 'c')) k.add(part.stuff, part.geometry);
-  });
+  cStandAt(k, [0, m, -9]);
   k.rod('silver', [-w * 0.3, m, -4.5], [w * 0.3, m, -4.5], 1.7);
-  k.rod('silver', [0, m, -11], [0, m, -3], 6);
+  k.rod('silver', [0, m, -9], [0, m, -4], 1.7);
   for (const s of [-1, 1]) k.box('black', [s * w * 0.3, m, -3], [5, 7, 4], 0.6);
   return k.done();
 }
