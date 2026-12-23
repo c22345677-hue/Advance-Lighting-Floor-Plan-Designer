@@ -28,11 +28,27 @@ export const Camera3DSettings = createContext<{
 }>({ on: true, haze: 0.35, grid: true, feet: false, setHaze: () => {}, setExposure: () => {}, fly: () => {}, slideEnd: () => {}, keepShot: null, docked: [], dock: () => {}, undock: () => {} });
 export const useCamera3D = () => useContext(Camera3DSettings);
 
-/** Phones and small tablets get lighter shadows and haze (`?quality=low` or `high` in the address forces one). */
+/** No graphics chip at work (none, or its driver is blocked): the processor draws the picture, slowly. */
+let software: boolean | undefined;
+const drawnInSoftware = () => {
+  if (software !== undefined) return software;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    software = /swiftshader|llvmpipe|softpipe|basic render/i.test(String(gl?.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? ''));
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    software = false;
+  }
+  return software;
+};
+
+/** Phones, small tablets and computers without a graphics chip get lighter shadows and haze (`?quality=low` or `high` in the address forces one). */
 const lowPower = () => {
   if (typeof window === 'undefined') return false;
   const forced = new URLSearchParams(window.location.search).get('quality');
   if (forced === 'low' || forced === 'high') return forced === 'low';
+  if (drawnInSoftware()) return true;
   return (window.matchMedia?.('(pointer: coarse)').matches ?? false) && Math.min(window.screen.width, window.screen.height) < 900;
 };
 
