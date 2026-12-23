@@ -119,6 +119,7 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       ahead = null;
       kept = performance.now();
     };
+    const newest = () => (rest && performance.now() - rest.at < 400 ? rest.pose : opts.current.pose());
     let last = performance.now();
     let frame = 0;
     let locked = false;
@@ -128,6 +129,8 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
     let holding: { at: Spot } | null = null;
     const drop = () => {
       if (!holding) return;
+      // Let go while the view still glides after the hand: it lands where the view will end up.
+      if (!holding.at && (pan || tilt)) opts.current.hands?.drag(null, flyStep(moving ?? newest(), new Set(), 0, false, pan, tilt));
       holding = null;
       opts.current.hands?.drop();
     };
@@ -231,7 +234,7 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       if (!drag || drag.id !== e.pointerId || locked) return;
       if (holding) {
         holding.at = spot(e);
-        opts.current.hands?.drag(holding.at, moving ?? (rest && performance.now() - rest.at < 400 ? rest.pose : opts.current.pose()));
+        opts.current.hands?.drag(holding.at, moving ?? newest());
         return;
       }
       look(drag.x - e.clientX, drag.y - e.clientY);

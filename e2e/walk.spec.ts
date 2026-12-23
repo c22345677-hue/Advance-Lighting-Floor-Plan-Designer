@@ -39,12 +39,11 @@ test('a walk around the set moves only what you pick up', async ({ page }, info)
     await page.mouse.down();
     await expect(walk.locator('.walk-picked')).toHaveText(/Cam/);
     await page.waitForTimeout(500);
-    const box = (await walk.locator('.view3d-canvas').boundingBox())!;
-    for (let k = 1; k <= 8; k++) {
-      await page.mouse.move(box.x + box.width / 2 + k * 15, box.y + box.height / 2);
-      await page.waitForTimeout(60);
-    }
-    await page.waitForTimeout(500);
+    // Turned by hand and let go at once, before the view has caught up. (Playwright's own mouse
+    // jumps back after every move while it's captured, so the turn is reported directly.)
+    await page.evaluate(() => {
+      for (let k = 0; k < 4; k++) window.dispatchEvent(new MouseEvent('mousemove', { movementX: 50 }));
+    });
     await page.mouse.up();
     await expect.poll(plan).not.toBe(was);
     await page.keyboard.press('Control+z');
