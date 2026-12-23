@@ -105,7 +105,8 @@ describe('project list', () => {
   it('weighs stand-ins and stands added from the catalogue', () => {
     const p = project(scene('A', [light('generic.light.cob')]));
     const base = totalWeight(buildEquipment(p));
-    expect(base.lightsKg).toBeGreaterThan(0);
+    expect(base.lightsKg).toBeCloseTo(3.2 + 2.04, 1); // an LS 300d II with its power supply
+    expect(buildEquipment(p).find((l) => l.dept === 'lighting')!.detail).toBe('stand-in, counted as Aputure LS 300d II');
     const stand = STANDS.find((s) => s.weightKg != null)!;
     p.equipment = { manual: [{ id: 'm', dept: 'grip', name: stand.model, qty: 2, standId: stand.id }] };
     expect(totalWeight(buildEquipment(p)).standsKg).toBeCloseTo(base.standsKg + stand.weightKg! * 2, 1);
@@ -115,7 +116,7 @@ describe('project list', () => {
 describe('power', () => {
   it('counts stand-ins at typical power', () => {
     const pw = powerPlan(project(scene('A', [light('generic.light.cob'), light('aputure.ls-600d-pro')])), 230);
-    expect(pw.peakW).toBeGreaterThan(720);
+    expect(pw.peakW).toBe(350 + 720); // the COB counts as an LS 300d II
     expect(pw.typical).toBe(1);
   });
 

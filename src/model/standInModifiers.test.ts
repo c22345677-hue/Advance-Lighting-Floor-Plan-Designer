@@ -7,7 +7,7 @@ import { doorsOf, hasDoors, lightBeamDeg, lightStyle, zoomRange } from './emitte
 import { lightLumens } from './exposure';
 import { itemModifiers } from './gear';
 import { doorsOnLens, isMainModifier, withAccessory, withCobHead, withMainModifier } from './standInModifiers';
-import { lightWatts } from './power';
+import { lampWatts, lightWatts } from './power';
 import type { Item } from './types';
 
 const light = (catalogId: string, props: Item['light'] = {}): Item => ({ id: 'l', kind: 'light', catalogId, pos: { x: 0, y: 0 }, rotationDeg: 30, light: props });
@@ -19,7 +19,8 @@ describe('swapping modifiers', () => {
     expect(lightStyle(soft)).toBe('cob-softbox');
     expect(lightBeamDeg(soft)).toBe(100);
     expect(soft.light).toMatchObject({ intensityPct: 60, gels: ['x'] });
-    expect(lightWatts(soft).w).toBe(300);
+    expect(lampWatts(soft)).toBe(300);
+    expect(lightWatts(soft)).toEqual({ w: 350, estimated: true }); // counted as an LS 300d II
     expect(lightLumens(soft)).toEqual(lightLumens(cob));
     const back: Item = { ...soft, ...withCobHead(soft, 'generic.light.cob') };
     expect(lightBeamDeg(back)).toBe(55);
@@ -30,7 +31,7 @@ describe('swapping modifiers', () => {
     expect(standInModifiers(cob.catalogId).some((m) => m.type === 'barndoors')).toBe(false);
     const lens: Item = { ...cob, ...withCobHead(cob, 'generic.light.cob-fresnel') };
     expect(zoomRange(lens)).toEqual([45, 15]);
-    expect(lightWatts(lens).w).toBe(300);
+    expect(lampWatts(lens)).toBe(300);
     expect(hasDoors(lens)).toBe(false);
     const doors = standInModifiers(lens.catalogId).find((m) => m.type === 'barndoors')!;
     const shut: Item = { ...lens, light: { ...withAccessory(lens, doors.id, true), doors: [50, 0, 0, 0] } };

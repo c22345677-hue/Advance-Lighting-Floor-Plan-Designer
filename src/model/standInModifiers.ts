@@ -4,7 +4,7 @@
 import type { Modifier, ModifierType } from '../catalog/schema';
 import { LENS_DOORS } from '../catalog/standIns';
 import { itemFixture, itemModifiers, modifierById } from './gear';
-import { lightWatts } from './power';
+import { lampWatts } from './power';
 import type { Item } from './types';
 
 /** The COB stand-ins, by what's on the head. */
@@ -42,7 +42,7 @@ export function withCobHead(item: Item, catalogId: string): Pick<Item, 'catalogI
   return {
     catalogId,
     sizeCm: undefined,
-    light: { ...item.light, ...ownBeam, modifierIds: undefined, skirt: lantern ? item.light?.skirt : undefined, lampW: lightWatts(item).w },
+    light: { ...item.light, ...ownBeam, modifierIds: undefined, skirt: lantern ? item.light?.skirt : undefined, lampW: lampWatts(item) },
   };
 }
 

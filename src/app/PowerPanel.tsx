@@ -1,6 +1,6 @@
 // Power window: lights grouped by circuit with each circuit's load against its breaker.
 import { itemName } from './PlanCanvas';
-import { autoAssign, circuitLoads, circuitName, lightWatts, SAFE_LOAD, type Circuit } from '../model/power';
+import { autoAssign, circuitLoads, circuitName, countedAs, lightWatts, SAFE_LOAD, type Circuit } from '../model/power';
 import type { Item } from '../model/types';
 
 interface Props {
@@ -27,7 +27,7 @@ export function PowerPanel({ items, volts, breakerA, onVolts, onBreaker, onCircu
             {l.light?.unitId ?? ''} {itemName(l)}
           </span>
           <span className="row-sub">
-            {w.w} W{w.estimated ? ' (typical, stand-in)' : ''}
+            {w.w} W{w.estimated ? ` (stand-in${countedAs(l) ? `: ${countedAs(l)!.brand} ${countedAs(l)!.model}` : ', typical'})` : ''}
           </span>
         </span>
         <select

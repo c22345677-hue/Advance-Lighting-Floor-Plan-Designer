@@ -13,7 +13,7 @@ import { isOpening, libraryItem } from '../library/items';
 import { DEFAULT_WALL_CM, DEFAULT_WALL_COLOR, WALL_COLORS, wallLength } from '../model/walls';
 import { beamReach, DEFAULT_THROW_CM, lightSource } from '../model/shadows';
 import { isMeter } from '../model/attach';
-import { circuitName, lightWatts } from '../model/power';
+import { circuitName, countedAs, lightWatts } from '../model/power';
 import { bounceId, DAYLIGHT_ID, lightName, meterReadings, shutterSpeed, stopParts, type CameraSettings } from '../model/exposure';
 import type { Sun } from '../model/sun';
 import { COLOR_KIND_LABEL, colorKindOf, displayKelvin, hsToRgb, KIND_RANGE, lightColor, rgbCss, type ColorKind } from '../model/color';
@@ -798,7 +798,7 @@ function LightSection({
           </select>
         </label>
         <p className="hint-text">
-          {lightWatts(item).w} W{lightWatts(item).estimated ? ' (typical for this kind of light)' : ''}. Tap the power total at the bottom for every circuit's load.
+          {lightWatts(item).w} W{lightWatts(item).estimated ? (countedAs(item) ? ` (a stand-in, counted as ${countedAs(item)!.brand} ${countedAs(item)!.model})` : ' (typical for this kind of light)') : ''}. Tap the power total at the bottom for every circuit's load.
         </p>
       </Section>
     </>

@@ -12,7 +12,7 @@ import { isGoalPost } from './goalPost';
 import { gripStands, needsStand, STAND_NAME, standPlan, standInKg } from './stands';
 import type { GearKind, GearList } from './gearList';
 import { flagKg, flagName } from './blacks';
-import { lightWatts } from './power';
+import { countedAs, lightWatts } from './power';
 import type { Stand } from '../catalog/schema';
 import { sceneItems, type Project, type SceneDoc } from './project';
 
@@ -179,12 +179,14 @@ export function sceneCounts(scene: SceneDoc, rules = true): Counts {
           gear: { kind: 'fixture', id: f.id },
         });
       } else {
+        const real = countedAs(item);
+        const psu = real?.psu.external ? (real.psu.weightKg ?? 0) : 0;
         bump(c, {
-          key: `standin:${item.catalogId}`,
+          key: `standin:${item.catalogId}${real?.id === 'aputure.ls-600d-pro' ? ':600' : ''}`,
           dept: 'lighting',
           name: lib?.name ?? 'Light',
-          detail: 'stand-in: pick the real light',
-          unitKg: standInKg(item),
+          detail: real ? `stand-in, counted as ${real.brand} ${real.model}` : 'stand-in, typical for its kind',
+          unitKg: Math.round((standInKg(item) + psu) * 100) / 100,
           unitW: lightWatts(item).w,
           typical: true,
         });
@@ -356,7 +358,7 @@ export function equipmentWarnings(project: Project, lines: EquipmentLine[], gear
     }
   }
   const standIns = lines.filter((l) => l.key.startsWith('standin:')).reduce((n, l) => n + l.qty, 0);
-  if (standIns > 0) w.push(`${standIns} light${standIns > 1 ? 's are stand-ins' : ' is a stand-in'}: weight and power are typical for their kind until you pick the real fixture.`);
+  if (standIns > 0) w.push(`${standIns} light${standIns > 1 ? 's are stand-ins' : ' is a stand-in'}: weight and power are those of the light named on each line until you pick the real fixture.`);
   if (gearList) {
     for (const l of lines) {
       if (!l.gear || l.owned) continue;

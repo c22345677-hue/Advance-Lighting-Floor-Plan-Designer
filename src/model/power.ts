@@ -1,5 +1,6 @@
 // Power distribution: lights on circuits, each circuit's load against its breaker.
-import { itemFixture } from './gear';
+import type { Fixture } from '../catalog/schema';
+import { fixtureById, itemFixture } from './gear';
 import type { Item } from './types';
 
 /** Typical draw of stand-in lights (no catalogue fixture), W. */
@@ -30,11 +31,36 @@ const STAND_IN_W: Record<string, number> = {
   'generic.light.air-panel': 800,
 };
 
+/** A stand-in's lamp, W: what its kind typically has, or what it had before its modifier was swapped. */
+export const lampWatts = (i: Item): number => itemFixture(i)?.powerW ?? i.light?.lampW ?? STAND_IN_W[i.catalogId ?? ''] ?? 100;
+
+/** A real light of each stand-in's kind and size, to count its power and weight by. The catalogue has no tungsten, HMI, balloon or space light. */
+const COUNTED_AS: Record<string, string> = {
+  'led-panel': 'godox.ldx100bi',
+  'led-panel-2x1': 'nanlite.pavoslim-120c',
+  'led-panel-4x1': 'nanlux.tk-280b',
+  'soft-panel-large': 'nanlux.tk-450',
+  'mat-1x1': 'godox.fh50bi',
+  mat: 'godox.knowled-f200bi',
+  'tube-60': 'godox.tl60',
+  tube: 'godox.tl120',
+  'ring-light': 'godox.lr180',
+  pocket: 'aputure.mc-pro',
+  practical: 'aputure.accent-b7c',
+  'air-panel': 'godox.knowled-am800r-4-4',
+};
+export function countedAs(i: Item): Fixture | undefined {
+  if (i.kind !== 'light' || itemFixture(i)) return undefined;
+  const id = i.catalogId?.replace('generic.light.', '') ?? '';
+  if (/^cob(-|$)/.test(id)) return fixtureById(lampWatts(i) >= 500 ? 'aputure.ls-600d-pro' : 'aputure.ls-300d-ii');
+  return fixtureById(COUNTED_AS[id]);
+}
+
 /** A light's draw at its set intensity is not modelled: planning uses full power. */
 export function lightWatts(i: Item): { w: number; estimated: boolean } {
   const w = itemFixture(i)?.powerW;
   if (w != null) return { w, estimated: false };
-  return { w: i.light?.lampW ?? STAND_IN_W[i.catalogId ?? ''] ?? 100, estimated: true };
+  return { w: countedAs(i)?.powerW ?? lampWatts(i), estimated: true };
 }
 
 /** Plan to keep a circuit at or under this share of its breaker. */

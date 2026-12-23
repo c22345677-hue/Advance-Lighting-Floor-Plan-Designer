@@ -1,6 +1,7 @@
 // Which stand carries what. Lights go on the first stand that takes their weight and reaches their
 // height: a light stand, then two- and three-step combos, a wind-up, and a Long John Silver. Boards
 // and flags are on a C-stand, and frames of 6×6 and up on a combo stand at each side.
+import { countedAs } from './power';
 import { libraryItem } from '../library/items';
 import { isDome, modSize } from './emitter';
 import { itemFixture, itemLook, itemModifiers, standById } from './gear';
@@ -46,36 +47,25 @@ export const HEAVY_KG = 8;
 /** A soft light this wide catches air and pulls on its stand, whatever it weighs, cm. */
 const BIG_CM = 120;
 
-/** Typical weight of the stand-in lights, with the modifier that's part of them, kg. */
+/** Typical weight of the stand-in lights with no real one of their kind in the catalogue, kg. */
 const STAND_IN_KG: Record<string, number> = {
-  cob: 3.5,
-  'cob-fresnel': 5.8,
-  'cob-softbox': 7,
-  'cob-stripbox': 5,
-  'cob-lantern': 5,
-  'led-panel': 2.5,
-  'led-panel-2x1': 4,
-  'led-panel-4x1': 6,
-  'soft-panel-large': 10,
-  'mat-1x1': 1,
-  mat: 3,
-  'tube-60': 0.5,
-  tube: 1,
   fresnel: 4,
   'fresnel-2k': 9,
   'hmi-fresnel': 20,
   'hmi-par': 10,
   leko: 7.5,
-  'ring-light': 3,
-  pocket: 0.3,
-  practical: 1,
   balloon: 9,
   spacelight: 9,
-  'air-panel': 7,
 };
 
-/** A stand-in light by itself, kg: typical for its kind. */
-export const standInKg = (item: Item): number => STAND_IN_KG[item.catalogId?.replace('generic.light.', '') ?? ''] ?? 3;
+/** What's on the COB stand-ins' heads, kg. */
+const BUILT_ON_KG: Record<string, number> = { 'cob-softbox': 2.2, 'cob-stripbox': 1.5, 'cob-lantern': 1.5 };
+/** A stand-in light by itself, kg: what the real light it's counted as weighs (see power.ts), else typical for its kind. */
+export function standInKg(item: Item): number {
+  const id = item.catalogId?.replace('generic.light.', '') ?? '';
+  const kg = countedAs(item)?.weightKg;
+  return kg != null ? kg + (BUILT_ON_KG[id] ?? 0) : (STAND_IN_KG[id] ?? 3);
+}
 
 /** Head and modifiers, kg: from the catalogue, or a fair guess where it has no weight. */
 export function lightWeightKg(item: Item): { kg: number; estimated: boolean } {

@@ -187,7 +187,7 @@ export function EquipmentPanel({ project, scene, volts, gearList, onChange }: Pr
           <b>{(power.peakW / 1000).toFixed(2)} kW</b>
           <span className="stat-sub">
             {power.amps.toFixed(1)} A @ {volts} V{power.peakScene && scope === 'all' ? ` · ${power.peakScene}` : ''}
-            {power.typical ? ` · ${power.typical} at typical power` : ''}
+            {power.typical ? ` · ${power.typical} stand-in${power.typical > 1 ? 's' : ''}` : ''}
           </span>
         </div>
         <div className="stat-card">
