@@ -19,4 +19,13 @@ describe('camera view', () => {
     const f = cameraFrame(cam, [cam, person, light('in', 50, -100), light('behind', 0, 600), light('side', 600, 300)]);
     expect(f.inShot.map((g) => g.id)).toEqual(['in']);
   });
+
+  it('gives a flag the height it stands at in 3D, and an open floppy twice the cloth', () => {
+    const flag = (grip: Item['grip']): Item => ({ id: 'f', kind: 'grip', catalogId: 'generic.grip.floppy', pos: { x: 0, y: 0 }, rotationDeg: 0, grip });
+    const tall = (g: Item['grip']) => {
+      const ys = cameraFrame(cam, [cam, flag(g)]).shapes.find((s) => s.id === 'f')!.points.map((q) => q[1]);
+      return Math.max(...ys) - Math.min(...ys);
+    };
+    expect(tall({ floppy: true, turn: 'vertical' })).toBeGreaterThan(tall({}) * 1.5);
+  });
 });

@@ -395,11 +395,11 @@ function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: 
   // How to steer has to be readable the whole time: the window makes room for it, and folding ends it.
   useEffect(() => {
     if (!manual.on) return;
-    if (folded) return manual.setOn(false);
+    if (folded || cam.locked) return manual.setOn(false);
     onGrow();
     help.current?.closest('.camera-window')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [manual.on, folded]);
+  }, [manual.on, folded, cam.locked]);
   const [full, setFull] = useState(false);
   const shown = useRef<CameraViewer | null>(null);
   const name = displayLabel(cam, actors) || itemName(cam);

@@ -45,3 +45,15 @@ describe('groups', () => {
     expect(h.present.scenes[0]!.groups![0]).toEqual({ slot: 3, name: 'Key side', color: '#2fae55', ids: ['a', 'c'] });
   });
 });
+
+it('joining a stroke to a drawing hung on something leaves the drawing, and what hangs on it, in place', () => {
+  const p = newProject();
+  const drawing: Item = { id: 'd', kind: 'note', catalogId: 'generic.note.draw', pos: { x: 50, y: 0 }, rotationDeg: 0, attachedTo: { to: 'a', offset: { x: 50, y: 0 }, rotDeg: 0 }, note: { text: '', strokes: [[-10, 0, 10, 0]], strokeCm: 4 } };
+  const hung: Item = { ...chair('b', 60), attachedTo: { to: 'd', offset: { x: 10, y: 0 }, rotDeg: 0 } };
+  p.scenes[0]!.items = [chair('a', 0), drawing, hung];
+  const h = reducer({ past: [], present: p, future: [] }, { type: 'scene', sceneId: p.scenes[0]!.id, action: { type: 'merge', id: 'd', patch: { pos: { x: 50, y: 40 }, rotationDeg: 0 }, remove: [] } });
+  const at = (id: string) => h.present.scenes[0]!.items.find((i) => i.id === id)!;
+  expect(at('d').pos).toEqual({ x: 50, y: 40 });
+  expect(at('b').pos).toEqual({ x: 60, y: 0 });
+  expect(at('d').attachedTo!.offset).toEqual({ x: 50, y: 40 });
+});

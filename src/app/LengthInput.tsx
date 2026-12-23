@@ -29,10 +29,19 @@ export function LengthInput({ label, cm, min, max = Infinity, step = 1, disabled
           min={min}
           max={Number.isFinite(max) ? max : undefined}
           step={step}
-          value={Math.round(cm * 10) / 10}
+          value={draft ?? Math.round(cm * 10) / 10}
           disabled={disabled}
           title={title}
-          onChange={(e) => keep(Number(e.target.value) || min)}
+          onChange={(e) => {
+            // Followed live once it's a length that fits; "2" on the way to "240" is left alone.
+            const v = Number(e.target.value);
+            setDraft(e.target.value);
+            if (e.target.value && v >= min && v <= max) onCm(v);
+          }}
+          onBlur={() => {
+            if (draft != null && draft !== '' && Number.isFinite(Number(draft))) keep(Number(draft));
+            setDraft(null);
+          }}
         />
         <span className="unit">cm</span>
       </span>

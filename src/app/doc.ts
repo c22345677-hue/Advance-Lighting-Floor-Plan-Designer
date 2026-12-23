@@ -100,6 +100,8 @@ function movedBy(a: SceneAction): Set<string> {
 
 function editScene(s: SceneDoc, a: SceneAction): SceneDoc {
   const moved = movedBy(a);
+  // A joined drawing has a new middle: it, and what hangs on it, stay where they are.
+  if (a.type === 'merge') for (const i of [...s.setItems, ...s.items]) if (i.id === a.id || i.attachedTo?.to === a.id) moved.add(i.id);
   return settleAttachments(regrip(s, applyEdit(s, a), moved), moved);
 }
 
@@ -131,7 +133,7 @@ function applyEdit(s: SceneDoc, a: SceneAction): SceneDoc {
     }
     case 'merge': {
       const gone = new Set(a.remove);
-      const keep = (list: Item[]) => list.filter((i) => !gone.has(i.id)).map((i) => (i.id === a.id ? { ...i, ...a.patch } : i));
+      const keep = (list: Item[]) => releaseChildren(list.filter((i) => !gone.has(i.id)).map((i) => (i.id === a.id ? { ...i, ...a.patch } : i)), gone);
       return { ...s, setItems: keep(s.setItems), items: keep(s.items) };
     }
     case 'clear':

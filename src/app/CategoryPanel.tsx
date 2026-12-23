@@ -34,7 +34,7 @@ interface Props {
   kind: ProjectKind;
   gear: GearScope;
   onSelect: (id: string) => void;
-  onDelete: (id: string) => void;
+  onDelete?: (id: string) => void;
   onPlace: (req: PlaceRequest) => void;
   onPlaceActor: (id: string) => void;
   onNewPerson: (role: CastRole) => void;
@@ -120,7 +120,7 @@ function Section({ title, children, count }: { title: string; children: React.Re
   );
 }
 
-function SceneList({ items, all, actors, empty, onSelect, onDelete }: { items: Item[]; all: Item[]; actors: Actor[]; empty: string; onSelect: (id: string) => void; onDelete: (id: string) => void }) {
+function SceneList({ items, all, actors, empty, onSelect, onDelete }: { items: Item[]; all: Item[]; actors: Actor[]; empty: string; onSelect: (id: string) => void; onDelete?: (id: string) => void }) {
   if (items.length === 0) return <p className="hint-text">{empty}</p>;
   return (
     <ul className="row-list">
@@ -142,7 +142,7 @@ function SceneList({ items, all, actors, empty, onSelect, onDelete }: { items: I
               </span>
               {i.locked && <span className="row-meta muted">Locked</span>}
             </button>
-            {i.kind === 'note' && !i.locked && (
+            {i.kind === 'note' && !i.locked && onDelete && (
               <button className="icon-btn danger" onClick={() => onDelete(i.id)} aria-label={`Delete ${listName(i, all, actors)}`} title="Delete (undo brings it back)">
                 <IconTrash />
               </button>

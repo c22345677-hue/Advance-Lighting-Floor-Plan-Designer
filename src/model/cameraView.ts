@@ -3,8 +3,10 @@
 // plus a list of gear that's in shot.
 import { headroomPitchDeg } from './framing';
 import { libraryItem } from '../library/items';
+import { blackCloth, clothHeights } from './blacks';
 import { itemLook } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
+import { WALL_HEIGHT_CM as SET_HEIGHT_CM } from './scene3d';
 import { lightSource } from './shadows';
 import type { Item, Vec2 } from './types';
 import { wallSegments } from './walls';
@@ -101,7 +103,11 @@ export function cameraFrame(cam: Item, items: readonly Item[], labelOf: (i: Item
       box(i, 'light', i.pos, Math.min(look.w, 120), h - 20, h + 15, true);
     } else if (i.kind === 'grip') {
       if (look.shape === 'stand' || look.shape === 'sandbag') box(i, 'stand', i.pos, look.shape === 'stand' ? 10 : 40, 0, look.shape === 'stand' ? 160 : 15, true);
-      else box(i, 'grip', i.pos, look.w, look.shape === 'flag' ? 120 : 30, look.shape === 'flag' ? 180 : 30 + look.w, true);
+      else {
+        const cloth = blackCloth(i);
+        const [h0, h1] = cloth ? clothHeights(cloth, SET_HEIGHT_CM) : [30, 30 + look.w];
+        box(i, 'grip', i.pos, look.w, h0, h1, true);
+      }
     } else if (i.kind === 'camera') {
       box(i, 'camera', i.pos, 30, 0, 150, true);
     } else if (look.shape === 'prop') {

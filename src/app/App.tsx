@@ -1,6 +1,7 @@
 import { adoptImages, imageIds, imagesOf, putImage, sweepImages, toJpeg } from './images';
 import { askToKeep, backupDue, backupLabel, backupOf, forgetBackup, noteChange, noteSaved, putOff, type Backup } from './backup';
 import type { PdfPages } from './pdf';
+import type { Trace } from '../model/trace';
 import { isPdf, pdfPage, traceImage } from './traceFile';
 import { GestureSheet } from './GestureSheet';
 import { LooksMenu } from './LooksMenu';
@@ -353,7 +354,12 @@ export function App() {
   /** Select mode (for touch): taps add to the selection or take out, a drag boxes more in. */
   const [pickMode, setPickMode] = useState(false);
   /** Selected items (box-select and Shift+click select several). */
-  const [selection, setSelection] = useState<string[]>([]);
+  const [picked, setSelection] = useState<string[]>([]);
+  // Never anything that's gone (undone, deleted, in another scene), not even for one drawing of the screen.
+  const selection = useMemo(() => {
+    const there = picked.filter((id) => items.some((i) => i.id === id));
+    return there.length === picked.length ? picked : there;
+  }, [picked, items]);
   const selected = selection.length === 1 ? selection[0]! : null;
   /** The side panel shows the selection's settings only when asked (right-click, Configure, a list row); otherwise it stays on adding. */
   const [configuring, setConfiguring] = useState(false);
@@ -669,8 +675,8 @@ export function App() {
   useEffect(() => {
     // Selection only lives inside the active category and scene.
     const keep = selection.filter((id) => items.some((i) => i.id === id && inMode(i, mode)));
-    if (keep.length !== selection.length) setSelection(keep);
-  }, [selection, items, mode]);
+    if (keep.length !== picked.length) setSelection(keep);
+  }, [picked, selection, items, mode]);
 
   const activeList = gearLists.find((l) => l.id === project.gearListId) ?? null;
   const usage = useMemo(() => gearUsage(items), [items]);
@@ -1051,6 +1057,8 @@ export function App() {
       if (was?.pdf && was.pdf !== t?.pdf) was.pdf.close();
       return t;
     });
+  // The picture being traced belongs to its scene.
+  useEffect(() => setTracing(null), [scene.id]);
   const startTrace = async (file: File) => {
     leaveWalls();
     setDrawingState(false);
@@ -1061,6 +1069,11 @@ export function App() {
     try {
       if (isPdf(file)) pdf = await (await import('./pdf')).openPdf(await file.arrayBuffer());
       const src = pdf ? await pdfPage(pdf, 1, uid()) : await traceImage(file, uid());
+      if (traceNow.current.sceneId !== scene.id) {
+        // Gone to another scene meanwhile.
+        pdf?.close();
+        return setToast(null);
+      }
       const v = view ?? { x: 0, y: 0, scale: 1 };
       const f = freeArea(size.width, size.height);
       // As big as fits what's free on screen, until its scale is set.
@@ -1074,17 +1087,24 @@ export function App() {
       setToast("Couldn't open that. Use a PDF, or a JPEG or PNG picture.");
     }
   };
+  /** What's being traced now: a page takes a moment, and by then it may be moved, put away or another scene's. */
+  const traceNow = useRef<{ pdf?: PdfPages; trace?: Trace; sceneId: string }>({ sceneId: scene.id });
+  traceNow.current = { pdf: tracing?.pdf, trace: scene.trace, sceneId: scene.id };
   const tracePage = async (n: number) => {
     const t = tracing;
     if (!t?.pdf || !scene.trace) return;
     setTracing({ ...t, page: n, busy: true });
     try {
       const src = await pdfPage(t.pdf, n, uid());
-      sd({ type: 'trace', trace: { ...scene.trace, imageId: src.imageId, ratio: src.ratio } });
+      const now = traceNow.current;
+      if (now.pdf !== t.pdf || !now.trace) return;
+      sd({ type: 'trace', trace: { ...now.trace, imageId: src.imageId, ratio: src.ratio } });
+      setTracing({ ...t, page: n, busy: false });
     } catch {
+      if (traceNow.current.pdf !== t.pdf) return;
       setToast("Couldn't read that page.");
+      setTracing({ ...t, busy: false });
     }
-    setTracing({ ...t, page: n, busy: false });
   };
 
   // ---- Shot list ----
@@ -2025,7 +2045,7 @@ export function App() {
                   configure(id);
                   showItem(id);
                 }}
-                onDelete={(id) => {
+                onDelete={prefs.layers?.notes?.locked ? undefined : (id) => {
                   sd({ type: 'delete', ids: [id] });
                   setSelection(selection.filter((s) => s !== id));
                 }}

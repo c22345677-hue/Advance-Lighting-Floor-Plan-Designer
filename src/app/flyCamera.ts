@@ -113,7 +113,9 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
     const typing = (e: Event) => !!(e.target as HTMLElement | null)?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, select');
     // Ahead of the app's own shortcuts (W is also the Move tool).
     const down = (e: KeyboardEvent) => {
-      if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+      // Esc always ends it, whatever was clicked last.
+      if (typing(e) && e.key !== 'Escape') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       fast = e.shiftKey;
       if (e.key === 'Escape') stop();
       else if (KEYS.has(e.key.toLowerCase())) {

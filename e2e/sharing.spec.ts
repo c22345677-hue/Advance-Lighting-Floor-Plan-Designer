@@ -5,11 +5,12 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAFCAIAAADzBuo/AAAAEklEQVR
 const PDF = Buffer.from(
   `%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
-2 0 obj<</Type/Pages/Kids[3 0 R 3 0 R]/Count 2>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R 5 0 R]/Count 2>>endobj
 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 200]/Contents 4 0 R>>endobj
 4 0 obj<</Length 33>>stream
 4 w 100 50 200 100 re S
 endstream endobj
+5 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]/Contents 4 0 R>>endobj
 trailer<</Root 1 0 R>>
 `,
 );
@@ -72,6 +73,8 @@ for (const [kind, file] of [
       await expect(bar).toContainText('Page 1 of 2');
       await bar.getByRole('button', { name: 'Next page' }).click();
       await expect(bar).toContainText('Page 2 of 2');
+      await expect(page.getByText("Couldn't read that page.")).toHaveCount(0);
+      await expect.poll(() => scaleOf(page)).toContain('"ratio":1,'); // the second page's own shape
     }
     await bar.getByRole('button', { name: 'Done' }).click();
     await expect.poll(() => scaleOf(page)).toContain('"scaled":true');

@@ -1158,9 +1158,9 @@ export class CameraViewer {
     let shadow: ShadowGenerator | undefined;
     if (shadows && (spot || this.q.softShadows)) {
       shadow = new ShadowGenerator(this.q.shadowMap, light);
-      shadow.bias = 0.0008;
+      shadow.bias = 0.002;
       // Small: this shrinks what casts the shadow, and light would leak round a nose or an eyelid.
-      shadow.normalBias = 0.015;
+      shadow.normalBias = 0.03;
       if (grade === 'hard') {
         // Hard light: crisp shadow edges.
         shadow.usePercentageCloserFiltering = true;
