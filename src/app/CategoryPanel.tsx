@@ -379,12 +379,6 @@ export function CategoryPanel(props: Props) {
       return (
         <>
           <SceneSettings />
-          <Section title="Props">
-            <AddGrid category="props" onPlace={onPlace} />
-          </Section>
-          <Section title="Set & props in this scene" count={others.length}>
-            {list('Nothing yet.', others)}
-          </Section>
           <Section title={kind === 'doc' ? 'People' : 'Cast'} count={actors.length}>
             <p className="hint-text">
               {kind === 'doc' ? 'Interviewees and interviewers' : 'Actors'} belong to the project and look the same in every scene.
@@ -420,6 +414,12 @@ export function CategoryPanel(props: Props) {
                 + Crew
               </button>
             </div>
+          </Section>
+          <Section title="Props">
+            <AddGrid category="props" onPlace={onPlace} />
+          </Section>
+          <Section title="Set & props in this scene" count={others.length}>
+            {list('Nothing yet.', others)}
           </Section>
           <Section title="Build set">
             {props.wallTool ? (
