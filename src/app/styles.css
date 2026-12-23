@@ -3115,8 +3115,8 @@ kbd {
     gap: 2px;
   }
   .camera-window-head .icon-btn {
-    min-width: 36px;
-    width: 36px;
+    min-width: 34px;
+    width: 34px;
     padding: 0;
   }
   /* Flying one: the picture and how to steer take all the room. */
