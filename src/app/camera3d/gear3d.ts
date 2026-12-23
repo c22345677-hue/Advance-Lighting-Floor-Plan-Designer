@@ -1,6 +1,7 @@
 // Models of the lighting gear for the camera views: each kind of fixture with its modifiers,
 // yoke and stand, grip arms and the camera on its tripod. A fixture's origin is where it sits on
 // the plan at its rigged height; it faces +z.
+import type { StandKind } from '../../model/stands';
 import { clothSpan, FLOPPY_LEAN_DEG, type BlackCloth } from '../../model/blacks';
 import type { LightStyle } from '../../model/emitter';
 import type { ModifierType } from '../../catalog/schema';
@@ -718,20 +719,36 @@ export function fixtureModel(f: FixtureSpec): Fixture {
   return { head: k.done(), yoke: y.done(), pivot, drop, behind, hung: f.make === 'spacelight', lamp: f.style === 'practical', gel, face, doors };
 }
 
-/** A light stand up to `h` cm: tripod legs with braces, three sections with their collars. */
-export function standModel(h: number, kind: 'light' | 'c' | 'combo' | 'lamp' = 'light'): Model {
+/** How each stand is built: how far its legs reach, how thick it is, where the legs meet, its sections, its wheels' size, and whether it's wound up. */
+const BUILD: Record<Exclude<StandKind, 'c'>, { R: number; fat: number; collar: number; sections: number; wheel?: number; crank?: boolean }> = {
+  light: { R: 48, fat: 1, collar: 56, sections: 3 },
+  low: { R: 40, fat: 1, collar: 34, sections: 2 },
+  combo: { R: 62, fat: 1.35, collar: 74, sections: 3 },
+  combo3: { R: 66, fat: 1.45, collar: 80, sections: 4 },
+  'low-combo': { R: 60, fat: 1.35, collar: 50, sections: 3 },
+  windup: { R: 88, fat: 1.9, collar: 92, sections: 3, wheel: 12, crank: true },
+  'low-windup': { R: 65, fat: 1.9, collar: 68, sections: 3, wheel: 12, crank: true },
+  'long-john': { R: 104, fat: 3, collar: 112, sections: 3, wheel: 27, crank: true },
+  jumbo: { R: 105, fat: 2.6, collar: 120, sections: 5, wheel: 16, crank: true },
+  'hi-hi': { R: 78, fat: 1.7, collar: 104, sections: 4, wheel: 15 },
+};
+const RISES: Record<number, number[]> = { 2: [0.62, 1], 3: [0.42, 0.72, 1], 4: [0.34, 0.58, 0.8, 1], 5: [0.3, 0.5, 0.68, 0.85, 1] };
+
+/** A stand up to `h` cm: its legs with their braces, and its sections with their collars. */
+export function standModel(h: number, kind: StandKind | 'lamp' = 'light'): Model {
   const k = new Kit();
   if (kind === 'lamp') {
     k.group([0, 0, 0], [-90, 0, 0], () => k.turned('steel', [0, 0, 0], [[0, 0], [13, 0], [13, 1.2], [3, 2.6], [1, 4], [1, Math.max(5, h)], [0, Math.max(5, h)]], 32));
     return k.done();
   }
   const c = kind === 'c';
-  const combo = kind === 'combo';
-  const fat = combo ? 1.35 : 1;
-  // C-stands and combos are chromed steel, light stands black aluminium.
-  const stuff: Stuff = kind === 'light' ? 'metal' : 'silver';
-  const collar = Math.min(h * 0.5, c ? 24 : combo ? 74 : 56);
-  const low = c ? 0 : collar * (combo ? 0.46 : 0.34);
+  const { R, fat, collar: full, sections, wheel = 0, crank = false } = kind === 'c' ? { R: 45, fat: 1, collar: 24, sections: 3 } : BUILD[kind];
+  // Light stands are black aluminium, the rest chromed steel; the Long John's base is painted black.
+  const black = kind === 'light' || kind === 'low';
+  const stuff: Stuff = black ? 'metal' : 'silver';
+  const legs: Stuff = kind === 'long-john' ? 'black' : stuff;
+  const collar = Math.min(h * 0.5, full);
+  const low = c ? 0 : collar * (black ? 0.34 : 0.46);
   for (const [i, a] of [90, 210, 330].entries()) {
     const x = Math.cos((a * Math.PI) / 180);
     const z = Math.sin((a * Math.PI) / 180);
@@ -742,30 +759,50 @@ export function standModel(h: number, kind: 'light' | 'c' | 'combo' | 'lamp' = '
       const knee = foot - 2.5 - y * 0.42;
       k.path(stuff, [[x * 2, y, z * 2], [x * (knee - 3), y, z * (knee - 3)], [x * knee, y - 1.6, z * knee], [x * foot, 1.6, z * foot]], 2.6);
       k.rod('rubber', [x * (foot - 0.5), 2.4, z * (foot - 0.5)], [x * (foot + 0.4), 0, z * (foot + 0.4)], 3);
-    } else {
-      // Straight legs from the upper collar, each held by a brace from the lower one.
-      const R = combo ? 62 : 48;
-      k.rod(stuff, [x * 3, collar, z * 3], [x * R, 1.8, z * R], 2 * fat);
-      const t = combo ? 0.56 : 0.5;
-      k.rod(combo ? 'metal' : stuff, [x * 3, low, z * 3], [x * (3 + (R - 3) * t), collar + (1.8 - collar) * t, z * (3 + (R - 3) * t)], 1.5 * fat);
-      k.rod('rubber', [x * (R - 1), 3, z * (R - 1)], [x * (R + 0.6), 0, z * (R + 0.6)], 2.8 * fat);
+      continue;
     }
+    // Straight legs from the upper collar, each held by a brace from the lower one.
+    const foot = Math.max(1.8, wheel + 2);
+    k.rod(legs, [x * 3, collar, z * 3], [x * R, foot, z * R], 2 * fat);
+    const t = black ? 0.5 : 0.56;
+    k.rod(black ? stuff : 'metal', [x * 3, low, z * 3], [x * (3 + (R - 3) * t), collar + (foot - collar) * t, z * (3 + (R - 3) * t)], 1.5 * fat);
+    if (wheel) {
+      // A castor: its fork, and the wheel in it with its hub and brake.
+      const w = wheel * 0.3;
+      k.rod('steel', [x * R, foot + 2, z * R], [x * R, wheel * 0.9, z * R], 1.8 * Math.min(2, fat));
+      for (const s of [-1, 1]) k.rod('steel', [x * R - z * w * 0.75 * s, wheel, z * R + x * w * 0.75 * s], [x * R - z * w * 0.75 * s, wheel / 2, z * R + x * w * 0.75 * s], 1.4);
+      k.rod('rubber', [x * R - (z * w) / 2, wheel / 2, z * R + (x * w) / 2], [x * R + (z * w) / 2, wheel / 2, z * R - (x * w) / 2], wheel, wheel, 24);
+      k.rod('steel', [x * R - z * w * 0.6, wheel / 2, z * R + x * w * 0.6], [x * R + z * w * 0.6, wheel / 2, z * R - x * w * 0.6], wheel * 0.4, wheel * 0.4, 16);
+    } else k.rod('rubber', [x * (R - 1), 3, z * (R - 1)], [x * (R + 0.6), 0, z * (R + 0.6)], 2.8 * fat);
   }
-  const s = [0.42, 0.72, 1].map((t) => Math.max(collar + 4, h * t));
+  const s = RISES[sections]!.map((t) => Math.max(collar + 4, h * t));
   let y = c ? collar - 12 : low - 6;
-  [c ? 3.2 : 3.5, c ? 2.6 : 2.9, c ? 2 : 2.3].forEach((d, i) => {
-    k.rod(stuff, [0, y, 0], [0, s[i]!, 0], d * fat, d * fat, 16);
-    if (i < 2 && s[i]! < h - 1) {
-      // Where each riser locks: a collar with its T-handle.
-      k.rod(c || combo ? 'steel' : 'black', [0, s[i]! - 6, 0], [0, s[i]!, 0], (d + 1.5) * fat, (d + 1.5) * fat, 16);
-      const turn = i ? -1 : 1;
-      k.rod('steel', [0, s[i]! - 3, 0], [turn * 4.6 * fat, s[i]! - 3, 0], 1.1);
-      k.rod('black', [turn * 4.8 * fat, s[i]! - 5.4, 0], [turn * 4.8 * fat, s[i]! - 0.6, 0], 1.5);
+  const [d0, d1] = c ? [3.2, 2] : [3.5, 2.3];
+  s.forEach((top, i) => {
+    const d = d0! + ((d1! - d0!) * i) / (sections - 1);
+    k.rod(stuff, [0, y, 0], [0, top, 0], d * fat, d * fat, 16);
+    if (i < sections - 1 && top < h - 1) {
+      // Where each riser locks: a collar with its T-handle (wound-up ones have none).
+      k.rod(black ? 'black' : 'steel', [0, top - 6, 0], [0, top, 0], (d + 1.5) * fat, (d + 1.5) * fat, 16);
+      if (!crank) {
+        const turn = i % 2 ? -1 : 1;
+        k.rod('steel', [0, top - 3, 0], [turn * 4.6 * fat, top - 3, 0], 1.1);
+        k.rod('black', [turn * 4.8 * fat, top - 5.4, 0], [turn * 4.8 * fat, top - 0.6, 0], 1.5);
+      }
     }
-    y = s[i]! - 4;
+    y = top - 4;
   });
+  if (crank && s[0]! > collar + 8) {
+    // The gearbox on the bottom column, with its handle.
+    const at = Math.min(s[0]! - 8, collar + 16);
+    const out = 2.2 * fat;
+    k.box('black', [0, at, out + 3], [9 + fat * 2, 13 + fat * 2, 8 + fat], 1.4);
+    k.rod('steel', [0, at, out + 4], [6 + fat * 2.4, at, out + 4], 2);
+    k.rod('steel', [6 + fat * 2.4, at, out + 4], [6 + fat * 2.4, at - 15, out + 8], 1.6);
+    k.rod('black', [6 + fat * 2.4, at - 15, out + 8], [15 + fat * 2.4, at - 15, out + 8], 3);
+  }
   if (c) k.rod('steel', [0, collar - 12, 0], [0, collar + 2, 0], 4.4, 4.4, 16);
-  else for (const v of [collar, low]) k.rod(combo ? 'steel' : 'black', [0, v - 2, 0], [0, v + 2.5, 0], 6 * fat, 6 * fat, 16);
+  else for (const v of [collar, low]) k.rod(black ? 'black' : 'steel', [0, v - 2, 0], [0, v + 2.5, 0], 6 * fat, 6 * fat, 16);
   return k.done();
 }
 

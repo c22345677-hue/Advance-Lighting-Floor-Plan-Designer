@@ -44,7 +44,7 @@ import { isGoalPost, offPole, poleCm, POLE_CM, POST_HEIGHT_CM, postHeightCm } fr
 import { isRug, RUG_COLORS, RUG_PATTERNS, rugOf, type RugPattern } from '../model/rugs';
 import { rugCanvas } from './RugShape';
 import { isLying, offProp, propUnder, takePose } from '../model/poses';
-import { gripStands, HEAVY_KG, lightWeightKg, STAND_NAME, standKind } from '../model/stands';
+import { gripStands, lightWeightKg, STAND_NAME, standKind } from '../model/stands';
 import { BlackPreview } from './BlackPreview';
 import { LightPreview } from './LightPreview';
 import { isBlack } from '../model/blacks';
@@ -781,7 +781,7 @@ function LightSection({
         )}
       </Section>
 
-      <ShadowSection item={item} sceneItems={sceneItems} setLight={setLight} />
+      <ShadowSection item={item} sceneItems={sceneItems} />
 
       <Section title="Power">
         <label className="field">
@@ -1266,7 +1266,7 @@ const HARDNESS_TEXT = {
 };
 
 /** How this light's shadows look, and why; its height sets how long they are. */
-function ShadowSection({ item, sceneItems, setLight }: { item: Item; sceneItems: Item[]; setLight: (p: Partial<LightProps>) => void }) {
+function ShadowSection({ item, sceneItems }: { item: Item; sceneItems: Item[] }) {
   const src = lightSource(item, sceneItems);
   if (!src) return null;
   return (
@@ -1277,18 +1277,6 @@ function ShadowSection({ item, sceneItems, setLight }: { item: Item; sceneItems:
         {diffusionText(src) ?? ''} Softness comes from how big the source looks from the subject: bigger or closer is softer, smaller or farther is harder.
         {src.frameId ? ' Bring the frame closer to the subject, or pull the light back to fill it, to soften.' : ''}
       </p>
-      <label className="field">
-        <span className="field-label">Height</span>
-        <LengthInput
-          label="Light height"
-          cm={src.heightCm}
-          min={20}
-          step={10}
-          disabled={!!item.light?.onPole}
-          title={item.light?.onPole ? 'Set by the goal post it hangs on' : undefined}
-          onCm={(v) => setLight({ heightCm: v })}
-        />
-      </label>
       <p className="hint-text">Lower lights make longer shadows. Anything taller than the light (walls, flags) shadows to the end of the beam.</p>
     </Section>
   );
@@ -1547,8 +1535,6 @@ function GoalPostSection({ item, sceneItems, onUpdate, onSlideEnd }: Pick<Props,
 function RigSection({ item, setLight }: { item: Item; setLight: (p: Partial<LightProps>) => void }) {
   const rig = rigOf(item);
   const spec = rig && RIGS[rig.type];
-  const on = standKind(item);
-  const { kg: weight, estimated } = lightWeightKg(item);
   return (
     <Section title="Grip / stand">
       <label className="field">
@@ -1566,12 +1552,6 @@ function RigSection({ item, setLight }: { item: Item; setLight: (p: Partial<Ligh
           ))}
         </select>
       </label>
-      {on && (
-        <p className="hint-text" id="stand-kind">
-          {STAND_NAME[on]} for {estimated ? 'about ' : ''}
-          {weight} kg{on === 'combo' && weight < HEAVY_KG && !rig && !item.light?.standId ? ' (a big soft light)' : ''}.
-        </p>
-      )}
       {rig && spec && (
         <>
           <div className="field">
@@ -1622,7 +1602,7 @@ function StandSection({ item, gear, setLight }: { item: Item; gear: GearScope; s
   return (
     <Section title="Stand">
       <select value={current?.id ?? ''} onChange={(e) => setLight({ standId: e.target.value || undefined })} aria-label="Stand">
-        <option value="">No model picked</option>
+        <option value="">Automatic: {STAND_NAME[standKind({ ...item, light: { ...item.light, standId: undefined } }) ?? 'light']}</option>
         {options.map((s) => (
           <option key={s.id} value={s.id}>
             {s.brand} {s.model} · {kg(s.weightKg)} · max {kg(s.loadCapacityKg)} · {s.maxHeightCm == null ? '? cm' : small(s.maxHeightCm)}

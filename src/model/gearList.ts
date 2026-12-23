@@ -1,5 +1,6 @@
 // Job gear list: the fixtures, modifiers and stands available on a job, with quantities.
 // Saved lists are reusable across projects; a project points at the one it uses.
+import { standPlan } from './stands';
 import type { Item } from './types';
 
 export type GearKind = 'fixture' | 'modifier' | 'stand';
@@ -26,7 +27,8 @@ export function gearUsage(items: readonly Item[]): Map<string, number> {
     if (i.kind !== 'light') continue;
     if (i.catalogId && !i.catalogId.startsWith('generic.')) bump(key('fixture', i.catalogId));
     for (const m of i.light?.modifierIds ?? []) if (!m.startsWith('generic.')) bump(key('modifier', m));
-    if (i.light?.standId) bump(key('stand', i.light.standId));
+    const stand = i.kind === 'light' && standPlan(i)?.picked;
+    if (stand) bump(key('stand', stand.id));
   }
   return used;
 }

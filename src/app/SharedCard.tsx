@@ -1,6 +1,7 @@
 // On a shared plan: tap anything to read how it's set.
+import { standPlan } from '../model/stands';
 import { lightColor } from '../model/color';
-import { itemFixture, itemModifiers, standById } from '../model/gear';
+import { itemFixture, itemModifiers } from '../model/gear';
 import { DEFAULT_LENS_MM } from '../model/lens';
 import { lightSource } from '../model/shadows';
 import type { Actor, Item } from '../model/types';
@@ -19,8 +20,8 @@ export function SharedCard({ item, items, actors, onClose }: { item: Item; items
     rows.push(['Level', `${Math.round(l?.intensityPct ?? 100)}%`], ['Colour', lightColor(item).label]);
     const src = lightSource(item, items);
     if (src) rows.push(['Height', small(src.heightCm)]);
-    const stand = standById(l?.standId);
-    if (stand) rows.push(['Stand', `${stand.brand} ${stand.model}`]);
+    const stand = standPlan(item);
+    if (stand) rows.push(['Stand', stand.name]);
     if (l?.circuit) rows.push(['Circuit', l.circuit]);
   }
   if (item.kind === 'camera') rows.push(['Lens', `${item.camera?.focalMm ?? DEFAULT_LENS_MM} mm`], ['Height', small(item.camera?.heightCm ?? 150)]);

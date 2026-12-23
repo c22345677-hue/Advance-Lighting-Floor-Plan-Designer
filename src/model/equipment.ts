@@ -7,9 +7,9 @@
 import { rigOf } from './rig';
 import { fabricById } from '../library/fabrics';
 import { libraryItem } from '../library/items';
-import { itemFixture, modifierById, powerTotals, standById, standCheck } from './gear';
+import { itemFixture, modifierById, powerTotals, standById } from './gear';
 import { isGoalPost } from './goalPost';
-import { gripStands, needsStand, standKind } from './stands';
+import { gripStands, needsStand, STAND_NAME, standPlan } from './stands';
 import type { GearKind, GearList } from './gearList';
 import { sceneItems, type Project, type SceneDoc } from './project';
 
@@ -44,7 +44,15 @@ export interface LineInfo {
 const STOCK = {
   sandbag: { name: 'Sandbag', dept: 'grip' },
   'c-stand': { name: 'C-stand', dept: 'grip' },
-  'combo-stand': { name: 'Combo stand', dept: 'grip' },
+  'combo-stand': { name: STAND_NAME.combo, dept: 'grip' },
+  'combo3-stand': { name: STAND_NAME.combo3, dept: 'grip' },
+  'low-combo-stand': { name: STAND_NAME['low-combo'], dept: 'grip' },
+  'windup-stand': { name: STAND_NAME.windup, dept: 'grip' },
+  'low-windup-stand': { name: STAND_NAME['low-windup'], dept: 'grip' },
+  'long-john-stand': { name: STAND_NAME['long-john'], dept: 'grip' },
+  'jumbo-stand': { name: STAND_NAME.jumbo, dept: 'grip' },
+  'hi-hi-stand': { name: STAND_NAME['hi-hi'], dept: 'grip' },
+  'low-stand': { name: STAND_NAME.low, dept: 'grip' },
   'c-stand-arm': { name: 'C-stand grip arm + head', dept: 'grip' },
   'boom-arm': { name: 'Boom arm + counterweight', dept: 'grip' },
   'menace-arm': { name: 'Menace arm kit', dept: 'grip' },
@@ -171,15 +179,15 @@ export function sceneCounts(scene: SceneDoc, rules = true): Counts {
       }
       const hung = !!item.light?.onPole;
       if (hung) bump(c, stock('pipe-clamp'));
-      const s = hung ? undefined : standById(item.light?.standId);
+      const on = standPlan(item);
+      const s = on?.picked;
       if (s) bump(c, { key: `stand:${s.id}`, dept: 'grip', name: `${s.brand} ${s.model}`, unitKg: s.weightKg, gear: { kind: 'stand', id: s.id } });
       const rig = rigOf(item);
       if (rig) bump(c, stock(rig.type === 'c-arm' ? 'c-stand-arm' : rig.type === 'boom' ? 'boom-arm' : 'menace-arm'));
       if (rules) {
         bump(c, stock('stinger-10m'));
         if (needsStand(item)) {
-          // Arms go on the stand that carries them, heavy and big lights on a combo.
-          if (!s) bump(c, stock(({ light: 'light-stand', c: 'c-stand', combo: 'combo-stand' } as const)[standKind(item) ?? 'light']));
+          if (!s) bump(c, stock(`${on?.kind ?? 'light'}-stand`));
           bump(c, stock('sandbag'), rig?.type === 'menace' ? 4 : 2);
         }
       }
@@ -319,9 +327,12 @@ export function equipmentWarnings(project: Project, lines: EquipmentLine[], gear
   const w: string[] = [];
   for (const s of project.scenes.filter((x) => !sceneIds || sceneIds.includes(x.id))) {
     for (const i of sceneItems(s)) {
-      if (i.kind === 'light' && standCheck(i) === 'over') {
-        w.push(`${s.name}: ${i.light?.unitId ?? 'a light'} is too heavy for its stand.`);
-      }
+      if (i.kind !== 'light') continue;
+      const on = standPlan(i);
+      const who = `${s.name}: ${i.light?.unitId ?? 'a light'}`;
+      if (on?.unfit?.why === 'heavy') w.push(`${who} is too heavy for its stand (${on.unfit.stand.model}), so it's on a ${on.name.toLowerCase()}.`);
+      if (on?.short === 'heavy') w.push(`${who} is too heavy for any stand: hang it from truss or a crane.`);
+      if (on?.short === 'tall') w.push(`${who} is higher than any stand that carries it goes.`);
     }
   }
   const standIns = lines.filter((l) => l.key.startsWith('standin:')).reduce((n, l) => n + l.qty, 0);

@@ -17,6 +17,7 @@
 //
 // Around the set is grey air, as bright as the exposure makes it; the floor, with the
 // plan's grid on it, fades out into it.
+import type { StandKind } from '../../model/stands';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { Camera } from '@babylonjs/core/Cameras/camera';
@@ -890,7 +891,7 @@ export class CameraViewer {
       this.place(l.id, 'pipe clamp', this.model('pipe clamp', pipeClamp), this.nodeAt(`${l.id}-clamp`, pole, rad(body.poleDeg ?? 0), root), add);
       return;
     }
-    if (rig) return this.arm(l.id, rig, body.stand === 'c' ? 'c' : 'combo', hold.add(new Vector3(0, f.behind ? 0 : f.drop / 100, 0)), f.behind ? (h / 200) * Math.cos(pitch) + 0.06 : 0.04, root, add);
+    if (rig) return this.arm(l.id, rig, body.stand ?? 'combo', hold.add(new Vector3(0, f.behind ? 0 : f.drop / 100, 0)), f.behind ? (h / 200) * Math.cos(pitch) + 0.06 : 0.04, root, add);
     if (f.hung) return this.rod(`${l.id}-line`, hold.add(new Vector3(0, f.drop / 100, 0)), hold.add(new Vector3(0, f.drop / 100 + 4, 0)), 0.008, 'steel', add);
     const top = Math.max(5, Math.round(hold.y * 100 - (f.behind ? 0 : f.drop)));
     const kind = f.lamp ? 'lamp' : (body.stand ?? 'light');
@@ -902,7 +903,7 @@ export class CameraViewer {
   /** An arm over a light: the stand off to one side, the grip head, the arm (with a sandbag on
    *  the far end of long ones) and the short drop the light hangs from. `at`: the top of the
    *  fixture's mount; `up`: how far above it the arm's end is, metres. */
-  private arm(id: string, rig: NonNullable<NonNullable<Light3D['body']>['rig']>, kind: 'c' | 'combo', at: Vector3, up: number, root: TransformNode, add: (m: Mesh) => void) {
+  private arm(id: string, rig: NonNullable<NonNullable<Light3D['body']>['rig']>, kind: StandKind, at: Vector3, up: number, root: TransformNode, add: (m: Mesh) => void) {
     const tip = at.add(new Vector3(0, up, 0));
     const foot = W(rig.stand, 0);
     const out = new Vector3(foot.x - at.x, 0, foot.z - at.z);

@@ -1,3 +1,4 @@
+import { STAND_SPECS, type StandKind } from '../../model/stands';
 import { describe, expect, it } from 'vitest';
 import { fixtureModel, standModel, type FixtureSpec } from './gear3d';
 import { propModel } from './furniture3d';
@@ -79,6 +80,16 @@ describe('fixtures', () => {
   });
   it('a stand reaches its height', () => {
     expect(span(standModel(180).map((m) => m.geometry), 1)[1]).toBeCloseTo(1.8, 1);
+  });
+  it.each(Object.entries(STAND_SPECS).map(([k, v]) => [k as StandKind, v] as const))('a %s stand is sound from its lowest to its highest', (kind, { min, max }) => {
+    for (const h of [30, min, (min + max) / 2, max]) {
+      const parts = standModel(h, kind);
+      for (const p of parts) check(p.geometry);
+      const [bottom, top] = span(parts.map((m) => m.geometry), 1);
+      expect(bottom).toBeGreaterThan(-0.03);
+      expect(top).toBeGreaterThan(h / 100 - 0.02);
+      if (h >= min) expect(top).toBeLessThan(h / 100 + 0.03);
+    }
   });
 });
 

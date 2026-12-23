@@ -5,6 +5,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { Item, LightProps } from '../model/types';
 import { lightColor } from '../model/color';
 import { beamEdges, canTilt, doorsOf, hasDoors, lightBeamDeg, TILT_DEG, tiltOf } from '../model/emitter';
+import { lightHeightCm } from '../model/shadows';
+import { LIGHT_HEIGHT_CM, standPlan, type StandPlan } from '../model/stands';
+import { LengthInput } from './LengthInput';
+import { dist } from './units';
 import { autoTiltDeg, fixtureBody } from '../model/scene3d';
 import { gelById } from '../library/gels';
 import { postHeightCm } from '../model/goalPost';
@@ -63,6 +67,34 @@ export function usePreviewGl() {
   return { canvas, gl, ready, failed, size, fit };
 }
 
+/** The stand a light is on by name, with what it takes, and why when it isn't the one picked. */
+function StandNote({ plan }: { plan: StandPlan }) {
+  const { name, maxKg, maxCm, loadKg, estimated, unfit, short } = plan;
+  return (
+    <>
+      <p className="stand-note" id="stand-name">
+        On a <strong>{name}</strong>
+        {maxKg != null && ` · holds ${maxKg} kg`}
+        {maxCm != null && ` · up to ${dist(maxCm, 2)}`}
+        <span>
+          Carrying {estimated ? 'about ' : ''}
+          {loadKg} kg
+        </span>
+      </p>
+      {unfit && (
+        <p className="hint-text">
+          The {unfit.stand.model} picked for it {unfit.why === 'heavy' ? "can't carry this" : unfit.why === 'tall' ? "doesn't reach this high" : "doesn't go this low"}, so it's changed.
+        </p>
+      )}
+      {short && (
+        <p className="warn">
+          {short === 'heavy' ? 'Too heavy for any stand: hang it from truss or a crane.' : short === 'tall' ? 'Higher than any stand that carries it goes.' : 'Lower than this stand goes: rig it on the floor or an apple box.'}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function LightPreview({ item, sceneItems, setLight, onSlideEnd }: Props) {
   const { canvas, gl, ready, failed, size, fit } = usePreviewGl();
   const [view, setView] = useState(START);
@@ -77,6 +109,9 @@ export function LightPreview({ item, sceneItems, setLight, onSlideEnd }: Props) 
   const gels = (item.light?.gels ?? []).map(gelById).filter((g) => !!g);
   const post = sceneItems.find((i) => i.id === item.light?.onPole?.to);
 
+  const height = lightHeightCm(item);
+  const stand = standPlan(item);
+
   const setDoor = (n: number, pct: number) => setLight({ doors: closed.map((c, k) => (k === n ? Math.round(clamp(pct, 0, 100)) : c)) }, 'doors');
   const setTilt = (deg: number) => setLight({ tiltDeg: Math.round(clamp(deg, TILT_DEG[0], TILT_DEG[1])) }, 'tilt');
 
@@ -89,6 +124,7 @@ export function LightPreview({ item, sceneItems, setLight, onSlideEnd }: Props) 
       const look: Look = {
         body: post ? { ...body, poleCm: postHeightCm(post), poleDeg: post.rotationDeg } : body,
         tiltDeg: tilt,
+        heightCm: height,
         rgb: lightColor(item).rgb,
         power: item.light?.intensityPct == null ? 1 : clamp(item.light.intensityPct / 100, 0, 1),
         edges: lightBeamDeg(item) < 300 ? beamEdges(item) : null,
@@ -99,7 +135,7 @@ export function LightPreview({ item, sceneItems, setLight, onSlideEnd }: Props) 
     });
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, size, view, item, post, tilt]);
+  }, [ready, size, view, item, post, tilt, height]);
 
   /** The gesture going on: a door, the tilt, or looking round (decided by the way it starts out). */
   const drag = useRef<{ x: number; y: number; mode: 'door' | 'tilt' | 'look' | null; door: number; tilt: number; view: typeof START } | null>(null);
@@ -163,6 +199,7 @@ export function LightPreview({ item, sceneItems, setLight, onSlideEnd }: Props) 
           />
           {dots.map((d, n) => d && <span key={n} className={`door-dot ${held === n ? 'on' : ''}`} style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%` }} aria-hidden="true" />)}
           {tilts && <span className="light-preview-tag num">{Math.round(tilt)}°{set == null ? ' auto' : ''}</span>}
+          {stand && <span className="light-preview-tag stand">{stand.picked?.model ?? stand.name}</span>}
           {gels.length > 0 && (
             <span className="light-preview-gels">
               {gels.map((g, k) => (
@@ -184,9 +221,9 @@ export function LightPreview({ item, sceneItems, setLight, onSlideEnd }: Props) 
       {tilts && (
         <>
           <label className="field">
-            <span className="field-label">Tilt</span>
+            <span className="field-label">Fixture tilt</span>
             <span className="spot-flood">
-              <input type="range" aria-label="Tilt" min={TILT_DEG[0]} max={TILT_DEG[1]} step={1} value={Math.round(tilt)} onChange={(e) => setTilt(Number(e.target.value))} {...ends} />
+              <input type="range" aria-label="Fixture tilt" min={TILT_DEG[0]} max={TILT_DEG[1]} step={1} value={Math.round(tilt)} onChange={(e) => setTilt(Number(e.target.value))} {...ends} />
               <span className="num spot-deg">{Math.round(tilt)}°</span>
             </span>
           </label>
@@ -203,6 +240,25 @@ export function LightPreview({ item, sceneItems, setLight, onSlideEnd }: Props) 
           </div>
         </>
       )}
+      <label className="field">
+        <span className="field-label">Height</span>
+        <span className="spot-flood light-height">
+          <input
+            type="range"
+            aria-label="Light height"
+            min={LIGHT_HEIGHT_CM[0]}
+            max={Math.max(LIGHT_HEIGHT_CM[1], height)}
+            step={5}
+            value={Math.round(height)}
+            disabled={!!item.light?.onPole}
+            title={item.light?.onPole ? 'Set by the goal post it hangs on' : undefined}
+            onChange={(e) => setLight({ heightCm: Number(e.target.value) }, 'height')}
+            {...ends}
+          />
+          <LengthInput label="Exact height" cm={height} min={LIGHT_HEIGHT_CM[0]} step={10} disabled={!!item.light?.onPole} onCm={(v) => setLight({ heightCm: v })} />
+        </span>
+      </label>
+      {stand && <StandNote plan={stand} />}
       {withDoors && (
         <>
           <div className="door-sliders" role="group" aria-label="Barn doors">

@@ -1,9 +1,10 @@
 // Lighting schedule: one sheet with the plan, every light and how it's set, the cameras, the
 // light on each person and the power plan. Prints (or saves as PDF) on its own.
+import { standPlan } from '../model/stands';
 import { lightColor, rgbCss } from '../model/color';
 import { bounceId, DAYLIGHT_ID, meterReadings, type CameraSettings } from '../model/exposure';
 import type { Sun } from '../model/sun';
-import { itemFixture, itemModifiers, standById } from '../model/gear';
+import { itemFixture, itemModifiers } from '../model/gear';
 import { DEFAULT_LENS_MM } from '../model/lens';
 import { circuitLoads, lightWatts } from '../model/power';
 import { lightSource } from '../model/shadows';
@@ -90,7 +91,7 @@ export function SchedulePanel(p: Props) {
                       <span className="dot" style={{ background: rgbCss(c.rgb) }} aria-hidden="true" /> {c.label}
                     </td>
                     <td>
-                      {standById(l.light?.standId)?.model ?? '—'} · {src ? small(src.heightCm) : '?'}
+                      {standPlan(l)?.picked?.model ?? standPlan(l)?.name ?? '—'} · {src ? small(src.heightCm) : '?'}
                     </td>
                     <td>{actorName(p.actors, l.light?.aimActorId) ?? thing(l.light?.aimItemId) ?? '—'}</td>
                     <td>{src?.hardness ?? '—'}</td>

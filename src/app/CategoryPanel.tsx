@@ -1,11 +1,12 @@
 // The side panel when nothing is selected. It always matches the top category:
 // what of that category is in the scene, then how to add more.
+import { standPlan } from '../model/stands';
 import { dist, footprint } from './units';
 import type { Fixture } from '../catalog/schema';
 import { FABRIC_KIND_LABEL, fabricById } from '../library/fabrics';
 import { arrowWords, NOTE_COLORS, PEN_WIDTHS } from '../model/notes';
 import { LIBRARY, libraryItem, type LibraryCategory, type LibraryItem } from '../library/items';
-import { itemFixture, itemRigWeightKg, standCheck } from '../model/gear';
+import { itemFixture, itemRigWeightKg } from '../model/gear';
 import { CATEGORIES, KIND_ROLES, modeOf, ROLE_LABEL, roleOf, type Category, type EditMode, type ProjectKind } from '../model/project';
 import type { Actor, CastRole, Item } from '../model/types';
 import { BLACK_TURNS, blackCloth, blackTurn } from '../model/blacks';
@@ -84,7 +85,7 @@ function summary(item: Item, actors: Actor[], all: Item[] = []): { sub: string; 
   if (item.kind === 'light') {
     const f = itemFixture(item);
     if (!f) return { sub: 'Stand-in · pick the real fixture' };
-    const over = standCheck(item) === 'over';
+    const over = standPlan(item)?.short === 'heavy';
     return { sub: `${f.powerW ?? '?'} W · rig ${kg(itemRigWeightKg(item))}`, warn: over ? 'Stand overloaded' : undefined };
   }
   if (item.kind === 'camera') {

@@ -3455,9 +3455,25 @@ kbd {
   right: 8px;
   pointer-events: none;
 }
+.light-preview-tag.stand {
+  right: auto;
+  left: 8px;
+  max-width: 62%;
+}
+.light-height .input-unit input {
+  width: 74px;
+}
+.stand-note {
+  margin: 0;
+  font-size: 13px;
+}
+.stand-note span {
+  display: block;
+  color: var(--muted);
+}
 .light-preview-gels {
   position: absolute;
-  left: 8px;
+  left: calc(30% + 8px);
   bottom: 8px;
   right: 8px;
   display: flex;

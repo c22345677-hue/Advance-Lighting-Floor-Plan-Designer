@@ -3,7 +3,7 @@ import { liveScene, reducer, type History } from '../app/doc';
 import { newProject, type SceneDoc } from './project';
 import { dragToPole, GOAL_POST_ID, offPole } from './goalPost';
 import { rigOf } from './rig';
-import { standKind, gripStands, lightWeightKg } from './stands';
+import { standKind, standPlan, gripStands, lightWeightKg } from './stands';
 import { lightHeightCm, lightSource } from './shadows';
 import { luxFrom } from './exposure';
 import { autoTiltDeg, buildScene3D } from './scene3d';
@@ -83,6 +83,36 @@ describe('stands by weight', () => {
     expect(lightWeightKg(light({ catalogId: 'aputure.ls-600d-pro' })).estimated).toBe(false);
     expect(kind('generic.light.led-panel', { rig: { type: 'c-arm', side: 'left' } })).toBe('c');
     expect(kind('generic.light.hmi-fresnel', { rig: { type: 'c-arm', side: 'left' } })).toBe('combo');
+  });
+  const at = (id: string, heightCm: number, l: Item['light'] = {}) => kind(id, { heightCm, ...l });
+  it('goes to a taller stand as a light goes up', () => {
+    expect([90, 200, 353, 400, 460].map((h) => at('generic.light.led-panel', h))).toEqual(['low', 'light', 'light', 'combo3', 'hi-hi']);
+    expect([100, 200, 345, 400, 460, 600].map((h) => at('generic.light.hmi-fresnel', h))).toEqual(['low-combo', 'combo', 'combo', 'combo3', 'long-john', 'jumbo']);
+    // Too heavy for any combo.
+    expect([170, 200, 380, 400].map((h) => at('nanlux.evoke-5000b', h))).toEqual(['low-windup', 'windup', 'windup', 'long-john']);
+  });
+  it('counts the arm and its counterweight', () => {
+    const plan = standPlan(light({ catalogId: 'generic.light.hmi-fresnel', light: { rig: { type: 'boom', side: 'left', reachCm: 180 } } }))!;
+    expect(plan.loadKg).toBeGreaterThan(60);
+    expect(plan.loadKg).toBeLessThanOrEqual(plan.maxKg!);
+  });
+  it('whatever stand it gives carries the light and reaches it, or it says so', () => {
+    for (const id of ['generic.light.tube', 'generic.light.led-panel', 'generic.light.cob-softbox', 'generic.light.fresnel-2k', 'generic.light.hmi-fresnel', 'nanlux.evoke-5000b', 'aputure.infinimat-20x20'])
+      for (const type of [undefined, 'c-arm', 'boom', 'menace'] as const)
+        for (let heightCm = 20; heightCm <= 630; heightCm += 10) {
+          const p = standPlan(light({ catalogId: id, light: { heightCm, rig: type && { type, side: 'left' } } }))!;
+          if (p.short) continue;
+          expect(p.loadKg, `${id} ${type} ${heightCm}`).toBeLessThanOrEqual(p.maxKg!);
+          if (!type) expect(heightCm).toBeLessThanOrEqual(p.maxCm!);
+        }
+    expect(standPlan(light({ catalogId: 'aputure.infinimat-20x20' }))!.short).toBe('heavy');
+  });
+  it('keeps the model picked while it does the job, and changes it when it no longer does', () => {
+    const picked = 'matthews.hollywood-combo-double-riser';
+    const plan = (heightCm: number, id = 'generic.light.hmi-fresnel') => standPlan(light({ catalogId: id, light: { heightCm, standId: picked } }))!;
+    expect(plan(300)).toMatchObject({ kind: 'combo', picked: { id: picked } });
+    expect(plan(400)).toMatchObject({ kind: 'combo3', unfit: { why: 'tall' } });
+    expect(plan(300, 'nanlux.evoke-5000b')).toMatchObject({ kind: 'windup', unfit: { why: 'heavy' } });
   });
   it('gives boards, flags and frames theirs', () => {
     const of = (id: string) => gripStands({ ...post, sizeCm: undefined, catalogId: `generic.grip.${id}` });

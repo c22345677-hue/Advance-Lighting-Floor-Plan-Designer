@@ -11,6 +11,8 @@ type M4 = number[];
 type Body = NonNullable<Light3D['body']>;
 
 export interface Look {
+  /** How high the light is, cm. */
+  heightCm: number;
   body: Body;
   /** −90 straight down … 0 level … up. */
   tiltDeg: number;
@@ -80,6 +82,9 @@ const pipe = (a: P3, b: P3, thick: number): Model => {
   return k.done();
 };
 
+/** How much of the picture's width the whole light on its stand gets. */
+export const WHOLE = 0.3;
+
 export class LightPreviewGl {
   private gl: WebGLRenderingContext;
   private program: WebGLProgram;
@@ -87,6 +92,8 @@ export class LightPreviewGl {
   private used = new Set<string>();
   private view: M4 = move(0, 0, 0);
   private headAt: M4 = move(0, 0, 0);
+  /** The part of the picture's width the light is in. */
+  private part: [number, number] = [0, 1];
   /** Its barn doors, for the handles on them. */
   doors: Doors | null = null;
 
@@ -228,8 +235,8 @@ export class LightPreviewGl {
     }
   }
 
-  /** Clears the picture and looks at `aim` from `back` metres away. */
-  private stage(look: Pick<Look, 'aroundDeg' | 'overDeg'>, back: number, aim: number[]) {
+  /** Clears the picture and looks at `aim` from `back` metres away. `from`, `to`: the part of its width that shows it. */
+  private stage(look: Pick<Look, 'aroundDeg' | 'overDeg'>, back: number, aim: number[], from = 0, to = 1, clear = true) {
     const { gl, canvas } = this;
     const eyeDir = [0, 0, -1];
     const [around, over] = [rad(look.aroundDeg), rad(look.overDeg)];
@@ -244,17 +251,18 @@ export class LightPreviewGl {
     right[2]! /= rl;
     const up = [fwd[1]! * right[2]!, fwd[2]! * right[0]! - fwd[0]! * right[2]!, -fwd[1]! * right[0]!];
     const dot = (a: number[], b: number[]) => a.reduce((s, v, k) => s + v * b[k]!, 0);
-    const aspect = canvas.width / Math.max(1, canvas.height);
-    const s = 1 / Math.tan(rad(34) / 2) / Math.max(1, 1.15 / aspect);
+    this.part = [from, to];
+    const aspect = (canvas.width * (to - from)) / Math.max(1, canvas.height);
+    const s = 1 / Math.tan(rad(34) / 2) / Math.max(1, (clear ? 1.15 : 0) / aspect);
     const [near, far] = [back * 0.1, back * 6];
     const camera: M4 = [right[0]!, up[0]!, fwd[0]!, 0, right[1]!, up[1]!, fwd[1]!, 0, right[2]!, up[2]!, fwd[2]!, 0, -dot(right, eye), -dot(up, eye), -dot(fwd, eye), 1];
     this.view = mul([s / aspect, 0, 0, 0, 0, s, 0, 0, 0, 0, (far + near) / (far - near), 1, 0, 0, (-2 * far * near) / (far - near), 0], camera);
 
-    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.viewport(Math.round(canvas.width * from), 0, Math.round(canvas.width * (to - from)), canvas.height);
     gl.clearColor(0, 0, 0, 0);
     // Clearing the depth only works while it can be written.
     gl.depthMask(true);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (clear) gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.useProgram(this.program);
@@ -296,9 +304,49 @@ export class LightPreviewGl {
 
     // Far enough back for the whole light with a bit of what holds it.
     const size = Math.max(0.16, Math.hypot(Math.max(w, f.face.w), h, d + (f.face.z - d / 2)) / 100);
-    this.stage(look, size * 2.75, [0, size * (rig || poleCm ? 0.12 : -0.1), 0]);
+    const up = look.heightCm / 100;
+    // Beside it, the whole thing on its stand from the floor up, when it has one.
+    const whole = !poleCm && !f.hung && (!!rig || !!body.stand);
+    this.stage(look, size * 2.75, [0, size * (rig || poleCm ? 0.12 : -0.1), 0], whole ? WHOLE : 0);
     this.headAt = tip(tilt);
+    this.light(look, f, key, tilt);
+    if (whole) {
+      const reach = rig ? Math.hypot(rig.stand.x - body.pos.x, rig.stand.y - body.pos.y) / 100 : 0;
+      const [dx, dy] = rig ? [rig.stand.x - body.pos.x, rig.stand.y - body.pos.y] : [0, 0];
+      const mid = mul(spin((Math.atan2(dx, -dy) * 180) / Math.PI - body.rotationDeg), move(0, 0, reach / 2));
+      const tall = up + size * 0.6;
+      const aspect = (this.canvas.width * WHOLE) / Math.max(1, this.canvas.height);
+      const half = Math.max((tall / 2) * 1.14, (reach / 2 + (rig ? 0.9 : Math.max(0.75, size * 0.6))) / aspect) * 1.08;
+      const [view, part] = [this.view, this.part];
+      this.stage({ aroundDeg: look.aroundDeg, overDeg: Math.min(12, Math.max(4, look.overDeg)) }, half / Math.tan(rad(34) / 2) + reach / 2, [mid[12]!, tall / 2 - up + half * 0.1, mid[14]!], 0, WHOLE, false);
+      this.light(look, f, key, tilt);
+      [this.view, this.part] = [view, part];
+      const { gl, canvas } = this;
+      gl.viewport(Math.round(canvas.width * WHOLE), 0, Math.round(canvas.width * (1 - WHOLE)), canvas.height);
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.program, 'view'), false, view);
+    }
 
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    if (f.gel && gel) {
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      // A deeper shade than the light through it, so even a pale gel shows.
+      const c = [1, 3, 5].map((k) => (parseInt(gel.slice(k, k + 2), 16) / 255) ** 1.7) as [number, number, number];
+      this.draw(this.model(`${key} gel`, () => f.gel!), this.headAt, look, [...c, 0.86]);
+    }
+    if (look.edges && look.power > 0) {
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      const c = look.rgb.map((v) => v / 255) as [number, number, number];
+      this.draw(this.beam(`beam ${JSON.stringify([f.face, look.edges, f.doors, doors])}`, f.face, look.edges, size * 2.4, f.doors, doors), this.headAt, look, [...c, 0.2 + 0.2 * look.power]);
+    }
+    this.sweep();
+  }
+
+  /** The light and what holds it, its middle at the origin. */
+  private light(look: Look, f: ReturnType<typeof fixtureModel>, key: string, tilt: number) {
+    const { body } = look;
+    const { h, rig, poleCm } = body;
+    const up = look.heightCm / 100;
     this.draw(this.model(key, () => f.head), this.headAt, look);
     // What holds it: the yoke at its tilting axis, then a stand under it, or an arm or pole above.
     const p = f.pivot / 100;
@@ -325,11 +373,13 @@ export class LightPreviewGl {
         const reach = Math.max(0.3, Math.hypot(dx, dy) / 100);
         const turn = (Math.atan2(dx, -dy) * 180) / Math.PI - body.rotationDeg;
         const arm = mul(move(...top), spin(turn));
-        const fall = -reach * rig.slope;
-        this.draw(this.model(`arm ${reach} ${rig.tailCm}`, () => pipe([0, 0, 0], [0, fall * (1 + rig.tailCm / 100 / reach), reach + rig.tailCm / 100], rig.weight ? 4.2 : 1.8)), arm, look);
+        // As in the camera view: the stand never gets shorter than a metre.
+        const fall = -Math.max(0, Math.min(reach * rig.slope, up + top[1] - 1));
+        const post = Math.round((up + top[1] + fall) * 100 - 4);
+        this.draw(this.model(`arm ${reach} ${fall} ${rig.tailCm}`, () => pipe([0, 0, 0], [0, fall * (1 + rig.tailCm / 100 / reach), reach + rig.tailCm / 100], rig.weight ? 4.2 : 1.8)), arm, look);
         this.draw(this.model('grip', gripHead), mul(arm, spin(90)), look);
         this.draw(this.model('grip', gripHead), mul(mul(arm, move(0, fall, reach)), spin(90)), look);
-        this.draw(this.model(`stand ${body.stand}`, () => standModel(200, body.stand === 'c' ? 'c' : 'combo')), mul(arm, move(0, fall - 2.04, reach)), look);
+        this.draw(this.model(`stand ${body.stand} ${post}`, () => standModel(post, body.stand ?? 'combo')), mul(arm, move(0, fall - 0.04 - post / 100, reach)), look);
         if (rig.weight) this.draw(this.model('bag', sandbag), mul(arm, move(0, fall * (1 + rig.tailCm / 100 / reach), reach + rig.tailCm / 100)), look);
       }
     } else {
@@ -337,23 +387,9 @@ export class LightPreviewGl {
         this.draw(this.model('lines', () => pipe([0, 0, 0], [0, 3, 0], 0.8)), move(0, hold[1] + drop, hold[2]), look);
       }
       const kind = f.hung ? null : f.lamp ? 'lamp' : (body.stand ?? 'light');
-      if (kind && (kind !== 'light' || body.stand)) this.draw(this.model(`stand ${kind}`, () => standModel(200, kind)), move(0, hold[1] - drop - 2, hold[2]), look);
+      const post = Math.max(5, Math.round((up + hold[1] - drop) * 100));
+      if (kind && (kind !== 'light' || body.stand)) this.draw(this.model(`stand ${kind} ${post}`, () => standModel(post, kind)), move(0, hold[1] - drop - post / 100, hold[2]), look);
     }
-
-    gl.enable(gl.BLEND);
-    gl.depthMask(false);
-    if (f.gel && gel) {
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      // A deeper shade than the light through it, so even a pale gel shows.
-      const c = [1, 3, 5].map((k) => (parseInt(gel.slice(k, k + 2), 16) / 255) ** 1.7) as [number, number, number];
-      this.draw(this.model(`${key} gel`, () => f.gel!), this.headAt, look, [...c, 0.86]);
-    }
-    if (look.edges && look.power > 0) {
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-      const c = look.rgb.map((v) => v / 255) as [number, number, number];
-      this.draw(this.beam(`beam ${JSON.stringify([f.face, look.edges, f.doors, doors])}`, f.face, look.edges, size * 2.4, f.doors, doors), this.headAt, look, [...c, 0.2 + 0.2 * look.power]);
-    }
-    this.sweep();
   }
 
   /** Where the outer edge of door `n` shows, closed this far (0–1), in shares of the picture from its top left. */
@@ -361,6 +397,7 @@ export class LightPreviewGl {
     if (!this.doors) return null;
     const [, , b, c] = doorCorners(this.doors, n, closed);
     const q = at(mul(this.view, this.headAt), b.map((v, k) => (v + c[k]!) / 200));
-    return { x: (q[0] / q[3]) * 0.5 + 0.5, y: 0.5 - (q[1] / q[3]) * 0.5 };
+    const [from, to] = this.part;
+    return { x: from + ((q[0] / q[3]) * 0.5 + 0.5) * (to - from), y: 0.5 - (q[1] / q[3]) * 0.5 };
   }
 }
