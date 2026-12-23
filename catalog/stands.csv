@@ -1,6 +1,10 @@
 ﻿Brand,Model,Type,Weight (kg),Load capacity (kg),Closed height (cm),Max height (cm),Notes,Source
 amaran,Light Stand 2m,light,0.92,2.95,50,200,,https://amarancreators.com/products/amaran-light-stand-2m
 Aputure,Heavy Duty Air-Cushioned Light Stand,light,,7.98,100.1,279.9,Weight not listed.,https://amarancreators.com/products/heavy-duty-air-cushioned-light-stand
+Avenger,Combo Stand 35 A1035CS,combo,11.5,40,168,350,,https://www.manfrotto.com/global-en/combo-stand-35-steel-a1035cs/
+Avenger,Combo Stand 45 A1045CS,combo,13,40,179,450,,https://www.manfrotto.com/global-en/combo-stand-45-steel-a1045cs/
+Avenger,Super Wind Up 40 Stand B6040X,wind-up,39,80,182,386,Some shops give 172 cm closed.,https://www.manfrotto.com/global-en/super-wind-up-40-stand-b6040x/
+Avenger,Long John Silver Stand 57 B7057FF,wind-up,85,120,177,570,,https://www.manfrotto.com/global-en/long-john-silver-stand-with-foam-fill-wheels-b7057ff/
 Godox,420LB Light Boom Stand with Weight Bag,boom,4.3,5,125,422,,"Godox Continuous Lighting Catalogue 2026 (8th ed.), p.140"
 Godox,240CS C-Stand with Arm (Silver),c-stand,6,10,130,237,,"Godox Continuous Lighting Catalogue 2026 (8th ed.), p.140"
 Godox,270CS C-Stand with Arm (Silver),c-stand,6.3,10,140,270,,"Godox Continuous Lighting Catalogue 2026 (8th ed.), p.140"
@@ -18,75 +22,103 @@ Godox,380F Heavy Duty Light Stand,light,2,5,110,380,,"Godox Continuous Lighting 
 Godox,SA5015 Heavy Duty Steel Roller Stand,roller,10.4,40,92,168,"Junior 1-1/8"" receiver with 5/8"" pin.","Godox Continuous Lighting Catalogue 2026 (8th ed.), p.142"
 Godox,240FS Wheeled Light Stand,roller,6.3,10,120,240,,"Godox Continuous Lighting Catalogue 2026 (8th ed.), p.140"
 Godox,SA5045 Heavy Duty Steel Roller Stand,roller,16.2,40,146,450,"Junior 1-1/8"" receiver with 5/8"" pin.","Godox Continuous Lighting Catalogue 2026 (8th ed.), p.142"
-Kupo,KS704211 20in Master C-Stand with Turtle Base,c-stand,6.4,10,93,172,,https://kupogrip.com/kupo-20in-master-c-stand-with-turtle-base-black/
-Kupo,KS704112 20in Master C-Stand with Turtle Base,c-stand,6.42,10,93,172,,https://kupogrip.com/kupo-20in-master-c-stand-with-turtle-base-silver/
-Kupo,KS703411 20in Master C-Stand with Sliding Leg,c-stand,7.3,10,91,196,,https://kupogrip.com/kupo-20in-master-c-stand-with-sliding-leg-black/
-Kupo,KS703312 20in Master C-Stand with Sliding Leg,c-stand,7.3,10,91,196,,https://kupogrip.com/kupo-20in-master-c-stand-with-sliding-leg-silver/
-Kupo,KS140111 Classic Stand,c-stand,2.4,10,101,290,,https://kupogrip.com/kupo-kupo-classic-stand/
-Kupo,KS704411 40in Master C-Stand with Turtle Base,c-stand,7.56,10,134,295,,https://kupogrip.com/kupo-40in-master-c-stand-with-turtle-base-black/
-Kupo,KS704312 40in Master C-Stand with Turtle Base,c-stand,7.56,10,134,295,,https://kupogrip.com/kupo-40in-master-c-stand-with-turtle-base-silver/
-Kupo,KS707511 40in Master C-Stand with Sliding Leg and Quick-Release System,c-stand,6.7,10,132.5,313,,https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-quick-release-system-black/
-Kupo,KS707412 40in Master C-Stand with Sliding Leg and Quick-Release System,c-stand,6.7,10,132.5,313,,https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-quick-release-system-silver/
-Kupo,KS703611 40in Master C-Stand with Sliding Leg,c-stand,7.02,10,132,323,,https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-black/
-Kupo,KS703512 40in Master C-Stand with Sliding Leg,c-stand,6.98,10,132,323,,https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-silver/
-Kupo,KS200912 Master Combo Stand,combo,8.95,30,122,230,,https://kupogrip.com/kupo-master-combo-stand-silver/
-Kupo,KS200511 Master Combo Alu Senior Stand,combo,0.35,12,122,315,Listed weight looks low for this stand size; check with Kupo.,https://kupogrip.com/kupo-master-combo-alu-senior-stand/
-Kupo,KS200211 Master Combo HD Stand,combo,9.95,40,132,340,,https://kupogrip.com/kupo-master-combo-hd-stand-black/
-Kupo,KS200112 Master Combo HD Stand,combo,9.95,40,132,340,,https://kupogrip.com/kupo-master-combo-hd-stand-silver/
-Kupo,KS040111 Folding Base Mini Stand,light,0.31,3,48,85,Listed weight looks low for this stand size; check with Kupo.,https://kupogrip.com/kupo-folding-base-mini-stand/
-Kupo,KS101212 Low Mighty Baby Stand,light,3.74,15,57,101,,https://kupogrip.com/kupo-low-mighty-baby-stand/
-Kupo,KS101412 Short Low Mighty Stand,light,4.63,15,57,101,,https://kupogrip.com/kupo-short-low-mighty-stand/
-Kupo,KS106111 Slider Stand,light,5.72,36,68,115,,https://kupogrip.com/kupo-slider-stand-black/
-Kupo,KS041211 Low Mini Kit Stand,light,0.29,1.5,40,129,Listed weight looks low for this stand size; check with Kupo.,https://kupogrip.com/kupo-low-mini-kit-stand/
-Kupo,KS400212 Followspot Stand,light,7.4,40,109,147,,https://kupogrip.com/kupo-followspot-stand/
-Kupo,KS042311 Two-In-One Multi-Stand Lightweight Grip,light,1.22,2.5,51.8,202,,https://kupogrip.com/kupo-two-in-one-multi-stand/
-Kupo,KS300312 Low Mighty Stand for Heavy Lighting,light,0.86,35,92,205,,https://kupogrip.com/kupo-low-mighty-stand/
-Kupo,KS140211 Shorty Stand for Photo & Video Production,light,1.7,9,70,213,,https://kupogrip.com/kupo-shorty-stand/
-Kupo,KS041611 7ft Mini Click Light Stand,light,1.09,4,71,213.36,,https://kupogrip.com/kupo-7ft-mini-click-light-stand/
-Kupo,KS041011 Handy Stand for Compact Travel Lighting,light,0.2,2.5,49,227,Listed weight looks low for this stand size; check with Kupo.,https://kupogrip.com/kupo-handy-stand/
-Kupo,KS040611 Mini Kit Stand,light,1.02,4,66,236,,https://kupogrip.com/kupo-mini-kit-stand/
-Kupo,KS041711 8ft Midi Click Light Stand,light,0.68,5,89,243.84,Listed weight looks low for this stand size; check with Kupo.,https://kupogrip.com/kupo-8ft-midi-click-light-stand/
-Kupo,KS041811 Single Handed Stand,light,1.18,3,73.6,247,,https://kupogrip.com/kupo-single-handed-stand/
-Kupo,KS040511 Midi Pro Stand with Air Cushion,light,2.16,5,86,250,,https://kupogrip.com/kupo-midi-pro-stand-with-air-cushion/
-Kupo,KS040411 Midi Pro Stand,light,0.33,5,86,250,Listed weight looks low for this stand size; check with Kupo.,https://kupogrip.com/kupo-midi-pro-stand/
-Kupo,KS080211 9ft Click Stand with Removable Center Column,light,2.85,10,106,277,,https://kupogrip.com/kupo-9ft-click-stand-with-removable-center-column/
-Kupo,KS141211 Medium Baby Kit Stand,light,2.7,10,88,288,,https://kupogrip.com/medium-baby-kit-stand/
-Kupo,KS106311 Midi Baby Kit Stand,light,2.28,9,90,315,,https://kupogrip.com/kupo-midi-baby-kit-stand/
-Kupo,KS501411 Master Cine Stand,light,11.25,40,140,347,,https://kupogrip.com/kupo-master-cine-stand-black/
-Kupo,KS500112 Master Cine Stand,light,11.25,40,140,347,,https://kupogrip.com/kupo-master-cine-stand-silver/
-Kupo,KS100312 Midi-Max Baby Kit Stand,light,5.7,13,105,350,,https://kupogrip.com/kupo-midi-max-kit-stand/
-Kupo,KS080311 12ft Click Stand with Removable Column,light,3.05,9,107,366,,https://kupogrip.com/kupo-12ft-click-stand-with-removable-center-column/
-Kupo,KS403411 12.5ft Tall Steel Stand,light,11.79,25,155,380,,https://kupogrip.com/kupo-12-5ft-tall-steel-stand/
-Kupo,KS140511 Baby Kit Stand,light,0.66,9,107,385,Listed weight looks low for this stand size; check with Kupo.,https://kupogrip.com/kupo-baby-kit-stand/
-Kupo,KS140911 Universal Stand with Air Cushion,light,1.7,9,107,385,,https://kupogrip.com/kupo-universal-stand-with-air-cushion/
-Kupo,KS140811 Universal Stand for Photo & Video,light,1.42,9,107,385,Listed weight looks low for this stand size; check with Kupo.,https://kupogrip.com/kupo-universal-stand/
-Kupo,KS142311 Aluminum Baby Boom Stand,light,4.16,9,114,393,,https://kupogrip.com/kupo-kupo-aluminum-baby-boom-stand/
-Kupo,Steel Baby Boom Stand,light,7.9,12,114,393,,https://kupogrip.com/kupo-kupo-steel-baby-boom-stand/
-Kupo,KS140611 Baby Kit Stand with Square Legs,light,3.3,10,108,400,,https://kupogrip.com/kupo-baby-kit-stand-with-square-legs/
-Kupo,KS100912 Heavy-Duty Baby Stand,light,6.89,13,115,400,,https://kupogrip.com/kupo-kupo-heavy-duty-baby-stand/
-Kupo,KS101112 High Baby Stand,light,8,25,119,420,,https://kupogrip.com/kupo-high-baby-stand/
-Kupo,KS501211 Master High Cine Stand,light,12.6,40,150,445,,https://kupogrip.com/kupo-master-high-cine-stand-black/
-Kupo,KS500412 Master High Cine Stand,light,12.5,40,150,445,,https://kupogrip.com/kupo-master-high-cine-stand-silver/
-Kupo,KS040911 Medium Stand for Photo and Video Support,light,1.8,1,95,455,Listed weight looks low for this stand size; check with Kupo.,https://kupogrip.com/kupo-medium-stand/
-Kupo,KS601312 Steel Senior Stand for Professional Use,light,16.1,45,155,477,,https://kupogrip.com/kupo-steel-senior-stand/
-Kupo,KS501311 Junior Boom Stand for Light Fixtures,light,16.1,30,160,510,,https://kupogrip.com/kupo-junior-boom-stand/
-Kupo,KS600812 Wide Base High Overhead Stand,light,20.34,40,188,633,,https://kupogrip.com/kupo-wide-base-high-overhead-stand/
-Kupo,KS201211 High View Stand,light,10.8,10,174,730,,https://kupogrip.com/kupo-high-view-stand-black/
-Kupo,KS306212 Lowboy Junior Roller Stand,roller,7.7,25,71,120,,https://kupogrip.com/kupo-lowboy-junior-roller-stand/
-Kupo,KS400612 2 SCT. Wind-Up Followspot Stand,roller,13.78,50,110,145,,https://kupogrip.com/kupo-2-sct-wind-up-followspot-stand/
-Kupo,KS301812 2-Section Low Base Wind-Up Stand,roller,14,35,115,190,,https://kupogrip.com/kupo-2-sct-low-base-wind-up-stand/
-Kupo,KS400812 Wind-Up Stand,roller,17.9,45,160,245,,https://kupogrip.com/kupo-2-sct-wind-up-stand/
-Kupo,KS301912 Steel Column Roller Stand,roller,10,8,124,260,,https://kupogrip.com/kupo-steel-column-roller-stand/
-Kupo,KS403512 Short 3 SCT Wind-Up Stand,roller,18.55,30,152,262,,https://kupogrip.com/kupo-short-3-sct-wind-up-stand/
-Kupo,KS300712 Baby Roller Stand for Studio & Location Use,roller,7.48,12,114,270,,https://kupogrip.com/kupo-baby-roller-stand/
-Kupo,KS403212 Heavy Duty Wind-Up Low Base Steel Stand,roller,30.95,80,156,270,,https://kupogrip.com/kupo-heavy-duty-wind-up-low-base-steel-stand/
-Kupo,KS401111 12ft Steel Black Wind-Up Stand,roller,22.98,30,181,380,,https://kupogrip.com/kupo-12ft-steel-black-wind-up-stand-with-auto-self-locking-device/
-Kupo,KS401212 3 Section Wind Up Stand with Auto Self Lock,roller,22.82,30,181,380,,https://kupogrip.com/kupo-3-section-wind-up-stand-with-auto-self-lock/
-Kupo,KS301512 Junior Boom Roller Stand,roller,16.29,30,173,380,,https://kupogrip.com/kupo-junior-boom-roller-stand/
-Kupo,KS300812 High Baby Roller Stand,roller,9.84,12,130,420,,https://kupogrip.com/kupo-high-baby-roller-stand/
-Kupo,KS300112 High Roller Stand,roller,14.9,40,142,428,,https://kupogrip.com/kupo-high-roller-stand/
-Kupo,KS600412 14ft Medium Steel Overhead Roller Stand,roller,17.16,40,146,430,,https://kupogrip.com/kupo-14ft-medium-steel-overhead-roller-stand/
-Kupo,KS600212 High Overhead Roller Stand,roller,18.49,40,186,594,,https://kupogrip.com/kupo-high-overhead-roller-stand/
+Kupo,013BS Mini Base,base,1,15,9,9,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,350 Runway Base Stand,base,5.2,70,26,26,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"CT-SBS C-Stand Turtle Base, small",base,3.3,30,32.5,32.5,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,CT-BS C-Stand Turtle Base,base,3.5,30,32.5,32.5,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,356 Backlite Base Stand,base,1.07,10,13,35.1,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,340 Roller Stand Base,base,5.4,40,36.5,36.5,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,351 Mighty Runway Base Stand,base,5.2,70,26,56,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,160MB 360 Spherical Camera Stand,base,8,36,101,165,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,162MB Monitor Stand II,base,6.8,32,88.6,188.5,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,322M Monitor Stand,base,7.7,25,74,190,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS704211 20in Master C-Stand with Turtle Base,c-stand,6.4,10,93,172,Kupo no. CT-20M.,"https://kupogrip.com/kupo-20in-master-c-stand-with-turtle-base-black/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS704112 20in Master C-Stand with Turtle Base,c-stand,6.42,10,93,172,Kupo no. CT-20M.,"https://kupogrip.com/kupo-20in-master-c-stand-with-turtle-base-silver/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"CL-20M 20"" Master C-Stand, sliding leg, quick release",c-stand,5.5,10,91,190,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS703411 20in Master C-Stand with Sliding Leg,c-stand,7.3,10,91,196,Kupo no. CS-20M.,"https://kupogrip.com/kupo-20in-master-c-stand-with-sliding-leg-black/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS703312 20in Master C-Stand with Sliding Leg,c-stand,7.3,10,91,196,Kupo no. CS-20M.,"https://kupogrip.com/kupo-20in-master-c-stand-with-sliding-leg-silver/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"CT-30M 30"" Master C-Stand, turtle base",c-stand,6.68,10,111,225,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"CL-30M 30"" Master C-Stand, sliding leg, quick release",c-stand,6.1,10,109,244,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"CS-30M 30"" Master C-Stand, sliding leg",c-stand,6.25,10,110,254,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS140111 Classic Stand,c-stand,2.4,10,101,290,Kupo no. 169M.,"https://kupogrip.com/kupo-kupo-classic-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS704411 40in Master C-Stand with Turtle Base,c-stand,7.56,10,134,295,Kupo no. CT-40M.,"https://kupogrip.com/kupo-40in-master-c-stand-with-turtle-base-black/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS704312 40in Master C-Stand with Turtle Base,c-stand,7.56,10,134,295,Kupo no. CT-40M.,"https://kupogrip.com/kupo-40in-master-c-stand-with-turtle-base-silver/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS707511 40in Master C-Stand with Sliding Leg and Quick-Release System,c-stand,6.7,10,132.5,313,Kupo no. CL-40M.,"https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-quick-release-system-black/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS707412 40in Master C-Stand with Sliding Leg and Quick-Release System,c-stand,6.7,10,132.5,313,Kupo no. CL-40M.,"https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-quick-release-system-silver/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS703611 40in Master C-Stand with Sliding Leg,c-stand,7.02,10,132,323,Kupo no. CS-40M.,"https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-black/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS703512 40in Master C-Stand with Sliding Leg,c-stand,6.98,10,132,323,Kupo no. CS-40M.,"https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-silver/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"471B Followspot Stand, black",combo,8,40,116,157,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS200912 Master Combo Stand,combo,8.95,30,122,230,Kupo no. 228.,"https://kupogrip.com/kupo-master-combo-stand-silver/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS200511 Master Combo Alu Senior Stand,combo,4.65,12,122,315,Kupo no. 227MB. Web page says 0.35 kg; the catalogue's weight is used.,"https://kupogrip.com/kupo-master-combo-alu-senior-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS200211 Master Combo HD Stand,combo,9.95,40,132,340,Kupo no. 226M.,"https://kupogrip.com/kupo-master-combo-hd-stand-black/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS200112 Master Combo HD Stand,combo,9.95,40,132,340,Kupo no. 226M.,"https://kupogrip.com/kupo-master-combo-hd-stand-silver/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS040111 Folding Base Mini Stand,light,1.37,3,48,85,Kupo no. 013. Web page says 0.31 kg; the catalogue's weight is used.,"https://kupogrip.com/kupo-folding-base-mini-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS101212 Low Mighty Baby Stand,light,3.74,15,57,101,Kupo no. 185M.,"https://kupogrip.com/kupo-low-mighty-baby-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS101412 Short Low Mighty Stand,light,4.63,15,57,101,Kupo no. 186M.,"https://kupogrip.com/kupo-short-low-mighty-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS106111 Slider Stand,light,5.72,36,68,115,Kupo no. 161MB.,"https://kupogrip.com/kupo-slider-stand-black/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS041211 Low Mini Kit Stand,light,0.8,1.5,40,129,Kupo no. 033. Web page says 0.29 kg; the catalogue's weight is used.,"https://kupogrip.com/kupo-low-mini-kit-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS400212 Followspot Stand,light,7.4,40,109,147,Kupo no. 470.,"https://kupogrip.com/kupo-followspot-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS042311 Two-In-One Multi-Stand Lightweight Grip,light,1.22,2.5,51.8,202,Kupo no. 021R.,"https://kupogrip.com/kupo-two-in-one-multi-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS300312 Low Mighty Stand for Heavy Lighting,light,8,35,92,205,Kupo no. 310M. Web page says 0.86 kg; the catalogue's weight is used.,"https://kupogrip.com/kupo-low-mighty-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS140211 Shorty Stand for Photo & Video Production,light,1.7,9,70,213,Kupo no. 175M.,"https://kupogrip.com/kupo-shorty-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS041611 7ft Mini Click Light Stand,light,1.09,4,71,213.36,Kupo no. 070AC.,"https://kupogrip.com/kupo-7ft-mini-click-light-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"070AC-J Mini Click Stand, J type",light,1.1,4,72,215,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS041011 Handy Stand for Compact Travel Lighting,light,1.18,2.5,49,227,Kupo no. 055. Web page says 0.2 kg; the catalogue's weight is used.,"https://kupogrip.com/kupo-handy-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS040611 Mini Kit Stand,light,1.02,4,66,236,Kupo no. 034.,"https://kupogrip.com/kupo-mini-kit-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS041711 8ft Midi Click Light Stand,light,1.3,5,89,243.84,Kupo no. 080AC. Web page says 0.68 kg; the catalogue's weight is used.,"https://kupogrip.com/kupo-8ft-midi-click-light-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"080AC-J Midi Click Stand, J type",light,1.3,5,91,246,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS041811 Single Handed Stand,light,1.18,3,73.6,247,Kupo no. 028.,"https://kupogrip.com/kupo-single-handed-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS040511 Midi Pro Stand with Air Cushion,light,1.4,5,86,250,Kupo no. 023. Web page says 2.16 kg; the catalogue's weight is used.,"https://kupogrip.com/kupo-midi-pro-stand-with-air-cushion/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS040411 Midi Pro Stand,light,1.4,5,86,250,Kupo no. 023. Web page says 0.33 kg; the catalogue's weight is used.,"https://kupogrip.com/kupo-midi-pro-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS080211 9ft Click Stand with Removable Center Column,light,2.85,10,106,277,Kupo no. 090.,"https://kupogrip.com/kupo-9ft-click-stand-with-removable-center-column/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS141211 Medium Baby Kit Stand,light,2.7,10,88,288,Kupo no. 193.,"https://kupogrip.com/medium-baby-kit-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS106311 Midi Baby Kit Stand,light,2.28,9,90,315,Kupo no. 194.,"https://kupogrip.com/kupo-midi-baby-kit-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"194-J Midi-Baby Kit Stand, J type",light,2.4,9,90,315,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"135MB-J Midi-Max Kit Stand, J type",light,6,9.98,97,339,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS501411 Master Cine Stand,light,11.25,40,140,347,Kupo no. 542M.,"https://kupogrip.com/kupo-master-cine-stand-black/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS500112 Master Cine Stand,light,11.25,40,140,347,Kupo no. 542M.,"https://kupogrip.com/kupo-master-cine-stand-silver/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS100312 Midi-Max Baby Kit Stand,light,5.7,13,105,350,Kupo no. 135M.,"https://kupogrip.com/kupo-midi-max-kit-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS080311 12ft Click Stand with Removable Column,light,3.05,9,107,366,Kupo no. 121.,"https://kupogrip.com/kupo-12ft-click-stand-with-removable-center-column/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS403411 12.5ft Tall Steel Stand,light,11.79,25,155,380,Kupo no. 473B.,"https://kupogrip.com/kupo-12-5ft-tall-steel-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"195-J Baby Kit Stand, J type",light,2.42,9,107,381,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"Grant Snap-J 12 ft Grant Snap Stand, J type",light,3.1,9,108,382,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"195S-J Baby Kit Stand, square legs, J type",light,3.3,10,107,382,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS140511 Baby Kit Stand,light,2.48,9,107,385,Kupo no. 195. Web page says 0.66 kg; the catalogue's weight is used.,"https://kupogrip.com/kupo-baby-kit-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS140911 Universal Stand with Air Cushion,light,2.3,9,107,385,Kupo no. 198. Web page says 1.7 kg; the catalogue's weight is used.,"https://kupogrip.com/kupo-universal-stand-with-air-cushion/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS140811 Universal Stand for Photo & Video,light,2.3,9,107,385,Kupo no. 198. Web page says 1.42 kg; the catalogue's weight is used.,"https://kupogrip.com/kupo-universal-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS142311 Aluminum Baby Boom Stand,light,4.16,9,114,393,Kupo no. 191.,"https://kupogrip.com/kupo-kupo-aluminum-baby-boom-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,Steel Baby Boom Stand,light,7.9,12,114,393,Kupo no. 146M.,"https://kupogrip.com/kupo-kupo-steel-baby-boom-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS140611 Baby Kit Stand with Square Legs,light,3.3,10,108,400,Kupo no. 195S.,"https://kupogrip.com/kupo-baby-kit-stand-with-square-legs/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS100912 Heavy-Duty Baby Stand,light,6.89,13,115,400,Kupo no. 145M.,"https://kupogrip.com/kupo-kupo-heavy-duty-baby-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS101112 High Baby Stand,light,8,25,119,420,Kupo no. 155M.,"https://kupogrip.com/kupo-high-baby-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS501211 Master High Cine Stand,light,12.6,40,150,445,Kupo no. 543M.,"https://kupogrip.com/kupo-master-high-cine-stand-black/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS500412 Master High Cine Stand,light,12.5,40,150,445,Kupo no. 543M.,"https://kupogrip.com/kupo-master-high-cine-stand-silver/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS040911 Medium Stand for Photo and Video Support,light,1.8,1,95,455,Kupo no. 045. Listed weight looks low for this stand size; check with Kupo.,"https://kupogrip.com/kupo-medium-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS601312 Steel Senior Stand for Professional Use,light,16.1,45,155,477,Kupo no. 653MR.,"https://kupogrip.com/kupo-steel-senior-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS501311 Junior Boom Stand for Light Fixtures,light,16.1,30,160,510,Kupo no. 546M.,"https://kupogrip.com/kupo-junior-boom-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS600812 Wide Base High Overhead Stand,light,20.34,40,188,633,Kupo no. 620M.,"https://kupogrip.com/kupo-wide-base-high-overhead-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS201211 High View Stand,light,10.8,10,174,730,Kupo no. 229MB.,"https://kupogrip.com/kupo-high-view-stand-black/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS306212 Lowboy Junior Roller Stand,roller,7.7,25,71,120,Kupo no. 370M.,"https://kupogrip.com/kupo-lowboy-junior-roller-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,380M Steel Studio Stand,roller,7.8,20,110,203,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS301912 Steel Column Roller Stand,roller,10,8,124,260,Kupo no. 390M.,"https://kupogrip.com/kupo-steel-column-roller-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS300712 Baby Roller Stand for Studio & Location Use,roller,7.48,12,114,270,Kupo no. 320M.,"https://kupogrip.com/kupo-baby-roller-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,360M Aluminium Studio Stand,roller,7,15,126,296,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS401212 3 Section Wind Up Stand with Auto Self Lock,roller,22.82,30,181,380,Kupo no. 483T.,"https://kupogrip.com/kupo-3-section-wind-up-stand-with-auto-self-lock/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS301512 Junior Boom Roller Stand,roller,16.29,30,173,380,Kupo no. 346M.,"https://kupogrip.com/kupo-junior-boom-roller-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS300812 High Baby Roller Stand,roller,9.84,12,130,420,Kupo no. 330M.,"https://kupogrip.com/kupo-high-baby-roller-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS300112 High Roller Stand,roller,14.9,40,142,428,Kupo no. 300M.,"https://kupogrip.com/kupo-high-roller-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS600412 14ft Medium Steel Overhead Roller Stand,roller,17.16,40,146,430,Kupo no. 610MR.,"https://kupogrip.com/kupo-14ft-medium-steel-overhead-roller-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS600212 High Overhead Roller Stand,roller,18.49,40,186,594,Kupo no. 600MR.,"https://kupogrip.com/kupo-high-overhead-roller-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS400612 2 SCT. Wind-Up Followspot Stand,wind-up,13.78,50,110,145,Kupo no. 481.,"https://kupogrip.com/kupo-2-sct-wind-up-followspot-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"721M Jumbo Stand, 2 sections",wind-up,31.55,100,127.5,172,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS301812 2-Section Low Base Wind-Up Stand,wind-up,14,35,115,190,Kupo no. 382M.,"https://kupogrip.com/kupo-2-sct-low-base-wind-up-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS400812 Wind-Up Stand,wind-up,17.9,45,160,245,Kupo no. 482T.,"https://kupogrip.com/kupo-2-sct-wind-up-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS403512 Short 3 SCT Wind-Up Stand,wind-up,18.55,30,152,262,Kupo no. 483SH.,"https://kupogrip.com/kupo-short-3-sct-wind-up-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS403212 Heavy Duty Wind-Up Low Base Steel Stand,wind-up,30.95,80,156,270,Kupo no. 485.,"https://kupogrip.com/kupo-heavy-duty-wind-up-low-base-steel-stand/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,KS401111 12ft Steel Black Wind-Up Stand,wind-up,22.98,30,181,380,Kupo no. 483T.,"https://kupogrip.com/kupo-12ft-steel-black-wind-up-stand-with-auto-self-locking-device/; Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,484 Heavy Duty Wind-Up Stand,wind-up,39,80,196,386,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"744M Jumbo Stand, 4 sections",wind-up,62,70,210,470,,"Kupo Grip Catalogue 2025, stand quick guide"
+Kupo,"756M Jumbo Stand, braked wheels",wind-up,71,70,230,610,,"Kupo Grip Catalogue 2025, stand quick guide"
 Manfrotto,012B Black Backlight Stand w/ Pole,light,1.32,,9,85,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/black-backlight-stand-w-pole-012b/
 Manfrotto,156BLB Black Aluminum Mini Pro Stand,light,0.62,,40,123,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/black-aluminum-mini-pro-stand-156blb/
 Manfrotto,070BU Aluminum Follow Spot Stand w/ Leveling Leg,light,6.2,,88,147,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/aluminum-follow-spot-stand-w-leveling-leg-070bu/
@@ -103,12 +135,15 @@ Manfrotto,126CSU 10.9' Chrome Plated Steel Heavy Duty Stand w/ Leveling Leg,ligh
 Manfrotto,126BSUAC Black Steel Air-Cushioned Stand w/ Leveling Leg,light,8.3,40,131,333,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/black-steel-air-cushioned-stand-w-leveling-leg-126bsuac/
 Manfrotto,126BSU Black Steel Stand w/ Leveling Leg,light,8.3,3,131,333,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/black-steel-stand-w-leveling-leg-126bsu/
 Manfrotto,126CSUAC HEAVY DUTY STAND A14 AIR CUSH.,light,9.3,3,131,333,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/heavy-duty-stand-a14-air-cush-126csuac/
-Manfrotto,083NW Steel Two-Section Wind Up Stand,roller,16,30,139,247,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/steel-two-section-wind-up-stand-083nw/
-Manfrotto,087NWLB LOW BASE 3 SECTION WIND UP STA,roller,16,30,144,276,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/low-base-3-section-wind-up-sta-087nwlb/
-Manfrotto,087NWSH Short Wind Up Stand (Special Order Only),roller,15.5,,135,276,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/short-wind-up-stand-special-order-only-087nwsh/
-Manfrotto,087NWSHB Steel Short Wind Up Stand,roller,23.4,,135,276,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/steel-short-wind-up-stand-087nwshb/
-Manfrotto,087NWB Black Zinc Three-Section Wind Up Stand,roller,21.7,30,167,370,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/black-zinc-three-section-wind-up-stand-087nwb/
-Manfrotto,087NW Steel Wind Up Stand w/ Safety Release Cable,roller,21.7,30,167,370,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/steel-wind-up-stand-w-safety-release-cable-087nw/
+Manfrotto,083NW Steel Two-Section Wind Up Stand,wind-up,16,30,139,247,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/steel-two-section-wind-up-stand-083nw/
+Manfrotto,087NWLB LOW BASE 3 SECTION WIND UP STA,wind-up,16,30,144,276,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/low-base-3-section-wind-up-sta-087nwlb/
+Manfrotto,087NWSH Short Wind Up Stand (Special Order Only),wind-up,15.5,,135,276,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/short-wind-up-stand-special-order-only-087nwsh/
+Manfrotto,087NWSHB Steel Short Wind Up Stand,wind-up,23.4,,135,276,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/steel-short-wind-up-stand-087nwshb/
+Manfrotto,087NWB Black Zinc Three-Section Wind Up Stand,wind-up,21.7,30,167,370,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/black-zinc-three-section-wind-up-stand-087nwb/
+Manfrotto,087NW Steel Wind Up Stand w/ Safety Release Cable,wind-up,21.7,30,167,370,Load = capacity at max extension as listed by Manfrotto (some listed values look low for the stand class; check before relying on them).,https://www.manfrotto.com/global-en/steel-wind-up-stand-w-safety-release-cable-087nw/
+Matthews,Mini Slider Stand,base,4,27,51,97,Part no. 249564.,"Matthews Studio Equipment catalog 2018, p.35"
+Matthews,The Slider Stand,base,6.5,36,61,117,Part no. 249561.,"Matthews Studio Equipment catalog 2018, p.35"
+Matthews,Monitor Stand II,base,7,33,85,194,Part no. 249562.,"Matthews Studio Equipment catalog 2018, p.34"
 Matthews,"20"" C+Stand w/Turtle Base, Grip Head & Arm Black",c-stand,6,10,83.3,146,,https://www.msegrip.com/products/20-c-stand-w-turtle-base-grip-head-arm-copy
 Matthews,"20"" C+Stand w/Turtle Base, Grip Head & Arm Chrome",c-stand,6,10,83.3,146,,https://www.msegrip.com/products/20-c-stand-w-spring-loaded-turtle-base-includes-grip-head-arm
 Matthews,"20"" Double Riser Spring Loaded Folding C-Stand w/Grip Head & Arm Black",c-stand,4,10,76,161,,https://www.msegrip.com/products/20-double-riser-spring-loaded-folding-c-stand-w-grip-head-arm-copy
@@ -116,6 +151,7 @@ Matthews,"Hollywood Pro 20"" C-Stand w/Sliding Leg, Low Profile, Includes Grip H
 Matthews,"20"" C-Stand - ""Punky"" w/Spring Loaded Base",c-stand,3,7,76,161,,https://www.msegrip.com/products/20-c-stand-punky-w-spring-loaded-base
 Matthews,"20"" Double Riser Spring Loaded Folding C-Stand w/Grip Head & Arm Chrome",c-stand,4,10,76,161,,https://www.msegrip.com/products/double-riser-spring-loaded-20-folding-c-stand-w-grip-head-arm
 Matthews,"20"" C-Stand w/Sliding Leg, Includes Grip Head & Arm",c-stand,4,10,85.1,171.5,,https://www.msegrip.com/products/20-c-stand-w-sliding-leg-includes-grip-head-arm
+Matthews,"30"" Century Stand",c-stand,6,10,76,246,Part no. 339561.,"Matthews Studio Equipment catalog 2018, p.13"
 Matthews,"40"" C-Stand Folding Leg, Black",c-stand,3,10,135,321,,https://www.msegrip.com/products/40-c-stand-folding-leg-1
 Matthews,"40"" C+Stand with Turtle Base",c-stand,5,10,134,321,,https://www.msegrip.com/products/40-c-stand-folding-leg
 Matthews,"40"" Double Riser Spring Loaded Folding C-Stand w/Grip Head & Arm Black",c-stand,5,10,134,321,,https://www.msegrip.com/products/40-double-riser-spring-loaded-folding-c-stand-w-grip-head-arm-copy
@@ -125,19 +161,26 @@ Matthews,"Hollywood Pro 40"" C-Stand w/Sliding Leg, Low Profile Base, Includes G
 Matthews,"40"" C+Stand w/Spring Loaded Turtle Base, Includes Grip Head & Arm",c-stand,7.2,10,135,321,,https://www.msegrip.com/products/40-c-stand-w-spring-loaded-turtle-base-includes-grip-head-arm
 Matthews,"40"" Double Riser Spring Loaded Folding C-Stand w/Grip Head & Arm Chrome",c-stand,5,10,134,321,,https://www.msegrip.com/products/40-double-riser-spring-loaded-folding-c-stand-w-grip-head-arm
 Matthews,Magic Stand,c-stand,17,18,138.4,381,,https://www.msegrip.com/products/magic-stand
+Matthews,"60"" Century Stand",c-stand,5,10,134,467,Part no. 339568.,"Matthews Studio Equipment catalog 2018, p.13"
+Matthews,"60"" C-Stand, tall base",c-stand,7.2,10,178,467,Part no. 754042.,"Matthews Studio Equipment catalog 2018, p.13"
 Matthews,Hollywood Low Boy Combo - Double Riser Black,combo,7,33,85.1,194.3,,https://www.msegrip.com/products/hollywood-low-boy-combo-double-riser-black
 Matthews,Hollywood Low Boy Combo - Double Riser,combo,7,33,85.1,194.3,,https://www.msegrip.com/products/hollywood-loboy-combo-double-riser
 Matthews,Black Aluminum Lightweight Digital Combo Stand,combo,4.3,11.3,122,315,,https://www.msegrip.com/products/black-aluminum-lightweight-digital-combo-stand
 Matthews,Digital Combo Stand,combo,8.1,40,130,335,,https://www.msegrip.com/products/digital-combo-stand
+Matthews,"Hollywood Combo - Double Riser, aluminium",combo,6,23,126,345,Part no. 369764.,"Matthews Studio Equipment catalog 2018, p.22"
 Matthews,Hollywood Combo - Double Riser,combo,12,40,125.7,345.4,,https://www.msegrip.com/products/hollywood-combo-double-riser
 Matthews,Hollywood Combo - Triple Riser,combo,14,30,137.6,450.8,,https://www.msegrip.com/products/hollywood-combo-triple-riser
 Matthews,"Hollywood Sky High Combo - Triple Riser, Steel",combo,13,23,144.2,464.8,,https://www.msegrip.com/products/hollywood-sky-high-combo-triple-riser-steel
 Matthews,Mini Preemie Baby - Steel,light,2.61,10,50.8,91.4,,https://www.msegrip.com/products/mini-preemie-baby-steel
 Matthews,Back Light Stand,light,1.8,10,49.2,132,,https://www.msegrip.com/products/back-light-stand
 Matthews,Preemie Baby,light,2,11,71.1,175.3,,https://www.msegrip.com/products/preemie-baby
+Matthews,"Kit Stand, light medium",light,1,8,66,208.3,Part no. B389787.,"Matthews Studio Equipment catalog 2018, p.18"
 Matthews,Reverse Stand,light,1.4,5,,226,,https://www.msegrip.com/products/reverse-stand
+Matthews,"Kit Stand, medium duty",light,1.6,9,76.2,235,Part no. B389788.,"Matthews Studio Equipment catalog 2018, p.18"
 Matthews,Kit - Light/Heavy Double Riser - Black,light,3,11,99.1,255.3,,https://www.msegrip.com/products/kit-light-heavy-double-riser-black
 Matthews,Hollywood Beefy Baby - Double Riser with Rocky Mountain Leg,light,5.7,10,104.1,264.2,,https://www.msegrip.com/products/hollywood-beefy-baby-double-riser-with-rocky-mountain-leg
+Matthews,"Kit Stand, medium duty maxi",light,4,11,91.4,288.3,Part no. B387485.,"Matthews Studio Equipment catalog 2018, p.19"
+Matthews,Baby Runway Stand,light,9,18,126,292,Part no. 388200.,"Matthews Studio Equipment catalog 2018, p.40"
 Matthews,Hollywood Baby Jr. Double Riser Black,light,6,14,121.9,294.6,,https://www.msegrip.com/products/hollywood-baby-jr-double-riser-copy
 Matthews,Hollywood Baby Jr. Double Riser,light,6,14,121.9,294.6,,https://www.msegrip.com/products/hollywood-baby-jr-double-riser
 Matthews,Revenger Stand - Black,light,1.8,10,96.5,325.1,,https://www.msegrip.com/products/revenger-stand-black
@@ -147,6 +190,7 @@ Matthews,Hollywood Beefy Baby - Triple Riser with Rocky Mountain Leg,light,6.1,9
 Matthews,Black Aluminum Lightweight Digital Baby Stand,light,4,11.3,135,393,,https://www.msegrip.com/products/black-aluminum-lightweight-digital-baby-stand
 Matthews,Digital Baby Stand,light,9,26.3,127,414,,https://www.msegrip.com/products/digital-baby-stand
 Matthews,Low Boy Junior Double Riser Rolling,roller,11.11,25,99.1,190.5,,https://www.msegrip.com/products/low-boy-junior-double-riser-rolling
+Matthews,Low Boy Senior Stand Double Riser,roller,12.5,41,114,243,Part no. H386026.,"Matthews Studio Equipment catalog 2018, p.27"
 Matthews,Junior Stand Double Riser Rolling,roller,12,25,129.5,289.6,,https://www.msegrip.com/products/junior-stand-double-riser-rolling
 Matthews,Senior Stand Double Riser Rolling,roller,16,40,142.2,320,,https://www.msegrip.com/products/senior-stand-double-riser-rolling
 Matthews,Junior Stand Triple Riser Rolling,roller,14,25,142.2,391.2,,https://www.msegrip.com/products/junior-stand-triple-riser-rolling
@@ -157,3 +201,10 @@ Matthews,Hi-Hi Overhead Stand Wide Base with Rocky Mountain Leg,roller,17,30,193
 Matthews,Hi-Hi Overhead Roller Stand,roller,20,40,214.3,632.5,,https://www.msegrip.com/products/hi-hi-overhead-roller-stand
 Matthews,Hi-Hi Overhead Roller Stand With Rocky Mountain Leg,roller,20,40,214.3,632.5,,https://www.msegrip.com/products/hi-hi-overhead-roller-stand-with-rocky-mountain-leg
 Matthews,"Mombo Combo - ""Daddy Long Legs""",roller,22,40,189.2,731.5,,https://www.msegrip.com/products/mombo-combo-daddy-long-legs
+Matthews,"Lo Boy Vator III, single riser (crank)",wind-up,27,91,104,125,Part no. 521000.,"Matthews Studio Equipment catalog 2018, p.36"
+Matthews,"Lo Boy Vator III, double riser (crank)",wind-up,30,91,104,164,Part no. 521001.,"Matthews Studio Equipment catalog 2018, p.36"
+Matthews,"Midi Vator III, double riser (crank)",wind-up,47,91,123,203,Part no. 521002.,"Matthews Studio Equipment catalog 2018, p.36"
+Matthews,"Super Vator III, double riser (crank)",wind-up,64,91,171,335,Part no. 521003.,"Matthews Studio Equipment catalog 2018, p.37"
+Matthews,"Crank-O-Vator III, double riser",wind-up,41,91,157,343,"Part no. 521004. Closed height from the 62"" given; the metric figure in the catalogue is a misprint.","Matthews Studio Equipment catalog 2018, p.37"
+Matthews,The Panel Stand (crank),wind-up,21,50,142,352,Part no. 249570.,"Matthews Studio Equipment catalog 2018, p.39"
+Matthews,Minivator II (crank),wind-up,22,36,150,361,Part no. B377705.,"Matthews Studio Equipment catalog 2018, p.38"

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Project, ProjectKind, SceneDoc } from '../model/project';
 import { useConfirm } from './confirm';
-import { IconChevron } from './icons';
+import { IconChevron, IconGearList } from './icons';
 import { listProjects } from './storage';
 import type { Units } from './units';
 
@@ -19,6 +19,9 @@ interface Props {
   onDuplicateScene: (id: string) => void;
   onClearScene: (id: string) => void;
   onDeleteScene: (id: string) => void;
+  /** The gear available on this job: which list is in use, and opening it. */
+  gearList: string;
+  onGearList: () => void;
   /** Project file: save this project to a file, or open one. */
   onSaveFile: () => void;
   onOpenFile: (file: File) => void;
@@ -107,6 +110,20 @@ export function ProjectMenu(props: Props) {
             </ul>
             <button id="add-scene" className="btn" onClick={props.onAddScene}>
               + Add scene
+            </button>
+            <button
+              id="open-gear"
+              className="row"
+              onClick={() => {
+                props.onGearList();
+                close();
+              }}
+            >
+              <IconGearList />
+              <span className="row-main">
+                <span className="row-title">Available gear list</span>
+                <span className="row-sub">{props.gearList}</span>
+              </span>
             </button>
           </section>
 

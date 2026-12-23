@@ -1,7 +1,8 @@
-// The top of a black flag's settings: a live picture of it on its stand to look round, how the
-// cloth is turned, and the 4×4's floppy.
+// The top of a flag's settings: a live picture of it on its stand to look round, its cloth and
+// size, how it's turned, and the 4×4's floppy.
 import { useEffect, useRef, useState } from 'react';
-import { BLACK_TURNS, blackCloth, blackTurn, floppyOut, takesFloppy } from '../model/blacks';
+import { takesFabric } from '../library/fabrics';
+import { BLACK_TURNS, flagCloth, blackTurn, FLAG_CLOTHS, flagClothId, flagSize, floppyOut, sizesFor, takesFloppy, type FlagSize } from '../model/blacks';
 import type { Item } from '../model/types';
 import { usePreviewGl } from './LightPreview';
 
@@ -12,7 +13,7 @@ export function BlackPreview({ item, onUpdate }: { item: Item; onUpdate: (p: Par
   const { canvas, ready, failed, size, fit } = usePreviewGl();
   const [view, setView] = useState(START);
   const drag = useRef<{ x: number; y: number; view: typeof START } | null>(null);
-  const cloth = blackCloth(item);
+  const cloth = flagCloth(item);
   const turn = blackTurn(item);
   const out = floppyOut(item);
 
@@ -49,6 +50,50 @@ export function BlackPreview({ item, onUpdate }: { item: Item; onUpdate: (p: Par
           <p className="hint-text">Drag to look round it.</p>
         </>
       )}
+      {!takesFabric(item.catalogId) && (
+        <>
+          <label className="field">
+            <span className="field-label">Cloth</span>
+            <select
+              aria-label="Cloth"
+              value={flagClothId(item)}
+              onChange={(e) => {
+                const fabric = e.target.value;
+                // One it isn't made in goes back to a 24×36.
+                const sizes = sizesFor(fabric);
+                const size = sizes.some((s) => s.id === flagSize(item).id) ? item.grip?.size : '24×36';
+                onUpdate({ grip: { ...item.grip, fabric, size, floppy: undefined } });
+              }}
+            >
+              {FLAG_CLOTHS.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">Size, inches</span>
+            <select aria-label="Flag size" value={flagSize(item).id} onChange={(e) => onUpdate({ grip: { ...item.grip, size: e.target.value, floppy: undefined } })}>
+              {(['Flags', 'Cutters', 'Dots and fingers'] as FlagSize['group'][]).map((g) => {
+                const of = sizesFor(flagClothId(item)).filter((s) => s.group === g);
+                return (
+                  of.length > 0 && (
+                    <optgroup key={g} label={g}>
+                      {of.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.id}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )
+                );
+              })}
+            </select>
+          </label>
+        </>
+      )}
+      {!cloth?.round && (
       <div className="btn-row" role="group" aria-label="Position">
         {BLACK_TURNS.map((t) => (
           <button key={t.id} className="btn small" aria-pressed={turn === t.id} onClick={() => onUpdate({ grip: { ...item.grip, turn: t.id } })}>
@@ -56,6 +101,7 @@ export function BlackPreview({ item, onUpdate }: { item: Item; onUpdate: (p: Par
           </button>
         ))}
       </div>
+      )}
       {takesFloppy(item) && (
         <label className="field toggle">
           <span className="field-label">Floppy (opens to 4×8)</span>

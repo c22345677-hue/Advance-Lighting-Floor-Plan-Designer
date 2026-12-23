@@ -1881,31 +1881,6 @@ kbd {
   padding: 0 8px;
 }
 
-.kit-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.kit-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-}
-
-.kit-card.on {
-  border-color: var(--accent);
-}
-
-.kit-count {
-  font-family: var(--font-data);
-  color: var(--accent);
-  align-self: center;
-}
-
 .add-line {
   display: grid;
   grid-template-columns: 1fr 150px 72px auto;
@@ -2147,11 +2122,7 @@ kbd {
   }
 
   .eq-summary,
-  .kit-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .add-line {
+    .add-line {
     grid-template-columns: 1fr 1fr;
   }
 

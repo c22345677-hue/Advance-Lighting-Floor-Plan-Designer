@@ -6,6 +6,7 @@ import nanlux from '../../catalog/fixtures/nanlux.json';
 import modifiers from '../../catalog/modifiers/modifiers.json';
 import standsAmaran from '../../catalog/stands/amaran.json';
 import standsAputure from '../../catalog/stands/aputure.json';
+import standsAvenger from '../../catalog/stands/avenger.json';
 import standsGodox from '../../catalog/stands/godox.json';
 import standsKupo from '../../catalog/stands/kupo.json';
 import standsManfrotto from '../../catalog/stands/manfrotto.json';
@@ -21,4 +22,5 @@ export const STANDS = [
   ...standsMatthews,
   ...standsKupo,
   ...standsManfrotto,
+  ...standsAvenger,
 ] as Stand[];

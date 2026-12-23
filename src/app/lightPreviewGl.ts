@@ -1,7 +1,7 @@
 // The little picture of a light in its settings: the same models as the camera view, drawn with
 // a few lines of WebGL of its own so the 3D engine isn't needed for it. The light points away
 // from us (+z) before we look at it from the side; metres, y up, left-handed like the models.
-import { clothHeights, clothSpan, type BlackCloth } from '../model/blacks';
+import { clothHeights, clothSpan, type FlagCloth } from '../model/blacks';
 import { WALL_HEIGHT_CM, type Light3D } from '../model/scene3d';
 import { doorCorners, fixtureModel, flagStand, gripHead, pipeClamp, sandbag, standModel, type Doors } from './camera3d/gear3d';
 import { Kit, type Model, type Stuff } from './camera3d/kit';
@@ -29,6 +29,7 @@ const rad = (d: number) => (d * Math.PI) / 180;
 const PAINT: Partial<Record<Stuff, [number, number, number]>> = {
   shell: [0.155, 0.16, 0.175], metal: [0.27, 0.28, 0.31], steel: [0.4, 0.42, 0.45], silver: [0.46, 0.475, 0.5], black: [0.085, 0.09, 0.1],
   fabric: [0.14, 0.14, 0.15], duvetyne: [0.012, 0.012, 0.014], rubber: [0.1, 0.1, 0.105], glass: [0.14, 0.17, 0.21], screen: [0.08, 0.12, 0.18], paleWood: [0.72, 0.58, 0.4], blue: [0.2, 0.28, 0.42], azure: [0.06, 0.24, 0.42], alu: [0.4, 0.415, 0.44], linen: [0.62, 0.64, 0.67],
+  bindGreen: [0.13, 0.62, 0.25], bindRed: [0.8, 0.14, 0.12], bindYellow: [0.95, 0.68, 0.1], diffusion: [0.86, 0.86, 0.84],
   white: [0.85, 0.85, 0.84], cream: [0.82, 0.77, 0.64], red: [0.6, 0.14, 0.12], paint: [0.3, 0.35, 0.4],
 };
 
@@ -278,15 +279,24 @@ export class LightPreviewGl {
       }
   }
 
-  /** A black flag on its stand, whole. */
-  renderBlack(cloth: BlackCloth, view: Pick<Look, 'aroundDeg' | 'overDeg'>) {
+  /** A flag on its stand, whole. */
+  renderBlack(cloth: FlagCloth, view: Pick<Look, 'aroundDeg' | 'overDeg'>) {
     this.used.clear();
     this.doors = null;
     const [y0, y1] = clothHeights(cloth, WALL_HEIGHT_CM);
     const across = clothSpan(cloth).across + 60;
     const size = Math.max(y1, across * 0.8) / 100;
     this.stage(view, size * 1.85, [0.2, y1 / 200, 0]);
-    this.draw(this.model(`black ${JSON.stringify(cloth)}`, () => flagStand(cloth, y0, y1)), move(0, 0, 0), { rgb: [255, 255, 255], power: 0 });
+    const whole = this.model(`black ${JSON.stringify(cloth)}`, () => flagStand(cloth, y0, y1));
+    const sheer = { net: [0.02, 0.02, 0.022, 0.42], net2: [0.012, 0.012, 0.014, 0.68], diffusion: [0.93, 0.93, 0.9, 0.72] } as Partial<Record<Stuff, [number, number, number, number]>>;
+    const plain = { rgb: [255, 255, 255] as [number, number, number], power: 0 };
+    this.draw(whole.filter((p) => !sheer[p.stuff]), move(0, 0, 0), plain);
+    // What shows through a net or a silk is drawn first.
+    const { gl } = this;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    for (const p of whole) if (sheer[p.stuff]) this.draw([p], move(0, 0, 0), plain, sheer[p.stuff]);
+    gl.disable(gl.BLEND);
     this.sweep();
   }
 

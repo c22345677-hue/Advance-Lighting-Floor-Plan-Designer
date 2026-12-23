@@ -7,10 +7,13 @@
 import { rigOf } from './rig';
 import { fabricById } from '../library/fabrics';
 import { libraryItem } from '../library/items';
-import { itemFixture, modifierById, powerTotals, standById } from './gear';
+import { itemFixture, modifierById, standById } from './gear';
 import { isGoalPost } from './goalPost';
-import { gripStands, needsStand, STAND_NAME, standPlan } from './stands';
+import { gripStands, needsStand, STAND_NAME, standPlan, standInKg } from './stands';
 import type { GearKind, GearList } from './gearList';
+import { flagKg, flagName } from './blacks';
+import { lightWatts } from './power';
+import type { Stand } from '../catalog/schema';
 import { sceneItems, type Project, type SceneDoc } from './project';
 
 export type Dept = 'lighting' | 'grip' | 'electric' | 'camera' | 'expendables' | 'art';
@@ -33,6 +36,12 @@ export interface LineInfo {
   detail?: string;
   /** Weight of one unit, kg (head + external power supply for lights). Null = unknown. */
   unitKg: number | null;
+  /** The weight (and power) is typical for its kind, not a model's own. */
+  typical?: boolean;
+  /** Lights: what one draws at full power, W. */
+  unitW?: number;
+  /** One of the stands. */
+  stand?: boolean;
   /** Catalogue reference, for gear-list checks. */
   gear?: { kind: GearKind; id: string };
   /** Not rented (walls, doors…); left out of rental exports by default. */
@@ -41,22 +50,23 @@ export interface LineInfo {
 
 // ---- Generic stock (rules, kits and generic grip items share these lines) ------------------
 
+// `kg`: what one weighs, typical for its kind (catalogue figures from Matthews, Kupo and Avenger).
 const STOCK = {
-  sandbag: { name: 'Sandbag', dept: 'grip' },
-  'c-stand': { name: 'C-stand', dept: 'grip' },
-  'combo-stand': { name: STAND_NAME.combo, dept: 'grip' },
-  'combo3-stand': { name: STAND_NAME.combo3, dept: 'grip' },
-  'low-combo-stand': { name: STAND_NAME['low-combo'], dept: 'grip' },
-  'windup-stand': { name: STAND_NAME.windup, dept: 'grip' },
-  'low-windup-stand': { name: STAND_NAME['low-windup'], dept: 'grip' },
-  'long-john-stand': { name: STAND_NAME['long-john'], dept: 'grip' },
-  'jumbo-stand': { name: STAND_NAME.jumbo, dept: 'grip' },
-  'hi-hi-stand': { name: STAND_NAME['hi-hi'], dept: 'grip' },
-  'low-stand': { name: STAND_NAME.low, dept: 'grip' },
-  'c-stand-arm': { name: 'C-stand grip arm + head', dept: 'grip' },
-  'boom-arm': { name: 'Boom arm + counterweight', dept: 'grip' },
-  'menace-arm': { name: 'Menace arm kit', dept: 'grip' },
-  'light-stand': { name: 'Light stand', dept: 'grip' },
+  sandbag: { name: 'Sandbag', dept: 'grip', kg: 11.3 },
+  'c-stand': { name: 'C-stand', dept: 'grip', kg: 7.2 },
+  'combo-stand': { name: STAND_NAME.combo, dept: 'grip', kg: 12 },
+  'combo3-stand': { name: STAND_NAME.combo3, dept: 'grip', kg: 14 },
+  'low-combo-stand': { name: STAND_NAME['low-combo'], dept: 'grip', kg: 7 },
+  'windup-stand': { name: STAND_NAME.windup, dept: 'grip', kg: 39 },
+  'low-windup-stand': { name: STAND_NAME['low-windup'], dept: 'grip', kg: 34 },
+  'long-john-stand': { name: STAND_NAME['long-john'], dept: 'grip', kg: 85 },
+  'jumbo-stand': { name: STAND_NAME.jumbo, dept: 'grip', kg: 71 },
+  'hi-hi-stand': { name: STAND_NAME['hi-hi'], dept: 'grip', kg: 20 },
+  'low-stand': { name: STAND_NAME.low, dept: 'grip', kg: 2 },
+  'c-stand-arm': { name: 'C-stand grip arm + head', dept: 'grip', kg: 1.9 },
+  'boom-arm': { name: 'Boom arm + counterweight', dept: 'grip', kg: 5 },
+  'menace-arm': { name: 'Menace arm kit', dept: 'grip', kg: 10 },
+  'light-stand': { name: 'Light stand', dept: 'grip', kg: 3 },
   'big-ben': { name: 'Big Ben clamp', dept: 'grip' },
   'goal-pole': { name: 'Goal post pole', dept: 'grip' },
   'pipe-clamp': { name: 'Pipe clamp', dept: 'grip' },
@@ -68,11 +78,14 @@ const STOCK = {
   'distro-63a': { name: 'Distro 63 A', dept: 'electric' },
   'gaffer-tape': { name: 'Gaffer tape (roll)', dept: 'expendables' },
   'black-wrap': { name: 'Black wrap (roll)', dept: 'expendables' },
-} as const satisfies Record<string, { name: string; dept: Dept }>;
+} as const satisfies Record<string, { name: string; dept: Dept; kg?: number }>;
 
 export type StockId = keyof typeof STOCK;
 
-const stock = (id: StockId): LineInfo => ({ key: `stock:${id}`, dept: STOCK[id].dept, name: STOCK[id].name, unitKg: null });
+const stock = (id: StockId): LineInfo => {
+  const s: { name: string; dept: Dept; kg?: number } = STOCK[id];
+  return { key: `stock:${id}`, dept: s.dept, name: s.name, unitKg: s.kg ?? null, typical: true, ...(/stand$/.test(id) ? { stand: true } : {}) };
+};
 
 /** Generic library items that are plain stock. */
 const LIBRARY_STOCK: Record<string, StockId> = {
@@ -162,6 +175,7 @@ export function sceneCounts(scene: SceneDoc, rules = true): Counts {
           name: `${f.brand} ${f.model}`,
           detail: f.psu.external ? 'incl. power supply' : undefined,
           unitKg: f.psu.external ? kgSum(f.weightKg, f.psu.weightKg) : f.weightKg,
+          unitW: f.powerW ?? undefined,
           gear: { kind: 'fixture', id: f.id },
         });
       } else {
@@ -170,7 +184,9 @@ export function sceneCounts(scene: SceneDoc, rules = true): Counts {
           dept: 'lighting',
           name: lib?.name ?? 'Light',
           detail: 'stand-in: pick the real light',
-          unitKg: null,
+          unitKg: standInKg(item),
+          unitW: lightWatts(item).w,
+          typical: true,
         });
       }
       for (const id of item.light?.modifierIds ?? []) {
@@ -181,7 +197,7 @@ export function sceneCounts(scene: SceneDoc, rules = true): Counts {
       if (hung) bump(c, stock('pipe-clamp'));
       const on = standPlan(item);
       const s = on?.picked;
-      if (s) bump(c, { key: `stand:${s.id}`, dept: 'grip', name: `${s.brand} ${s.model}`, unitKg: s.weightKg, gear: { kind: 'stand', id: s.id } });
+      if (s) bump(c, { key: `stand:${s.id}`, dept: 'grip', stand: true, name: `${s.brand} ${s.model}`, unitKg: s.weightKg, gear: { kind: 'stand', id: s.id } });
       const rig = rigOf(item);
       if (rig) bump(c, stock(rig.type === 'c-arm' ? 'c-stand-arm' : rig.type === 'boom' ? 'boom-arm' : 'menace-arm'));
       if (rules) {
@@ -197,7 +213,7 @@ export function sceneCounts(scene: SceneDoc, rules = true): Counts {
     // A stand picked from the catalogue: listed as that stand, with a sandbag.
     const placedStand = item.kind === 'grip' ? standById(item.grip?.standId) : undefined;
     if (placedStand) {
-      bump(c, { key: `stand:${placedStand.id}`, dept: 'grip', name: `${placedStand.brand} ${placedStand.model}`, unitKg: placedStand.weightKg, gear: { kind: 'stand', id: placedStand.id } });
+      bump(c, { key: `stand:${placedStand.id}`, dept: 'grip', stand: true, name: `${placedStand.brand} ${placedStand.model}`, unitKg: placedStand.weightKg, gear: { kind: 'stand', id: placedStand.id } });
       if (rules) bump(c, stock('sandbag'));
       continue;
     }
@@ -217,8 +233,11 @@ export function sceneCounts(scene: SceneDoc, rules = true): Counts {
     }
 
     if (item.kind === 'grip' && lib) {
-      bump(c, { key: `lib:${lib.id}`, dept: 'grip', name: lib.name, unitKg: null });
-      const fabric = fabricById(item.grip?.fabric);
+      const flag = flagName(item);
+      // A flag by its cloth and size; a frame, and the fabric on it.
+      if (flag) bump(c, { key: `flag:${flag}`, dept: 'grip', name: flag, unitKg: flagKg(item) });
+      else bump(c, { key: `lib:${lib.id}`, dept: 'grip', name: lib.name, unitKg: null });
+      const fabric = flag ? undefined : fabricById(item.grip?.fabric);
       if (fabric) {
         const size = lib.name.replace(/^Frame\s*/, '');
         bump(c, { key: `fabric:${lib.id}:${fabric.id}`, dept: 'grip', name: `${size} ${fabric.name}`, detail: 'frame fabric', unitKg: null });
@@ -260,7 +279,7 @@ export interface EquipmentState {
   rules?: boolean;
   /** Kit id → how many times it was added. */
   kits?: Record<string, number>;
-  manual?: { id: string; dept: Dept; name: string; qty: number }[];
+  manual?: { id: string; dept: Dept; name: string; qty: number; /** A stand from the catalogue. */ standId?: string }[];
   overrides?: Record<string, { qty?: number; owned?: boolean }>;
 }
 
@@ -303,7 +322,8 @@ export function buildEquipment(project: Project, sceneIds?: readonly string[]): 
     for (const [id, n] of kit.contents) if (times > 0) line(stock(id)).kit += n * times;
   }
   for (const m of eq.manual ?? []) {
-    const l = line({ key: `manual:${m.id}`, dept: m.dept, name: m.name, unitKg: null });
+    const s = standById(m.standId);
+    const l = line({ key: `manual:${m.id}`, dept: m.dept, name: m.name, unitKg: s?.weightKg ?? null, ...(s ? { stand: true, detail: standFacts(s), gear: { kind: 'stand' as const, id: s.id } } : {}) });
     l.manual = true;
     l.plan = m.qty;
   }
@@ -336,7 +356,7 @@ export function equipmentWarnings(project: Project, lines: EquipmentLine[], gear
     }
   }
   const standIns = lines.filter((l) => l.key.startsWith('standin:')).reduce((n, l) => n + l.qty, 0);
-  if (standIns > 0) w.push(`${standIns} light${standIns > 1 ? 's are stand-ins' : ' is a stand-in'}: pick the real fixture to get power and weight.`);
+  if (standIns > 0) w.push(`${standIns} light${standIns > 1 ? 's are stand-ins' : ' is a stand-in'}: weight and power are typical for their kind until you pick the real fixture.`);
   if (gearList) {
     for (const l of lines) {
       if (!l.gear || l.owned) continue;
@@ -347,15 +367,29 @@ export function equipmentWarnings(project: Project, lines: EquipmentLine[], gear
   return w;
 }
 
-/** Known weight of the list (owned lines included: they still travel). */
-export function totalWeight(lines: EquipmentLine[]): { kg: number; unknown: number } {
+/** A stand's figures in a line: "8.9 kg · holds 30 kg · 1.22–2.3 m". */
+export function standFacts(s: Stand): string {
+  const m = (cm: number) => `${Math.round(cm) / 100}`;
+  return [
+    s.weightKg != null ? `${s.weightKg} kg` : 'weight not given',
+    s.loadCapacityKg != null ? `holds ${s.loadCapacityKg} kg` : 'load not given',
+    s.maxHeightCm != null ? (s.minHeightCm != null && s.minHeightCm !== s.maxHeightCm ? `${m(s.minHeightCm)}–${m(s.maxHeightCm)} m` : `${s.minHeightCm == null ? 'up to ' : ''}${m(s.maxHeightCm)} m`) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** Weight of the list (owned lines included: they still travel), and how much of it is lights (with modifiers) and stands. */
+export function totalWeight(lines: EquipmentLine[]): { kg: number; unknown: number; lightsKg: number; standsKg: number; typical: boolean } {
+  const sum = (ls: EquipmentLine[]) => Math.round(ls.reduce((n, l) => n + (l.unitKg ?? 0) * l.qty, 0) * 10) / 10;
+  const split = { lightsKg: sum(lines.filter((l) => l.dept === 'lighting')), standsKg: sum(lines.filter((l) => l.stand)), typical: lines.some((l) => l.typical && l.qty > 0 && l.unitKg != null) };
   let kg = 0;
   let unknown = 0;
   for (const l of lines) {
     if (l.unitKg == null) unknown += l.qty;
     else kg += l.unitKg * l.qty;
   }
-  return { kg: Math.round(kg * 10) / 10, unknown };
+  return { kg: Math.round(kg * 10) / 10, unknown, ...split };
 }
 
 /** Standard generator sizes, kVA. */
@@ -365,18 +399,20 @@ export interface PowerPlan {
   peakW: number;
   peakScene: string | null;
   amps: number;
-  /** Lights with no known draw in the peak scene. */
-  unknown: number;
+  /** Lights in the peak scene counted at what their kind typically draws. */
+  typical: number;
   /** Peak + 25 % headroom at power factor 0.8, rounded up to a standard size. */
   generatorKva: number | null;
 }
 
 export function powerPlan(project: Project, volts: number, sceneIds?: readonly string[]): PowerPlan {
-  let best: PowerPlan = { peakW: 0, peakScene: null, amps: 0, unknown: 0, generatorKva: null };
+  let best: PowerPlan = { peakW: 0, peakScene: null, amps: 0, typical: 0, generatorKva: null };
   for (const s of project.scenes.filter((x) => !sceneIds || sceneIds.includes(x.id))) {
-    const t = powerTotals(sceneItems(s), volts);
-    if (t.watts > best.peakW || (best.peakScene === null && t.unknown > 0)) {
-      best = { peakW: t.watts, peakScene: s.name, amps: t.amps, unknown: t.unknown, generatorKva: null };
+    // Every light counts, as in the Power window: a stand-in with what its kind typically draws.
+    const lights = sceneItems(s).filter((i) => i.kind === 'light');
+    const watts = lights.reduce((n, l) => n + lightWatts(l).w, 0);
+    if (watts > best.peakW) {
+      best = { peakW: watts, peakScene: s.name, amps: Math.round((watts / volts) * 100) / 100, typical: lights.filter((l) => lightWatts(l).estimated).length, generatorKva: null };
     }
   }
   if (best.peakW > 0) {
@@ -391,12 +427,10 @@ export function powerPlan(project: Project, volts: number, sceneIds?: readonly s
 export interface ExportOptions {
   /** Leave out lines marked owned (rental list). Default true. */
   rentalOnly?: boolean;
-  /** Include art / set lines that aren't rented. Default false. */
-  includeNotRented?: boolean;
 }
 
 export function exportLines(lines: EquipmentLine[], o: ExportOptions = {}): EquipmentLine[] {
-  return lines.filter((l) => (!(o.rentalOnly ?? true) || !l.owned) && ((o.includeNotRented ?? false) || !l.notRented));
+  return lines.filter((l) => (!(o.rentalOnly ?? true) || !l.owned) && !l.notRented);
 }
 
 const csvCell = (v: unknown) => {

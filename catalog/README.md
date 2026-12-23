@@ -30,7 +30,7 @@ Lights without a row are estimated from their wattage.
 (fits only those models). A light's **rig weight** = head weight + attached modifiers.
 
 ## Stand fields
-`type` (light, c-stand, combo, roller, boom), `weightKg`, `loadCapacityKg`, `minHeightCm` (closed),
+`type` (light, c-stand, combo, roller, boom, wind-up, base), `weightKg`, `loadCapacityKg`, `minHeightCm` (closed),
 `maxHeightCm` (fully extended). When a vendor page gives imperial and metric values that disagree, the
 imperial value is used and the record gets a note.
 

@@ -47,7 +47,7 @@ import { isLying, offProp, propUnder, takePose } from '../model/poses';
 import { gripStands, lightWeightKg, STAND_NAME, standKind } from '../model/stands';
 import { BlackPreview } from './BlackPreview';
 import { LightPreview } from './LightPreview';
-import { isBlack } from '../model/blacks';
+import { isFlag } from '../model/blacks';
 import { rigOf, RIGS, sideDeg, sideOf, type RigType } from '../model/rig';
 import { beamRange, canSkirt, lightStyle, SKIRT_SIDES, zoomRange } from '../model/emitter';
 import { ARROW_STYLES, NOTE_COLORS, NOTE_DEFAULT_COLOR, type ArrowStyle } from '../model/notes';
@@ -113,7 +113,9 @@ export function Inspector(props: Props) {
         : 'Stand-in light'
       : item.wall
         ? 'Set'
-        : (lib?.name ?? item.kind);
+        : isFlag(item)
+          ? 'On a C-stand'
+          : (lib?.name ?? item.kind);
 
   return (
     <>
@@ -123,7 +125,7 @@ export function Inspector(props: Props) {
       </div>
 
       {item.kind === 'light' && !item.light?.bounce && <LightPreview key={item.id} item={item} sceneItems={sceneItems} setLight={setLight} onSlideEnd={props.onSlideEnd} />}
-      {isBlack(item) && <BlackPreview key={item.id} item={item} onUpdate={onUpdate} />}
+      {isFlag(item) && <BlackPreview key={item.id} item={item} onUpdate={onUpdate} />}
 
       {item.kind === 'note' ? (
         <NoteSection item={item} onUpdate={onUpdate} />
@@ -274,7 +276,7 @@ export function Inspector(props: Props) {
             aria-label="Fabric"
           >
             <option value="">Empty frame</option>
-            {(Object.keys(FABRIC_KIND_LABEL) as FabricKind[]).map((k) => (
+            {(Object.keys(FABRIC_KIND_LABEL) as FabricKind[]).filter((k) => k !== 'cookie').map((k) => (
               <optgroup key={k} label={FABRIC_KIND_LABEL[k]}>
                 {FABRICS.filter((f) => f.kind === k).map((f) => (
                   <option key={f.id} value={f.id}>
@@ -284,7 +286,7 @@ export function Inspector(props: Props) {
               </optgroup>
             ))}
           </select>
-          <p className="hint-text">Black shows black, diffusion see-through grey, bounce white, chroma screens green or blue.</p>
+          <p className="hint-text">Black shows black, nets see-through black, diffusion see-through grey, bounce white, chroma screens green or blue.</p>
           <FrameDiffusion item={item} sceneItems={sceneItems} />
         </Section>
       )}

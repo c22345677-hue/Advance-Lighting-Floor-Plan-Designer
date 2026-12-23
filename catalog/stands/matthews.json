@@ -622,5 +622,271 @@
     "sources": [
       "https://www.msegrip.com/products/hi-hi-overhead-stand-wide-base"
     ]
+  },
+  {
+    "id": "matthews.339561-30-century-stand",
+    "brand": "Matthews",
+    "model": "30\" Century Stand",
+    "type": "c-stand",
+    "weightKg": 6.0,
+    "loadCapacityKg": 10.0,
+    "minHeightCm": 76.0,
+    "maxHeightCm": 246.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.13"
+    ],
+    "notes": "Part no. 339561."
+  },
+  {
+    "id": "matthews.339568-60-century-stand",
+    "brand": "Matthews",
+    "model": "60\" Century Stand",
+    "type": "c-stand",
+    "weightKg": 5.0,
+    "loadCapacityKg": 10.0,
+    "minHeightCm": 134.0,
+    "maxHeightCm": 467.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.13"
+    ],
+    "notes": "Part no. 339568."
+  },
+  {
+    "id": "matthews.754042-60-c-stand-tall-base",
+    "brand": "Matthews",
+    "model": "60\" C-Stand, tall base",
+    "type": "c-stand",
+    "weightKg": 7.2,
+    "loadCapacityKg": 10.0,
+    "minHeightCm": 178.0,
+    "maxHeightCm": 467.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.13"
+    ],
+    "notes": "Part no. 754042."
+  },
+  {
+    "id": "matthews.b389787-kit-stand-light-medium",
+    "brand": "Matthews",
+    "model": "Kit Stand, light medium",
+    "type": "light",
+    "weightKg": 1.0,
+    "loadCapacityKg": 8.0,
+    "minHeightCm": 66.0,
+    "maxHeightCm": 208.3,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.18"
+    ],
+    "notes": "Part no. B389787."
+  },
+  {
+    "id": "matthews.b389788-kit-stand-medium-duty",
+    "brand": "Matthews",
+    "model": "Kit Stand, medium duty",
+    "type": "light",
+    "weightKg": 1.6,
+    "loadCapacityKg": 9.0,
+    "minHeightCm": 76.2,
+    "maxHeightCm": 235.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.18"
+    ],
+    "notes": "Part no. B389788."
+  },
+  {
+    "id": "matthews.b387485-kit-stand-medium-duty-maxi",
+    "brand": "Matthews",
+    "model": "Kit Stand, medium duty maxi",
+    "type": "light",
+    "weightKg": 4.0,
+    "loadCapacityKg": 11.0,
+    "minHeightCm": 91.4,
+    "maxHeightCm": 288.3,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.19"
+    ],
+    "notes": "Part no. B387485."
+  },
+  {
+    "id": "matthews.369764-hollywood-combo-double-riser-aluminium",
+    "brand": "Matthews",
+    "model": "Hollywood Combo - Double Riser, aluminium",
+    "type": "combo",
+    "weightKg": 6.0,
+    "loadCapacityKg": 23.0,
+    "minHeightCm": 126.0,
+    "maxHeightCm": 345.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.22"
+    ],
+    "notes": "Part no. 369764."
+  },
+  {
+    "id": "matthews.h386026-low-boy-senior-stand-double-riser",
+    "brand": "Matthews",
+    "model": "Low Boy Senior Stand Double Riser",
+    "type": "roller",
+    "weightKg": 12.5,
+    "loadCapacityKg": 41.0,
+    "minHeightCm": 114.0,
+    "maxHeightCm": 243.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.27"
+    ],
+    "notes": "Part no. H386026."
+  },
+  {
+    "id": "matthews.249562-monitor-stand-ii",
+    "brand": "Matthews",
+    "model": "Monitor Stand II",
+    "type": "base",
+    "weightKg": 7.0,
+    "loadCapacityKg": 33.0,
+    "minHeightCm": 85.0,
+    "maxHeightCm": 194.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.34"
+    ],
+    "notes": "Part no. 249562."
+  },
+  {
+    "id": "matthews.249564-mini-slider-stand",
+    "brand": "Matthews",
+    "model": "Mini Slider Stand",
+    "type": "base",
+    "weightKg": 4.0,
+    "loadCapacityKg": 27.0,
+    "minHeightCm": 51.0,
+    "maxHeightCm": 97.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.35"
+    ],
+    "notes": "Part no. 249564."
+  },
+  {
+    "id": "matthews.249561-the-slider-stand",
+    "brand": "Matthews",
+    "model": "The Slider Stand",
+    "type": "base",
+    "weightKg": 6.5,
+    "loadCapacityKg": 36.0,
+    "minHeightCm": 61.0,
+    "maxHeightCm": 117.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.35"
+    ],
+    "notes": "Part no. 249561."
+  },
+  {
+    "id": "matthews.521000-lo-boy-vator-iii-single-riser-crank",
+    "brand": "Matthews",
+    "model": "Lo Boy Vator III, single riser (crank)",
+    "type": "wind-up",
+    "weightKg": 27.0,
+    "loadCapacityKg": 91.0,
+    "minHeightCm": 104.0,
+    "maxHeightCm": 125.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.36"
+    ],
+    "notes": "Part no. 521000."
+  },
+  {
+    "id": "matthews.521001-lo-boy-vator-iii-double-riser-crank",
+    "brand": "Matthews",
+    "model": "Lo Boy Vator III, double riser (crank)",
+    "type": "wind-up",
+    "weightKg": 30.0,
+    "loadCapacityKg": 91.0,
+    "minHeightCm": 104.0,
+    "maxHeightCm": 164.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.36"
+    ],
+    "notes": "Part no. 521001."
+  },
+  {
+    "id": "matthews.521002-midi-vator-iii-double-riser-crank",
+    "brand": "Matthews",
+    "model": "Midi Vator III, double riser (crank)",
+    "type": "wind-up",
+    "weightKg": 47.0,
+    "loadCapacityKg": 91.0,
+    "minHeightCm": 123.0,
+    "maxHeightCm": 203.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.36"
+    ],
+    "notes": "Part no. 521002."
+  },
+  {
+    "id": "matthews.521004-crank-o-vator-iii-double-riser",
+    "brand": "Matthews",
+    "model": "Crank-O-Vator III, double riser",
+    "type": "wind-up",
+    "weightKg": 41.0,
+    "loadCapacityKg": 91.0,
+    "minHeightCm": 157.0,
+    "maxHeightCm": 343.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.37"
+    ],
+    "notes": "Part no. 521004. Closed height from the 62\" given; the metric figure in the catalogue is a misprint."
+  },
+  {
+    "id": "matthews.521003-super-vator-iii-double-riser-crank",
+    "brand": "Matthews",
+    "model": "Super Vator III, double riser (crank)",
+    "type": "wind-up",
+    "weightKg": 64.0,
+    "loadCapacityKg": 91.0,
+    "minHeightCm": 171.0,
+    "maxHeightCm": 335.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.37"
+    ],
+    "notes": "Part no. 521003."
+  },
+  {
+    "id": "matthews.b377705-minivator-ii-crank",
+    "brand": "Matthews",
+    "model": "Minivator II (crank)",
+    "type": "wind-up",
+    "weightKg": 22.0,
+    "loadCapacityKg": 36.0,
+    "minHeightCm": 150.0,
+    "maxHeightCm": 361.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.38"
+    ],
+    "notes": "Part no. B377705."
+  },
+  {
+    "id": "matthews.249570-the-panel-stand-crank",
+    "brand": "Matthews",
+    "model": "The Panel Stand (crank)",
+    "type": "wind-up",
+    "weightKg": 21.0,
+    "loadCapacityKg": 50.0,
+    "minHeightCm": 142.0,
+    "maxHeightCm": 352.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.39"
+    ],
+    "notes": "Part no. 249570."
+  },
+  {
+    "id": "matthews.388200-baby-runway-stand",
+    "brand": "Matthews",
+    "model": "Baby Runway Stand",
+    "type": "light",
+    "weightKg": 9.0,
+    "loadCapacityKg": 18.0,
+    "minHeightCm": 126.0,
+    "maxHeightCm": 292.0,
+    "sources": [
+      "Matthews Studio Equipment catalog 2018, p.40"
+    ],
+    "notes": "Part no. 388200."
   }
 ]

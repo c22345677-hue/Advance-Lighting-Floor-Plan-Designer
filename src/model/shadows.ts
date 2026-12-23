@@ -15,7 +15,8 @@
 //   only lights a small hot spot; pulled back it fills the frame.
 // - Heavy diffusion (216, full grid) scatters fully, so the whole lit patch glows; light ones
 //   (¼ grid, light grid) keep a hot spot and let some of the hard light straight through.
-import { fabricById } from '../library/fabrics';
+import { flagSize } from './blacks';
+import { fabricOf } from '../library/fabrics';
 import { libraryItem } from '../library/items';
 import { beamApex, beamOnPlan, lightBeamDeg, lightStyle, skirtDown, skirtPoolCm } from './emitter';
 import { itemFixture, itemLook, itemModifiers } from './gear';
@@ -264,7 +265,7 @@ export function lightSource(light: Item, all: readonly Item[]): LightSource | nu
   let minDistCm = 0;
   // A diffusion frame in the beam: the frame becomes the source for what's behind it.
   const frames = all
-    .filter((f) => f.kind === 'grip' && fabricById(f.grip?.fabric)?.kind === 'diffusion' && insideBeam(light.pos, facing, beamDeg, throwCm, f.pos))
+    .filter((f) => f.kind === 'grip' && fabricOf(f)?.kind === 'diffusion' && insideBeam(light.pos, facing, beamDeg, throwCm, f.pos))
     .sort((a, b) => Math.hypot(a.pos.x - light.pos.x, a.pos.y - light.pos.y) - Math.hypot(b.pos.x - light.pos.x, b.pos.y - light.pos.y));
   const frame = frames[0];
   let litCm: number | undefined;
@@ -276,9 +277,9 @@ export function lightSource(light: Item, all: readonly Item[]): LightSource | nu
     frameDistCm = Math.hypot(frame.pos.x - light.pos.x, frame.pos.y - light.pos.y);
     const spread = size + 2 * frameDistCm * Math.tan((Math.min(coneDeg, 170) / 2) * (Math.PI / 180));
     litCm = Math.min(w, spread);
-    scatter = FABRIC_SCATTER[frame.grip?.fabric ?? ''] ?? 0.7;
+    scatter = FABRIC_SCATTER[fabricOf(frame)?.id ?? ''] ?? 0.7;
     size = Math.max(size * 0.5, size + (litCm - size) * scatter);
-    what = `${fabricById(frame.grip?.fabric)!.name} on a ${libraryItem(frame.catalogId)?.name ?? 'frame'}`;
+    what = `${fabricOf(frame)!.name} on a ${libraryItem(frame.catalogId)?.shape === 'flag' ? `${flagSize(frame).id} frame` : (libraryItem(frame.catalogId)?.name ?? 'frame')}`;
     pos = frame.pos;
     minDistCm = frameDistCm;
   }
@@ -402,9 +403,12 @@ export function occluders(items: readonly Item[]): Occluder[] {
       if (lib.style === 'rug') continue;
       out.push({ id: i.id, points: lib.style === 'round-table' || lib.style === 'plant' || lib.style === 'tree' || lib.style === 'stool' ? ellipse(i, w / 2, d / 2) : rect(i, w, d), heightCm: h });
     } else if (i.kind === 'grip') {
-      if (shape === 'flag') out.push({ id: i.id, points: rect(i, w, Math.max(d, 4)), heightCm: BLOCKS });
+      const cloth = fabricOf(i);
+      // Nets and cucolorises take some of the light instead of stopping it (see exposure.ts).
+      if (cloth?.kind === 'net' || cloth?.kind === 'cookie') continue;
+      if (shape === 'flag' && cloth?.kind !== 'diffusion') out.push({ id: i.id, points: rect(i, w, Math.max(d, 4)), heightCm: BLOCKS });
       else if (shape === 'frame' || shape === 'polyboard' || shape === 'mirror') {
-        const fabric = fabricById(i.grip?.fabric);
+        const fabric = fabricOf(i);
         // Diffusion lets light through (it becomes a softer source instead).
         if (fabric?.kind === 'diffusion') continue;
         if (shape === 'frame' && !fabric && !lib?.id.endsWith('vflat')) continue; // empty frame

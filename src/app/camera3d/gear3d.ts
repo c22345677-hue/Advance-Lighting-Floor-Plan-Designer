@@ -2,7 +2,7 @@
 // yoke and stand, grip arms and the camera on its tripod. A fixture's origin is where it sits on
 // the plan at its rigged height; it faces +z.
 import type { StandKind } from '../../model/stands';
-import { clothSpan, FLOPPY_LEAN_DEG, type BlackCloth } from '../../model/blacks';
+import { clothSpan, FLOPPY_LEAN_DEG, type FlagCloth } from '../../model/blacks';
 import type { LightStyle } from '../../model/emitter';
 import type { ModifierType } from '../../catalog/schema';
 import { Kit, type Model, type Stuff } from './kit';
@@ -720,25 +720,92 @@ export function fixtureModel(f: FixtureSpec): Fixture {
 }
 
 /** How each stand is built: how far its legs reach, how thick it is, where the legs meet, its sections, its wheels' size, and whether it's wound up. */
-const BUILD: Record<Exclude<StandKind, 'c'>, { R: number; fat: number; collar: number; sections: number; wheel?: number; crank?: boolean }> = {
+const BUILD: Record<Exclude<StandKind, 'c' | 'windup' | 'low-windup'>, { R: number; fat: number; collar: number; sections: number; wheel?: number; crank?: boolean }> = {
   light: { R: 48, fat: 1, collar: 56, sections: 3 },
   low: { R: 40, fat: 1, collar: 34, sections: 2 },
   combo: { R: 62, fat: 1.35, collar: 74, sections: 3 },
   combo3: { R: 66, fat: 1.45, collar: 80, sections: 4 },
   'low-combo': { R: 60, fat: 1.35, collar: 50, sections: 3 },
-  windup: { R: 88, fat: 1.9, collar: 92, sections: 3, wheel: 12, crank: true },
-  'low-windup': { R: 65, fat: 1.9, collar: 68, sections: 3, wheel: 12, crank: true },
   'long-john': { R: 104, fat: 3, collar: 112, sections: 3, wheel: 27, crank: true },
   jumbo: { R: 105, fat: 2.6, collar: 120, sections: 5, wheel: 16, crank: true },
   'hi-hi': { R: 78, fat: 1.7, collar: 104, sections: 4, wheel: 15 },
 };
 const RISES: Record<number, number[]> = { 2: [0.62, 1], 3: [0.42, 0.72, 1], 4: [0.34, 0.58, 0.8, 1], 5: [0.3, 0.5, 0.68, 0.85, 1] };
 
+/**
+ * A heavy wind-up stand (Kupo 484 and its low-base 485): a chromed column on three legs with level
+ * braces along the bottom and big braked castors, the gearbox on top of it with its crank, and two
+ * risers that come up together.
+ */
+function windUp(k: Kit, height: number, low: boolean) {
+  const h = Math.max(70, height);
+  const R = low ? 65 : 88;
+  const column = Math.min(h * 0.74, low ? 112 : 146);
+  const hip = column - Math.min(30, column * 0.24);
+  const hub = Math.max(12, Math.min(26, column * 0.2));
+  const wheel = 16;
+  const knee = wheel + 9;
+  const mid = column + (h - column) * 0.5;
+  // The column and its risers.
+  k.rod('silver', [0, hub - 9, 0], [0, column, 0], 7, 7, 24);
+  k.rod('silver', [0, column - 4, 0], [0, mid, 0], 5.4, 5.4, 20);
+  k.rod('silver', [0, mid - 4, 0], [0, h - 3, 0], 4, 4, 20);
+  k.rod('black', [0, hub - 10, 0], [0, hub - 6, 0], 7.8, 7.8, 24);
+  for (const [i, a] of [90, 210, 330].entries()) {
+    k.group([0, 0, 0], [0, a, 0], () => {
+      // Out along x: a lug on each collar, the leg, the level brace, and where they meet over the castor.
+      k.box('black', [6, hip, 0], [8, 6, 4.4], 1);
+      k.box('black', [6, hub, 0], [8, 5, 4.4], 1);
+      k.rod('silver', [8, hip, 0], [R - 1, knee, 0], 3.8, 3.8, 14);
+      const at = 0.9;
+      k.rod('silver', [8, hub, 0], [8 + (R - 9) * at, hip + (knee - hip) * at - 1, 0], 3, 3, 12);
+      k.box('steel', [8 + (R - 9) * at, hip + (knee - hip) * at, 0], [6, 5, 5], 0.8);
+      k.rod('steel', [R, knee + 2, 0], [R, wheel + 1.5, 0], 3.6);
+      // The castor: its plate, fork, tyre on a light hub, and the brake.
+      const x = R + 3;
+      k.box('steel', [R + 1, wheel + 1.2, 0], [9, 1, 7], 0.3);
+      for (const s of [-1, 1]) k.group([x, wheel * 0.74, s * 3], [0, 0, -14], () => k.box('steel', [0, 0, 0], [5, wheel * 0.62, 0.7], 0.2));
+      k.rod('rubber', [x, wheel / 2, -2.2], [x, wheel / 2, 2.2], wheel, wheel, 28);
+      k.rod('silver', [x, wheel / 2, -2.4], [x, wheel / 2, 2.4], wheel * 0.62, wheel * 0.62, 20);
+      k.rod('black', [x, wheel / 2, -2.6], [x, wheel / 2, 2.6], wheel * 0.24, wheel * 0.24, 12);
+      k.group([x + 8.5, wheel * 0.86, 0], [0, 0, -24], () => k.box('black', [0, 0, 0], [7, 1.2, 5], 0.5));
+      // One of them has the foot plate at the bottom of the column to stand on while it's loaded.
+      if (!i) k.group([9, hub + 24, 0], [0, 0, 16], () => k.box('black', [2, 0, 0], [15, 2, 9], 0.8));
+    });
+  }
+  // Collars: where the legs meet the column, and where the braces do.
+  k.rod('black', [0, hip - 4, 0], [0, hip + 4, 0], 11, 11, 24);
+  k.rod('black', [0, hub - 3, 0], [0, hub + 3, 0], 10.5, 10.5, 24);
+  // The gearbox: a cast housing beside the column with a ribbed cover, and its crank.
+  const g = column - 9;
+  k.rod('black', [0, column - 17, 0], [0, column + 3, 0], 10, 10, 24);
+  k.box('black', [0, g, 8], [12, 19, 11], 2.4);
+  k.rod('black', [-6.4, g + 2, 8.5], [6.4, g + 2, 8.5], 12.5, 12.5, 28);
+  for (const v of [-6, 0, 6]) k.box('metal', [0, g + v, 13.7], [8, 1.4, 0.8], 0.3);
+  k.rod('steel', [6, g + 2, 8.5], [9.6, g + 2, 8.5], 3);
+  k.path('silver', [[9.6, g + 2, 8.5], [11, g - 2, 9.5], [12.5, g - 19, 13]], 1.9);
+  k.rod('black', [12, g - 19, 13], [24, g - 19, 13], 3.3, 3.7, 16);
+  k.rod('red', [-9, g + 2, 8.5], [-6.2, g + 2, 8.5], 3.6);
+  // The safety catch between the risers, and the junior receiver on top with its T-handle.
+  if (h - column > 14) {
+    k.rod('black', [0, mid - 7, 0], [0, mid + 2, 0], 8, 8, 24);
+    k.box('black', [0, mid - 2, 4.6], [4, 7, 3.4], 0.8);
+  }
+  k.rod('black', [0, h - 13, 0], [0, h - 1, 0], 7, 6.4, 24);
+  k.rod('silver', [0, h - 2, 0], [0, h, 0], 5, 5, 20);
+  k.rod('steel', [0, h - 7, 0], [7.5, h - 7, 0], 1.4);
+  k.rod('black', [7.5, h - 10, 0], [7.5, h - 4, 0], 1.9);
+}
+
 /** A stand up to `h` cm: its legs with their braces, and its sections with their collars. */
 export function standModel(h: number, kind: StandKind | 'lamp' = 'light'): Model {
   const k = new Kit();
   if (kind === 'lamp') {
     k.group([0, 0, 0], [-90, 0, 0], () => k.turned('steel', [0, 0, 0], [[0, 0], [13, 0], [13, 1.2], [3, 2.6], [1, 4], [1, Math.max(5, h)], [0, Math.max(5, h)]], 32));
+    return k.done();
+  }
+  if (kind === 'windup' || kind === 'low-windup') {
+    windUp(k, h, kind === 'low-windup');
     return k.done();
   }
   const c = kind === 'c';
@@ -898,34 +965,159 @@ export function frameModel(w: number, h: number, y: number, fabric: Stuff | null
   return k.done();
 }
 
-/** A black flag on its C-stand: the cloth (with its floppy leaning forward, when it's out) between `y0` and `y1`. */
-export function flagStand(cloth: BlackCloth, y0: number, y1: number): Model {
+const BOUND: Record<NonNullable<FlagCloth['binding']>, Stuff> = { green: 'bindGreen', red: 'bindRed', yellow: 'bindYellow' };
+
+/** The wood of a cucoloris: a board with a blob cut out of every patch of it. */
+function cookie(k: Kit, w: number, h: number) {
+  const [nx, ny] = [Math.max(2, Math.round(w / 15)), Math.max(2, Math.round(h / 15))];
+  const [cw, ch] = [w / nx, h / ny];
+  /** The same every time, 0–1. */
+  const roll = (n: number) => Math.abs(Math.sin(n * 127.1 + 3.7) * 43758.5) % 1;
+  const N = 20;
+  for (let i = 0; i < nx; i++)
+    for (let j = 0; j < ny; j++) {
+      const id = i * 31 + j * 7;
+      const [x, y] = [(i + 0.5) * cw - w / 2, (j + 0.5) * ch - h / 2];
+      const [ox, oy] = [(roll(id + 1) - 0.5) * cw * 0.16, (roll(id + 2) - 0.5) * ch * 0.16];
+      const [p1, p2] = [roll(id + 3) * 6.3, roll(id + 4) * 6.3];
+      const edge = (n: number): [P3, P3] => {
+        const a = (n / N) * 2 * Math.PI + Math.PI / 4;
+        const [c, s] = [Math.cos(a), Math.sin(a)];
+        const out = 0.5 / Math.max(Math.abs(c), Math.abs(s));
+        const r = 0.31 + 0.055 * Math.sin(2 * a + p1) + 0.04 * Math.sin(3 * a + p2);
+        return [[x + c * out * cw, y + s * out * ch, 0], [x + ox + c * r * cw, y + oy + s * r * ch, 0]];
+      };
+      for (let n = 0; n < N; n++) {
+        const [[a, b], [c, d]] = [edge(n), edge(n + 1)];
+        k.sheet('paleWood', [a, c, d, b]);
+      }
+    }
+}
+
+/** A flag on its C-stand: the cloth (with its floppy leaning forward, when it's out) between `y0` and `y1`. */
+export function flagStand(cloth: FlagCloth, y0: number, y1: number): Model {
   const k = new Kit();
   const m = (y0 + y1) / 2;
-  const { w, h, deg, floppy, edge } = cloth;
+  const { w, h, deg, floppy, edge, kind, binding, double, round } = cloth;
   const one = floppy ? w / 2 : w;
+  const stuff: Stuff = kind === 'net' ? (double ? 'net2' : 'net') : kind === 'diffusion' ? 'diffusion' : kind === 'bounce' ? 'white' : 'duvetyne';
+  const rim: Stuff | null = binding ? BOUND[binding] : edge || kind === 'cookie' ? 'black' : null;
+  // Nets and silks up to 30×36 are open at one end, so they leave no hard edge; a 4×4 is framed all round.
+  const open = !!binding && one < 100 && !round;
+  /** The side the pin is on: the end when it lies, the long side when it stands. */
+  const up = deg === 90;
   /** One piece of cloth, from `x` along to the right. */
   const piece = (x: number) => {
-    k.box('duvetyne', [x + one / 2, 0, 0], [one, h, 0.5], 0);
-    if (!edge) return;
+    if (round) {
+      k.turned(stuff, [0, 0, 0], [[0, -0.2], [w / 2, -0.2], [w / 2, 0.2], [0, 0.2]], 40);
+      const r = w / 2;
+      k.turned(rim ?? 'black', [0, 0, 0], [[r - 0.4, -0.4], [r + 0.4, -0.4], [r + 0.4, 0.4], [r - 0.4, 0.4], [r - 0.4, -0.4]], 40);
+      return;
+    }
+    if (kind === 'cookie') k.group([x + one / 2, 0, 0], [0, 0, 0], () => cookie(k, one, h));
+    else k.box(stuff, [x + one / 2, 0, 0], [one - (open && up ? 0 : 0.4), h - 0.4, kind === 'net' ? 0.1 : 0.5], 0);
+    if (!rim) return;
+    const b = binding ? 2 : 1.4;
     for (const s of [-1, 1]) {
-      k.box('black', [x + one / 2, (s * (h - 1.4)) / 2, 0], [one, 1.4, 1.4], 0.2);
-      k.box('black', [x + one / 2 + (s * (one - 1.4)) / 2, 0, 0], [1.4, h, 1.4], 0.2);
+      if (!(open && !up && s < 0)) k.box(rim, [x + one / 2, (s * (h - b)) / 2, 0], [one, b, 1.4], 0.4);
+      if (!(open && up && s < 0)) k.box(rim, [x + one / 2 + (s * (one - b)) / 2, 0, 0], [b, h, 1.4], 0.4);
     }
   };
   k.group([0, m, 0], [0, 0, -deg], () => {
     piece(floppy ? 0 : -w / 2);
     // Lying, the floppy is on the far side from the stand; standing, it's the top half.
     if (floppy) k.group([0, 0, 0], [0, FLOPPY_LEAN_DEG, 0], () => piece(-one));
+    // The pin, and the rods that brace it to the frame: both ways on a 4×4, one on the smaller ones.
+    if (up) {
+      const x = floppy ? one / 2 : 0;
+      k.rod('metal', [x, h / 2 - 1, 0], [x, h / 2 + 9, 0], 1);
+      for (const s of one > 100 ? [-1, 1] : [1]) k.path('metal', [[x, h / 2 + 5, 0], [x + s * one * 0.34, h / 2 + 0.6, 0]], 0.8);
+    } else {
+      k.rod('metal', [w / 2 - 1, 0, 0], [w / 2 + 9, 0, 0], 1);
+      if (!round) for (const s of h > 100 ? [-1, 1] : [1]) k.path('metal', [[w / 2 + 5, 0, 0], [w / 2 + 0.6, s * h * 0.34, 0]], 0.8);
+    }
   });
   // Held by the pin at the middle of its side.
-  const pin = deg === 90 ? { x: h / 2, y: m - (floppy ? one / 2 : 0) } : { x: (w / 2) * Math.cos((deg * Math.PI) / 180), y: m - (w / 2) * Math.sin((deg * Math.PI) / 180) };
+  const pin = up ? { x: h / 2, y: m - (floppy ? one / 2 : 0) } : { x: (w / 2) * Math.cos((deg * Math.PI) / 180), y: m - (w / 2) * Math.sin((deg * Math.PI) / 180) };
   const x = clothSpan(cloth).across / 2 + 22;
   k.group([x, 0, -4], [0, 0, 0], () => {
     for (const part of standModel(pin.y + 8, 'c')) k.add(part.stuff, part.geometry);
   });
-  k.rod('silver', [x + 8, pin.y + 1, -1], [pin.x - 2, pin.y, 0], 1.7);
+  k.rod('silver', [x + 8, pin.y + 1, -1], [pin.x + 4, pin.y, 0], 1.7);
   k.rod('silver', [x, pin.y + 1, -4], [x, pin.y + 1, 1], 6);
+  return k.done();
+}
+
+/**
+ * A dolly to push the camera on, facing +z, as in the Matthews catalogue: orange tube frame, a
+ * low deck on fat tyres, the push bar at the back and the pull bar that steers it. The doorway
+ * dolly's deck is carpeted, with a board on each side; the Western is bigger, on wide tyres.
+ */
+export function dollyModel(western: boolean): Model {
+  const k = new Kit();
+  const [w, l] = western ? [132, 193] : [72, 130];
+  const [tyre, tread] = western ? [44, 21] : [27, 9];
+  const deck: Stuff = western ? 'darkWood' : 'fabric';
+  const top = 27.4;
+  const thick = 4.4;
+  const z = l / 2 - tyre / 2;
+  const rail = western ? 30 : 14;
+  for (const s of [-1, 1]) {
+    k.box('orange', [s * rail, 20.5, 0], [4, 4.5, l - 12], 0.8);
+    const axle = tyre / 2;
+    // Where the wheels hang on the frame.
+    k.box('orange', [0, Math.max(axle, 18), s * z], [w - tread * 2 - 8, 4.5, 5], 0.8);
+    for (const v of [-1, 1]) {
+      const x = v * (w / 2 - tread / 2);
+      const r = tyre / 2;
+      const f = tread / 2;
+      k.group([x, r, s * z], [0, 90, 0], () => {
+        k.turned('rubber', [0, 0, 0], [[r * 0.56, -f * 0.86], [r * 0.84, -f], [r * 0.95, -f * 0.8], [r, -f * 0.4], [r, f * 0.4], [r * 0.95, f * 0.8], [r * 0.84, f], [r * 0.56, f * 0.86]], 36);
+        // Grooves round the tread.
+        for (const q of [-0.42, 0, 0.42]) k.turned('black', [0, 0, 0], [[r + 0.12, f * q - 0.35], [r + 0.12, f * q + 0.35]], 36);
+        const rim: Stuff = western ? 'white' : 'silver';
+        k.turned(rim, [0, 0, 0], [[0, -f * 0.5], [r * 0.36, -f * 0.5], [r * 0.46, -f * 0.84], [r * 0.6, -f * 0.9], [r * 0.6, f * 0.9], [r * 0.46, f * 0.84], [r * 0.36, f * 0.5], [0, f * 0.5]], 28);
+        k.turned('steel', [0, 0, 0], [[0, -f * 0.9], [r * 0.14, -f * 0.9], [r * 0.14, f * 0.9], [0, f * 0.9]], 14);
+        for (let n = 0; n < 5; n++) for (const q of [-1, 1]) k.ball('steel', [Math.cos((n * 2 * Math.PI) / 5) * r * 0.27, Math.sin((n * 2 * Math.PI) / 5) * r * 0.27, q * f * 0.54], [0.8, 0.8, 0.6], 8);
+      });
+      k.rod('steel', [v * (w / 2 - tread - 6), r, s * z], [v * (w / 2 - tread + 1), r, s * z], 3.4);
+    }
+  }
+  // The deck: narrow between the wheels, wide in the middle.
+  const y = top - thick / 2;
+  const between = w - tread * 2 - (western ? 12 : 8);
+  const middle = l - tyre * 2 - (western ? 6 : 10);
+  k.box(deck, [0, y, 0], [between, thick, l - 10], 0.7);
+  for (const s of [-1, 1]) {
+    const side = (w - between) / 2 + (western ? 0 : 4);
+    k.box(deck, [s * (between / 2 + side / 2 + 0.25), western ? y : y - 0.4, 0], [side, thick, middle], 0.7);
+    k.box('orange', [s * (between / 2 + side * 0.4), top - thick - 1.6, 0], [side * 0.8, 3, western ? middle * 0.86 : 5], 0.6);
+    for (const v of [-1, 1]) for (const q of [-1, 1]) k.rod('steel', [s * between * 0.36, top - 0.1, (v * l) / 4 + q * 8], [s * between * 0.36, top + 0.25, (v * l) / 4 + q * 8], 1.6, 1.6, 12);
+  }
+  // The camera tie-down let into the middle.
+  k.rod('steel', [0, top - 0.2, 0], [0, top + 0.3, 0], 9, 9, 28);
+  k.rod('black', [0, top, 0], [0, top + 0.45, 0], 3, 3, 16);
+  // The push bar, leaning back a little.
+  const wide = western ? 36 : 13;
+  const bar = western ? 100 : 102;
+  k.group([0, 20, -l / 2 + 5], [-6, 0, 0], () => {
+    for (const s of [-1, 1]) {
+      k.rod('orange', [s * wide, 0, 0], [s * wide, bar - 20, 0], 3, 3, 14);
+      k.box('steel', [s * wide, 2, 0], [5, 7, 5], 0.8);
+    }
+    k.rod('orange', [-wide, bar - 40, 0], [wide, bar - 40, 0], 2.6, 2.6, 14);
+    const out = western ? wide + 14 : 30;
+    k.rod('orange', [-out + 8, bar - 20, 0], [out - 8, bar - 20, 0], 3, 3, 14);
+    for (const s of [-1, 1]) k.rod('rubber', [s * (out - 12), bar - 20, 0], [s * out, bar - 20, 0], 4, 4, 16);
+  });
+  // The pull bar steers the wheels: a T, folded back by the push bar, or out in front on the Western.
+  const t0: P3 = western ? [0, 20, l / 2 - 14] : [wide + 6, 20, -l / 2 + 8];
+  const t1: P3 = western ? [0, 74, l / 2 + 20] : [wide + 13, 84, -l / 2 - 14];
+  k.rod('orange', t0, t1, 2.8, 2.8, 14);
+  k.box('steel', t0, [6, 5, 6], 0.8);
+  k.rod('rubber', [t1[0] - 12, t1[1], t1[2]], [t1[0] - 3, t1[1], t1[2]], 3.8, 3.8, 16);
+  k.rod('rubber', [t1[0] + 3, t1[1], t1[2]], [t1[0] + 12, t1[1], t1[2]], 3.8, 3.8, 16);
+  k.rod('orange', [t1[0] - 4, t1[1], t1[2]], [t1[0] + 4, t1[1], t1[2]], 2.8, 2.8, 14);
   return k.done();
 }
 

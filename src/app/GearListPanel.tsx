@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { MODIFIERS, STANDS } from '../catalog/data';
+import { standFacts } from '../model/equipment';
 import { fixtureById, modifierById, standById } from '../model/gear';
 import { availability, setQty, type GearKind, type GearList } from '../model/gearList';
 import { useConfirm } from './confirm';
@@ -161,7 +162,7 @@ function GearPicker({ kind, onPick, onClose }: { kind: GearKind; onPick: (id: st
                       <span className="row-title">
                         {x.model} <span className="muted">{x.brand}</span>
                       </span>
-                      <span className="row-sub">{x.weightKg != null ? `${x.weightKg} kg` : '? kg'}</span>
+                      <span className="row-sub">{'loadCapacityKg' in x ? standFacts(x) : x.weightKg != null ? `${x.weightKg} kg` : '? kg'}</span>
                     </span>
                     <span className="row-meta accent">+ Add</span>
                   </button>

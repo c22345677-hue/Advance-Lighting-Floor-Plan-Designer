@@ -1,0 +1,55 @@
+[
+  {
+    "id": "avenger.a1035cs",
+    "brand": "Avenger",
+    "model": "Combo Stand 35 A1035CS",
+    "type": "combo",
+    "weightKg": 11.5,
+    "loadCapacityKg": 40,
+    "minHeightCm": 168,
+    "maxHeightCm": 350,
+    "sources": [
+      "https://www.manfrotto.com/global-en/combo-stand-35-steel-a1035cs/"
+    ]
+  },
+  {
+    "id": "avenger.a1045cs",
+    "brand": "Avenger",
+    "model": "Combo Stand 45 A1045CS",
+    "type": "combo",
+    "weightKg": 13,
+    "loadCapacityKg": 40,
+    "minHeightCm": 179,
+    "maxHeightCm": 450,
+    "sources": [
+      "https://www.manfrotto.com/global-en/combo-stand-45-steel-a1045cs/"
+    ]
+  },
+  {
+    "id": "avenger.b6040x",
+    "brand": "Avenger",
+    "model": "Super Wind Up 40 Stand B6040X",
+    "type": "wind-up",
+    "weightKg": 39,
+    "loadCapacityKg": 80,
+    "minHeightCm": 182,
+    "maxHeightCm": 386,
+    "sources": [
+      "https://www.manfrotto.com/global-en/super-wind-up-40-stand-b6040x/"
+    ],
+    "notes": "Some shops give 172 cm closed."
+  },
+  {
+    "id": "avenger.b7057ff",
+    "brand": "Avenger",
+    "model": "Long John Silver Stand 57 B7057FF",
+    "type": "wind-up",
+    "weightKg": 85,
+    "loadCapacityKg": 120,
+    "minHeightCm": 177,
+    "maxHeightCm": 570,
+    "sources": [
+      "https://www.manfrotto.com/global-en/long-john-silver-stand-with-foam-fill-wheels-b7057ff/"
+    ]
+  }
+]

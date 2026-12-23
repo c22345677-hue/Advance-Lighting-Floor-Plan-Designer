@@ -9,8 +9,10 @@
     "minHeightCm": 155.0,
     "maxHeightCm": 380.0,
     "sources": [
-      "https://kupogrip.com/kupo-12-5ft-tall-steel-stand/"
-    ]
+      "https://kupogrip.com/kupo-12-5ft-tall-steel-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 473B."
   },
   {
     "id": "kupo.ks080311-12ft-click-stand-with-removable-column",
@@ -22,21 +24,25 @@
     "minHeightCm": 107.0,
     "maxHeightCm": 366.0,
     "sources": [
-      "https://kupogrip.com/kupo-12ft-click-stand-with-removable-center-column/"
-    ]
+      "https://kupogrip.com/kupo-12ft-click-stand-with-removable-center-column/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 121."
   },
   {
     "id": "kupo.ks401111-12ft-steel-black-wind-up-stand",
     "brand": "Kupo",
     "model": "KS401111 12ft Steel Black Wind-Up Stand",
-    "type": "roller",
+    "type": "wind-up",
     "weightKg": 22.98,
     "loadCapacityKg": 30.0,
     "minHeightCm": 181.0,
     "maxHeightCm": 380.0,
     "sources": [
-      "https://kupogrip.com/kupo-12ft-steel-black-wind-up-stand-with-auto-self-locking-device/"
-    ]
+      "https://kupogrip.com/kupo-12ft-steel-black-wind-up-stand-with-auto-self-locking-device/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 483T."
   },
   {
     "id": "kupo.ks600412-14ft-medium-steel-overhead-roller-stand",
@@ -48,47 +54,55 @@
     "minHeightCm": 146.0,
     "maxHeightCm": 430.0,
     "sources": [
-      "https://kupogrip.com/kupo-14ft-medium-steel-overhead-roller-stand/"
-    ]
+      "https://kupogrip.com/kupo-14ft-medium-steel-overhead-roller-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 610MR."
   },
   {
     "id": "kupo.ks301812-2-section-low-base-wind-up-stand",
     "brand": "Kupo",
     "model": "KS301812 2-Section Low Base Wind-Up Stand",
-    "type": "roller",
+    "type": "wind-up",
     "weightKg": 14.0,
     "loadCapacityKg": 35.0,
     "minHeightCm": 115.0,
     "maxHeightCm": 190.0,
     "sources": [
-      "https://kupogrip.com/kupo-2-sct-low-base-wind-up-stand/"
-    ]
+      "https://kupogrip.com/kupo-2-sct-low-base-wind-up-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 382M."
   },
   {
     "id": "kupo.ks400612-2-sct-wind-up-followspot-stand",
     "brand": "Kupo",
     "model": "KS400612 2 SCT. Wind-Up Followspot Stand",
-    "type": "roller",
+    "type": "wind-up",
     "weightKg": 13.78,
     "loadCapacityKg": 50.0,
     "minHeightCm": 110.0,
     "maxHeightCm": 145.0,
     "sources": [
-      "https://kupogrip.com/kupo-2-sct-wind-up-followspot-stand/"
-    ]
+      "https://kupogrip.com/kupo-2-sct-wind-up-followspot-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 481."
   },
   {
     "id": "kupo.ks400812-wind-up-stand",
     "brand": "Kupo",
     "model": "KS400812 Wind-Up Stand",
-    "type": "roller",
+    "type": "wind-up",
     "weightKg": 17.9,
     "loadCapacityKg": 45.0,
     "minHeightCm": 160.0,
     "maxHeightCm": 245.0,
     "sources": [
-      "https://kupogrip.com/kupo-2-sct-wind-up-stand/"
-    ]
+      "https://kupogrip.com/kupo-2-sct-wind-up-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 482T."
   },
   {
     "id": "kupo.ks703411-20in-master-c-stand-with-sliding-leg",
@@ -100,8 +114,10 @@
     "minHeightCm": 91.0,
     "maxHeightCm": 196.0,
     "sources": [
-      "https://kupogrip.com/kupo-20in-master-c-stand-with-sliding-leg-black/"
-    ]
+      "https://kupogrip.com/kupo-20in-master-c-stand-with-sliding-leg-black/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. CS-20M."
   },
   {
     "id": "kupo.ks703312-20in-master-c-stand-with-sliding-leg",
@@ -113,8 +129,10 @@
     "minHeightCm": 91.0,
     "maxHeightCm": 196.0,
     "sources": [
-      "https://kupogrip.com/kupo-20in-master-c-stand-with-sliding-leg-silver/"
-    ]
+      "https://kupogrip.com/kupo-20in-master-c-stand-with-sliding-leg-silver/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. CS-20M."
   },
   {
     "id": "kupo.ks704211-20in-master-c-stand-with-turtle-base",
@@ -126,8 +144,10 @@
     "minHeightCm": 93.0,
     "maxHeightCm": 172.0,
     "sources": [
-      "https://kupogrip.com/kupo-20in-master-c-stand-with-turtle-base-black/"
-    ]
+      "https://kupogrip.com/kupo-20in-master-c-stand-with-turtle-base-black/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. CT-20M."
   },
   {
     "id": "kupo.ks704112-20in-master-c-stand-with-turtle-base",
@@ -139,8 +159,10 @@
     "minHeightCm": 93.0,
     "maxHeightCm": 172.0,
     "sources": [
-      "https://kupogrip.com/kupo-20in-master-c-stand-with-turtle-base-silver/"
-    ]
+      "https://kupogrip.com/kupo-20in-master-c-stand-with-turtle-base-silver/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. CT-20M."
   },
   {
     "id": "kupo.ks401212-3-section-wind-up-stand-with-auto-self-lock",
@@ -152,8 +174,10 @@
     "minHeightCm": 181.0,
     "maxHeightCm": 380.0,
     "sources": [
-      "https://kupogrip.com/kupo-3-section-wind-up-stand-with-auto-self-lock/"
-    ]
+      "https://kupogrip.com/kupo-3-section-wind-up-stand-with-auto-self-lock/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 483T."
   },
   {
     "id": "kupo.ks703611-40in-master-c-stand-with-sliding-leg",
@@ -165,8 +189,10 @@
     "minHeightCm": 132.0,
     "maxHeightCm": 323.0,
     "sources": [
-      "https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-black/"
-    ]
+      "https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-black/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. CS-40M."
   },
   {
     "id": "kupo.ks707511-40in-master-c-stand-with-sliding-leg-and-quick-release-system",
@@ -178,8 +204,10 @@
     "minHeightCm": 132.5,
     "maxHeightCm": 313.0,
     "sources": [
-      "https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-quick-release-system-black/"
-    ]
+      "https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-quick-release-system-black/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. CL-40M."
   },
   {
     "id": "kupo.ks707412-40in-master-c-stand-with-sliding-leg-and-quick-release-system",
@@ -191,8 +219,10 @@
     "minHeightCm": 132.5,
     "maxHeightCm": 313.0,
     "sources": [
-      "https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-quick-release-system-silver/"
-    ]
+      "https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-quick-release-system-silver/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. CL-40M."
   },
   {
     "id": "kupo.ks703512-40in-master-c-stand-with-sliding-leg",
@@ -204,8 +234,10 @@
     "minHeightCm": 132.0,
     "maxHeightCm": 323.0,
     "sources": [
-      "https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-silver/"
-    ]
+      "https://kupogrip.com/kupo-40in-master-c-stand-with-sliding-leg-silver/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. CS-40M."
   },
   {
     "id": "kupo.ks704411-40in-master-c-stand-with-turtle-base",
@@ -217,8 +249,10 @@
     "minHeightCm": 134.0,
     "maxHeightCm": 295.0,
     "sources": [
-      "https://kupogrip.com/kupo-40in-master-c-stand-with-turtle-base-black/"
-    ]
+      "https://kupogrip.com/kupo-40in-master-c-stand-with-turtle-base-black/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. CT-40M."
   },
   {
     "id": "kupo.ks704312-40in-master-c-stand-with-turtle-base",
@@ -230,8 +264,10 @@
     "minHeightCm": 134.0,
     "maxHeightCm": 295.0,
     "sources": [
-      "https://kupogrip.com/kupo-40in-master-c-stand-with-turtle-base-silver/"
-    ]
+      "https://kupogrip.com/kupo-40in-master-c-stand-with-turtle-base-silver/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. CT-40M."
   },
   {
     "id": "kupo.ks041611-7ft-mini-click-light-stand",
@@ -243,22 +279,25 @@
     "minHeightCm": 71.0,
     "maxHeightCm": 213.36,
     "sources": [
-      "https://kupogrip.com/kupo-7ft-mini-click-light-stand/"
-    ]
+      "https://kupogrip.com/kupo-7ft-mini-click-light-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 070AC."
   },
   {
     "id": "kupo.ks041711-8ft-midi-click-light-stand",
     "brand": "Kupo",
     "model": "KS041711 8ft Midi Click Light Stand",
     "type": "light",
-    "weightKg": 0.68,
+    "weightKg": 1.3,
     "loadCapacityKg": 5.0,
     "minHeightCm": 89.0,
     "maxHeightCm": 243.84,
     "sources": [
-      "https://kupogrip.com/kupo-8ft-midi-click-light-stand/"
+      "https://kupogrip.com/kupo-8ft-midi-click-light-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
     ],
-    "notes": "Listed weight looks low for this stand size; check with Kupo."
+    "notes": "Kupo no. 080AC. Web page says 0.68 kg; the catalogue's weight is used."
   },
   {
     "id": "kupo.ks080211-9ft-click-stand-with-removable-center-column",
@@ -270,8 +309,10 @@
     "minHeightCm": 106.0,
     "maxHeightCm": 277.0,
     "sources": [
-      "https://kupogrip.com/kupo-9ft-click-stand-with-removable-center-column/"
-    ]
+      "https://kupogrip.com/kupo-9ft-click-stand-with-removable-center-column/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 090."
   },
   {
     "id": "kupo.ks140611-baby-kit-stand-with-square-legs",
@@ -283,22 +324,25 @@
     "minHeightCm": 108.0,
     "maxHeightCm": 400.0,
     "sources": [
-      "https://kupogrip.com/kupo-baby-kit-stand-with-square-legs/"
-    ]
+      "https://kupogrip.com/kupo-baby-kit-stand-with-square-legs/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 195S."
   },
   {
     "id": "kupo.ks140511-baby-kit-stand",
     "brand": "Kupo",
     "model": "KS140511 Baby Kit Stand",
     "type": "light",
-    "weightKg": 0.66,
+    "weightKg": 2.48,
     "loadCapacityKg": 9.0,
     "minHeightCm": 107.0,
     "maxHeightCm": 385.0,
     "sources": [
-      "https://kupogrip.com/kupo-baby-kit-stand/"
+      "https://kupogrip.com/kupo-baby-kit-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
     ],
-    "notes": "Listed weight looks low for this stand size; check with Kupo."
+    "notes": "Kupo no. 195. Web page says 0.66 kg; the catalogue's weight is used."
   },
   {
     "id": "kupo.ks300712-baby-roller-stand-for-studio-location-use",
@@ -310,22 +354,25 @@
     "minHeightCm": 114.0,
     "maxHeightCm": 270.0,
     "sources": [
-      "https://kupogrip.com/kupo-baby-roller-stand/"
-    ]
+      "https://kupogrip.com/kupo-baby-roller-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 320M."
   },
   {
     "id": "kupo.ks040111-folding-base-mini-stand",
     "brand": "Kupo",
     "model": "KS040111 Folding Base Mini Stand",
     "type": "light",
-    "weightKg": 0.31,
+    "weightKg": 1.37,
     "loadCapacityKg": 3.0,
     "minHeightCm": 48.0,
     "maxHeightCm": 85.0,
     "sources": [
-      "https://kupogrip.com/kupo-folding-base-mini-stand/"
+      "https://kupogrip.com/kupo-folding-base-mini-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
     ],
-    "notes": "Listed weight looks low for this stand size; check with Kupo."
+    "notes": "Kupo no. 013. Web page says 0.31 kg; the catalogue's weight is used."
   },
   {
     "id": "kupo.ks400212-followspot-stand",
@@ -337,35 +384,40 @@
     "minHeightCm": 109.0,
     "maxHeightCm": 147.0,
     "sources": [
-      "https://kupogrip.com/kupo-followspot-stand/"
-    ]
+      "https://kupogrip.com/kupo-followspot-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 470."
   },
   {
     "id": "kupo.ks041011-handy-stand-for-compact-travel-lighting",
     "brand": "Kupo",
     "model": "KS041011 Handy Stand for Compact Travel Lighting",
     "type": "light",
-    "weightKg": 0.2,
+    "weightKg": 1.18,
     "loadCapacityKg": 2.5,
     "minHeightCm": 49.0,
     "maxHeightCm": 227.0,
     "sources": [
-      "https://kupogrip.com/kupo-handy-stand/"
+      "https://kupogrip.com/kupo-handy-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
     ],
-    "notes": "Listed weight looks low for this stand size; check with Kupo."
+    "notes": "Kupo no. 055. Web page says 0.2 kg; the catalogue's weight is used."
   },
   {
     "id": "kupo.ks403212-heavy-duty-wind-up-low-base-steel-stand",
     "brand": "Kupo",
     "model": "KS403212 Heavy Duty Wind-Up Low Base Steel Stand",
-    "type": "roller",
+    "type": "wind-up",
     "weightKg": 30.95,
     "loadCapacityKg": 80.0,
     "minHeightCm": 156.0,
     "maxHeightCm": 270.0,
     "sources": [
-      "https://kupogrip.com/kupo-heavy-duty-wind-up-low-base-steel-stand/"
-    ]
+      "https://kupogrip.com/kupo-heavy-duty-wind-up-low-base-steel-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 485."
   },
   {
     "id": "kupo.ks300812-high-baby-roller-stand",
@@ -377,8 +429,10 @@
     "minHeightCm": 130.0,
     "maxHeightCm": 420.0,
     "sources": [
-      "https://kupogrip.com/kupo-high-baby-roller-stand/"
-    ]
+      "https://kupogrip.com/kupo-high-baby-roller-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 330M."
   },
   {
     "id": "kupo.ks101112-high-baby-stand",
@@ -390,8 +444,10 @@
     "minHeightCm": 119.0,
     "maxHeightCm": 420.0,
     "sources": [
-      "https://kupogrip.com/kupo-high-baby-stand/"
-    ]
+      "https://kupogrip.com/kupo-high-baby-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 155M."
   },
   {
     "id": "kupo.ks600212-high-overhead-roller-stand",
@@ -403,8 +459,10 @@
     "minHeightCm": 186.0,
     "maxHeightCm": 594.0,
     "sources": [
-      "https://kupogrip.com/kupo-high-overhead-roller-stand/"
-    ]
+      "https://kupogrip.com/kupo-high-overhead-roller-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 600MR."
   },
   {
     "id": "kupo.ks300112-high-roller-stand",
@@ -416,8 +474,10 @@
     "minHeightCm": 142.0,
     "maxHeightCm": 428.0,
     "sources": [
-      "https://kupogrip.com/kupo-high-roller-stand/"
-    ]
+      "https://kupogrip.com/kupo-high-roller-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 300M."
   },
   {
     "id": "kupo.ks201211-high-view-stand",
@@ -429,8 +489,10 @@
     "minHeightCm": 174.0,
     "maxHeightCm": 730.0,
     "sources": [
-      "https://kupogrip.com/kupo-high-view-stand-black/"
-    ]
+      "https://kupogrip.com/kupo-high-view-stand-black/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 229MB."
   },
   {
     "id": "kupo.ks301512-junior-boom-roller-stand",
@@ -442,8 +504,10 @@
     "minHeightCm": 173.0,
     "maxHeightCm": 380.0,
     "sources": [
-      "https://kupogrip.com/kupo-junior-boom-roller-stand/"
-    ]
+      "https://kupogrip.com/kupo-junior-boom-roller-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 346M."
   },
   {
     "id": "kupo.ks501311-junior-boom-stand-for-light-fixtures",
@@ -455,8 +519,10 @@
     "minHeightCm": 160.0,
     "maxHeightCm": 510.0,
     "sources": [
-      "https://kupogrip.com/kupo-junior-boom-stand/"
-    ]
+      "https://kupogrip.com/kupo-junior-boom-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 546M."
   },
   {
     "id": "kupo.ks142311-aluminum-baby-boom-stand",
@@ -468,8 +534,10 @@
     "minHeightCm": 114.0,
     "maxHeightCm": 393.0,
     "sources": [
-      "https://kupogrip.com/kupo-kupo-aluminum-baby-boom-stand/"
-    ]
+      "https://kupogrip.com/kupo-kupo-aluminum-baby-boom-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 191."
   },
   {
     "id": "kupo.ks140111-classic-stand",
@@ -481,8 +549,10 @@
     "minHeightCm": 101.0,
     "maxHeightCm": 290.0,
     "sources": [
-      "https://kupogrip.com/kupo-kupo-classic-stand/"
-    ]
+      "https://kupogrip.com/kupo-kupo-classic-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 169M."
   },
   {
     "id": "kupo.ks100912-heavy-duty-baby-stand",
@@ -494,8 +564,10 @@
     "minHeightCm": 115.0,
     "maxHeightCm": 400.0,
     "sources": [
-      "https://kupogrip.com/kupo-kupo-heavy-duty-baby-stand/"
-    ]
+      "https://kupogrip.com/kupo-kupo-heavy-duty-baby-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 145M."
   },
   {
     "id": "kupo.steel-baby-boom-stand",
@@ -507,8 +579,10 @@
     "minHeightCm": 114.0,
     "maxHeightCm": 393.0,
     "sources": [
-      "https://kupogrip.com/kupo-kupo-steel-baby-boom-stand/"
-    ]
+      "https://kupogrip.com/kupo-kupo-steel-baby-boom-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 146M."
   },
   {
     "id": "kupo.ks101212-low-mighty-baby-stand",
@@ -520,35 +594,40 @@
     "minHeightCm": 57.0,
     "maxHeightCm": 101.0,
     "sources": [
-      "https://kupogrip.com/kupo-low-mighty-baby-stand/"
-    ]
+      "https://kupogrip.com/kupo-low-mighty-baby-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 185M."
   },
   {
     "id": "kupo.ks300312-low-mighty-stand-for-heavy-lighting",
     "brand": "Kupo",
     "model": "KS300312 Low Mighty Stand for Heavy Lighting",
     "type": "light",
-    "weightKg": 0.86,
+    "weightKg": 8.0,
     "loadCapacityKg": 35.0,
     "minHeightCm": 92.0,
     "maxHeightCm": 205.0,
     "sources": [
-      "https://kupogrip.com/kupo-low-mighty-stand/"
-    ]
+      "https://kupogrip.com/kupo-low-mighty-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 310M. Web page says 0.86 kg; the catalogue's weight is used."
   },
   {
     "id": "kupo.ks041211-low-mini-kit-stand",
     "brand": "Kupo",
     "model": "KS041211 Low Mini Kit Stand",
     "type": "light",
-    "weightKg": 0.29,
+    "weightKg": 0.8,
     "loadCapacityKg": 1.5,
     "minHeightCm": 40.0,
     "maxHeightCm": 129.0,
     "sources": [
-      "https://kupogrip.com/kupo-low-mini-kit-stand/"
+      "https://kupogrip.com/kupo-low-mini-kit-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
     ],
-    "notes": "Listed weight looks low for this stand size; check with Kupo."
+    "notes": "Kupo no. 033. Web page says 0.29 kg; the catalogue's weight is used."
   },
   {
     "id": "kupo.ks306212-lowboy-junior-roller-stand",
@@ -560,8 +639,10 @@
     "minHeightCm": 71.0,
     "maxHeightCm": 120.0,
     "sources": [
-      "https://kupogrip.com/kupo-lowboy-junior-roller-stand/"
-    ]
+      "https://kupogrip.com/kupo-lowboy-junior-roller-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 370M."
   },
   {
     "id": "kupo.ks501411-master-cine-stand",
@@ -573,8 +654,10 @@
     "minHeightCm": 140.0,
     "maxHeightCm": 347.0,
     "sources": [
-      "https://kupogrip.com/kupo-master-cine-stand-black/"
-    ]
+      "https://kupogrip.com/kupo-master-cine-stand-black/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 542M."
   },
   {
     "id": "kupo.ks500112-master-cine-stand",
@@ -586,22 +669,25 @@
     "minHeightCm": 140.0,
     "maxHeightCm": 347.0,
     "sources": [
-      "https://kupogrip.com/kupo-master-cine-stand-silver/"
-    ]
+      "https://kupogrip.com/kupo-master-cine-stand-silver/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 542M."
   },
   {
     "id": "kupo.ks200511-master-combo-alu-senior-stand",
     "brand": "Kupo",
     "model": "KS200511 Master Combo Alu Senior Stand",
     "type": "combo",
-    "weightKg": 0.35,
+    "weightKg": 4.65,
     "loadCapacityKg": 12.0,
     "minHeightCm": 122.0,
     "maxHeightCm": 315.0,
     "sources": [
-      "https://kupogrip.com/kupo-master-combo-alu-senior-stand/"
+      "https://kupogrip.com/kupo-master-combo-alu-senior-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
     ],
-    "notes": "Listed weight looks low for this stand size; check with Kupo."
+    "notes": "Kupo no. 227MB. Web page says 0.35 kg; the catalogue's weight is used."
   },
   {
     "id": "kupo.ks200211-master-combo-hd-stand",
@@ -613,8 +699,10 @@
     "minHeightCm": 132.0,
     "maxHeightCm": 340.0,
     "sources": [
-      "https://kupogrip.com/kupo-master-combo-hd-stand-black/"
-    ]
+      "https://kupogrip.com/kupo-master-combo-hd-stand-black/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 226M."
   },
   {
     "id": "kupo.ks200112-master-combo-hd-stand",
@@ -626,8 +714,10 @@
     "minHeightCm": 132.0,
     "maxHeightCm": 340.0,
     "sources": [
-      "https://kupogrip.com/kupo-master-combo-hd-stand-silver/"
-    ]
+      "https://kupogrip.com/kupo-master-combo-hd-stand-silver/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 226M."
   },
   {
     "id": "kupo.ks200912-master-combo-stand",
@@ -639,8 +729,10 @@
     "minHeightCm": 122.0,
     "maxHeightCm": 230.0,
     "sources": [
-      "https://kupogrip.com/kupo-master-combo-stand-silver/"
-    ]
+      "https://kupogrip.com/kupo-master-combo-stand-silver/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 228."
   },
   {
     "id": "kupo.ks501211-master-high-cine-stand",
@@ -652,8 +744,10 @@
     "minHeightCm": 150.0,
     "maxHeightCm": 445.0,
     "sources": [
-      "https://kupogrip.com/kupo-master-high-cine-stand-black/"
-    ]
+      "https://kupogrip.com/kupo-master-high-cine-stand-black/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 543M."
   },
   {
     "id": "kupo.ks500412-master-high-cine-stand",
@@ -665,8 +759,10 @@
     "minHeightCm": 150.0,
     "maxHeightCm": 445.0,
     "sources": [
-      "https://kupogrip.com/kupo-master-high-cine-stand-silver/"
-    ]
+      "https://kupogrip.com/kupo-master-high-cine-stand-silver/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 543M."
   },
   {
     "id": "kupo.ks040911-medium-stand-for-photo-and-video-support",
@@ -678,9 +774,10 @@
     "minHeightCm": 95.0,
     "maxHeightCm": 455.0,
     "sources": [
-      "https://kupogrip.com/kupo-medium-stand/"
+      "https://kupogrip.com/kupo-medium-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
     ],
-    "notes": "Listed weight looks low for this stand size; check with Kupo."
+    "notes": "Kupo no. 045. Listed weight looks low for this stand size; check with Kupo."
   },
   {
     "id": "kupo.ks106311-midi-baby-kit-stand",
@@ -692,8 +789,10 @@
     "minHeightCm": 90.0,
     "maxHeightCm": 315.0,
     "sources": [
-      "https://kupogrip.com/kupo-midi-baby-kit-stand/"
-    ]
+      "https://kupogrip.com/kupo-midi-baby-kit-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 194."
   },
   {
     "id": "kupo.ks100312-midi-max-baby-kit-stand",
@@ -705,35 +804,40 @@
     "minHeightCm": 105.0,
     "maxHeightCm": 350.0,
     "sources": [
-      "https://kupogrip.com/kupo-midi-max-kit-stand/"
-    ]
+      "https://kupogrip.com/kupo-midi-max-kit-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 135M."
   },
   {
     "id": "kupo.ks040511-midi-pro-stand-with-air-cushion",
     "brand": "Kupo",
     "model": "KS040511 Midi Pro Stand with Air Cushion",
     "type": "light",
-    "weightKg": 2.16,
+    "weightKg": 1.4,
     "loadCapacityKg": 5.0,
     "minHeightCm": 86.0,
     "maxHeightCm": 250.0,
     "sources": [
-      "https://kupogrip.com/kupo-midi-pro-stand-with-air-cushion/"
-    ]
+      "https://kupogrip.com/kupo-midi-pro-stand-with-air-cushion/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 023. Web page says 2.16 kg; the catalogue's weight is used."
   },
   {
     "id": "kupo.ks040411-midi-pro-stand",
     "brand": "Kupo",
     "model": "KS040411 Midi Pro Stand",
     "type": "light",
-    "weightKg": 0.33,
+    "weightKg": 1.4,
     "loadCapacityKg": 5.0,
     "minHeightCm": 86.0,
     "maxHeightCm": 250.0,
     "sources": [
-      "https://kupogrip.com/kupo-midi-pro-stand/"
+      "https://kupogrip.com/kupo-midi-pro-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
     ],
-    "notes": "Listed weight looks low for this stand size; check with Kupo."
+    "notes": "Kupo no. 023. Web page says 0.33 kg; the catalogue's weight is used."
   },
   {
     "id": "kupo.ks040611-mini-kit-stand",
@@ -745,21 +849,25 @@
     "minHeightCm": 66.0,
     "maxHeightCm": 236.0,
     "sources": [
-      "https://kupogrip.com/kupo-mini-kit-stand/"
-    ]
+      "https://kupogrip.com/kupo-mini-kit-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 034."
   },
   {
     "id": "kupo.ks403512-short-3-sct-wind-up-stand",
     "brand": "Kupo",
     "model": "KS403512 Short 3 SCT Wind-Up Stand",
-    "type": "roller",
+    "type": "wind-up",
     "weightKg": 18.55,
     "loadCapacityKg": 30.0,
     "minHeightCm": 152.0,
     "maxHeightCm": 262.0,
     "sources": [
-      "https://kupogrip.com/kupo-short-3-sct-wind-up-stand/"
-    ]
+      "https://kupogrip.com/kupo-short-3-sct-wind-up-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 483SH."
   },
   {
     "id": "kupo.ks101412-short-low-mighty-stand",
@@ -771,8 +879,10 @@
     "minHeightCm": 57.0,
     "maxHeightCm": 101.0,
     "sources": [
-      "https://kupogrip.com/kupo-short-low-mighty-stand/"
-    ]
+      "https://kupogrip.com/kupo-short-low-mighty-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 186M."
   },
   {
     "id": "kupo.ks140211-shorty-stand-for-photo-video-production",
@@ -784,8 +894,10 @@
     "minHeightCm": 70.0,
     "maxHeightCm": 213.0,
     "sources": [
-      "https://kupogrip.com/kupo-shorty-stand/"
-    ]
+      "https://kupogrip.com/kupo-shorty-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 175M."
   },
   {
     "id": "kupo.ks041811-single-handed-stand",
@@ -797,8 +909,10 @@
     "minHeightCm": 73.6,
     "maxHeightCm": 247.0,
     "sources": [
-      "https://kupogrip.com/kupo-single-handed-stand/"
-    ]
+      "https://kupogrip.com/kupo-single-handed-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 028."
   },
   {
     "id": "kupo.ks106111-slider-stand",
@@ -810,8 +924,10 @@
     "minHeightCm": 68.0,
     "maxHeightCm": 115.0,
     "sources": [
-      "https://kupogrip.com/kupo-slider-stand-black/"
-    ]
+      "https://kupogrip.com/kupo-slider-stand-black/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 161MB."
   },
   {
     "id": "kupo.ks301912-steel-column-roller-stand",
@@ -823,8 +939,10 @@
     "minHeightCm": 124.0,
     "maxHeightCm": 260.0,
     "sources": [
-      "https://kupogrip.com/kupo-steel-column-roller-stand/"
-    ]
+      "https://kupogrip.com/kupo-steel-column-roller-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 390M."
   },
   {
     "id": "kupo.ks601312-steel-senior-stand-for-professional-use",
@@ -836,8 +954,10 @@
     "minHeightCm": 155.0,
     "maxHeightCm": 477.0,
     "sources": [
-      "https://kupogrip.com/kupo-steel-senior-stand/"
-    ]
+      "https://kupogrip.com/kupo-steel-senior-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 653MR."
   },
   {
     "id": "kupo.ks042311-two-in-one-multi-stand-lightweight-grip",
@@ -849,35 +969,40 @@
     "minHeightCm": 51.8,
     "maxHeightCm": 202.0,
     "sources": [
-      "https://kupogrip.com/kupo-two-in-one-multi-stand/"
-    ]
+      "https://kupogrip.com/kupo-two-in-one-multi-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 021R."
   },
   {
     "id": "kupo.ks140911-universal-stand-with-air-cushion",
     "brand": "Kupo",
     "model": "KS140911 Universal Stand with Air Cushion",
     "type": "light",
-    "weightKg": 1.7,
+    "weightKg": 2.3,
     "loadCapacityKg": 9.0,
     "minHeightCm": 107.0,
     "maxHeightCm": 385.0,
     "sources": [
-      "https://kupogrip.com/kupo-universal-stand-with-air-cushion/"
-    ]
+      "https://kupogrip.com/kupo-universal-stand-with-air-cushion/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 198. Web page says 1.7 kg; the catalogue's weight is used."
   },
   {
     "id": "kupo.ks140811-universal-stand-for-photo-video",
     "brand": "Kupo",
     "model": "KS140811 Universal Stand for Photo & Video",
     "type": "light",
-    "weightKg": 1.42,
+    "weightKg": 2.3,
     "loadCapacityKg": 9.0,
     "minHeightCm": 107.0,
     "maxHeightCm": 385.0,
     "sources": [
-      "https://kupogrip.com/kupo-universal-stand/"
+      "https://kupogrip.com/kupo-universal-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
     ],
-    "notes": "Listed weight looks low for this stand size; check with Kupo."
+    "notes": "Kupo no. 198. Web page says 1.42 kg; the catalogue's weight is used."
   },
   {
     "id": "kupo.ks600812-wide-base-high-overhead-stand",
@@ -889,8 +1014,10 @@
     "minHeightCm": 188.0,
     "maxHeightCm": 633.0,
     "sources": [
-      "https://kupogrip.com/kupo-wide-base-high-overhead-stand/"
-    ]
+      "https://kupogrip.com/kupo-wide-base-high-overhead-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 620M."
   },
   {
     "id": "kupo.ks141211-medium-baby-kit-stand",
@@ -902,7 +1029,373 @@
     "minHeightCm": 88.0,
     "maxHeightCm": 288.0,
     "sources": [
-      "https://kupogrip.com/medium-baby-kit-stand/"
+      "https://kupogrip.com/medium-baby-kit-stand/",
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ],
+    "notes": "Kupo no. 193."
+  },
+  {
+    "id": "kupo.356-backlite-base-stand",
+    "brand": "Kupo",
+    "model": "356 Backlite Base Stand",
+    "type": "base",
+    "weightKg": 1.07,
+    "loadCapacityKg": 10.0,
+    "minHeightCm": 13.0,
+    "maxHeightCm": 35.1,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.cl-20m-20-master-c-stand-sliding-leg-quick-release",
+    "brand": "Kupo",
+    "model": "CL-20M 20\" Master C-Stand, sliding leg, quick release",
+    "type": "c-stand",
+    "weightKg": 5.5,
+    "loadCapacityKg": 10.0,
+    "minHeightCm": 91.0,
+    "maxHeightCm": 190.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.cl-30m-30-master-c-stand-sliding-leg-quick-release",
+    "brand": "Kupo",
+    "model": "CL-30M 30\" Master C-Stand, sliding leg, quick release",
+    "type": "c-stand",
+    "weightKg": 6.1,
+    "loadCapacityKg": 10.0,
+    "minHeightCm": 109.0,
+    "maxHeightCm": 244.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.cs-30m-30-master-c-stand-sliding-leg",
+    "brand": "Kupo",
+    "model": "CS-30M 30\" Master C-Stand, sliding leg",
+    "type": "c-stand",
+    "weightKg": 6.25,
+    "loadCapacityKg": 10.0,
+    "minHeightCm": 110.0,
+    "maxHeightCm": 254.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.ct-30m-30-master-c-stand-turtle-base",
+    "brand": "Kupo",
+    "model": "CT-30M 30\" Master C-Stand, turtle base",
+    "type": "c-stand",
+    "weightKg": 6.68,
+    "loadCapacityKg": 10.0,
+    "minHeightCm": 111.0,
+    "maxHeightCm": 225.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.013bs-mini-base",
+    "brand": "Kupo",
+    "model": "013BS Mini Base",
+    "type": "base",
+    "weightKg": 1.0,
+    "loadCapacityKg": 15.0,
+    "minHeightCm": 9.0,
+    "maxHeightCm": 9.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.360m-aluminium-studio-stand",
+    "brand": "Kupo",
+    "model": "360M Aluminium Studio Stand",
+    "type": "roller",
+    "weightKg": 7.0,
+    "loadCapacityKg": 15.0,
+    "minHeightCm": 126.0,
+    "maxHeightCm": 296.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.380m-steel-studio-stand",
+    "brand": "Kupo",
+    "model": "380M Steel Studio Stand",
+    "type": "roller",
+    "weightKg": 7.8,
+    "loadCapacityKg": 20.0,
+    "minHeightCm": 110.0,
+    "maxHeightCm": 203.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.ct-sbs-c-stand-turtle-base-small",
+    "brand": "Kupo",
+    "model": "CT-SBS C-Stand Turtle Base, small",
+    "type": "base",
+    "weightKg": 3.3,
+    "loadCapacityKg": 30.0,
+    "minHeightCm": 32.5,
+    "maxHeightCm": 32.5,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.ct-bs-c-stand-turtle-base",
+    "brand": "Kupo",
+    "model": "CT-BS C-Stand Turtle Base",
+    "type": "base",
+    "weightKg": 3.5,
+    "loadCapacityKg": 30.0,
+    "minHeightCm": 32.5,
+    "maxHeightCm": 32.5,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.322m-monitor-stand",
+    "brand": "Kupo",
+    "model": "322M Monitor Stand",
+    "type": "base",
+    "weightKg": 7.7,
+    "loadCapacityKg": 25.0,
+    "minHeightCm": 74.0,
+    "maxHeightCm": 190.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.162mb-monitor-stand-ii",
+    "brand": "Kupo",
+    "model": "162MB Monitor Stand II",
+    "type": "base",
+    "weightKg": 6.8,
+    "loadCapacityKg": 32.0,
+    "minHeightCm": 88.6,
+    "maxHeightCm": 188.5,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.160mb-360-spherical-camera-stand",
+    "brand": "Kupo",
+    "model": "160MB 360 Spherical Camera Stand",
+    "type": "base",
+    "weightKg": 8.0,
+    "loadCapacityKg": 36.0,
+    "minHeightCm": 101.0,
+    "maxHeightCm": 165.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.340-roller-stand-base",
+    "brand": "Kupo",
+    "model": "340 Roller Stand Base",
+    "type": "base",
+    "weightKg": 5.4,
+    "loadCapacityKg": 40.0,
+    "minHeightCm": 36.5,
+    "maxHeightCm": 36.5,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.471b-followspot-stand-black",
+    "brand": "Kupo",
+    "model": "471B Followspot Stand, black",
+    "type": "combo",
+    "weightKg": 8.0,
+    "loadCapacityKg": 40.0,
+    "minHeightCm": 116.0,
+    "maxHeightCm": 157.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.756m-jumbo-stand-braked-wheels",
+    "brand": "Kupo",
+    "model": "756M Jumbo Stand, braked wheels",
+    "type": "wind-up",
+    "weightKg": 71.0,
+    "loadCapacityKg": 70.0,
+    "minHeightCm": 230.0,
+    "maxHeightCm": 610.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.744m-jumbo-stand-4-sections",
+    "brand": "Kupo",
+    "model": "744M Jumbo Stand, 4 sections",
+    "type": "wind-up",
+    "weightKg": 62.0,
+    "loadCapacityKg": 70.0,
+    "minHeightCm": 210.0,
+    "maxHeightCm": 470.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.721m-jumbo-stand-2-sections",
+    "brand": "Kupo",
+    "model": "721M Jumbo Stand, 2 sections",
+    "type": "wind-up",
+    "weightKg": 31.55,
+    "loadCapacityKg": 100.0,
+    "minHeightCm": 127.5,
+    "maxHeightCm": 172.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.350-runway-base-stand",
+    "brand": "Kupo",
+    "model": "350 Runway Base Stand",
+    "type": "base",
+    "weightKg": 5.2,
+    "loadCapacityKg": 70.0,
+    "minHeightCm": 26.0,
+    "maxHeightCm": 26.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.351-mighty-runway-base-stand",
+    "brand": "Kupo",
+    "model": "351 Mighty Runway Base Stand",
+    "type": "base",
+    "weightKg": 5.2,
+    "loadCapacityKg": 70.0,
+    "minHeightCm": 26.0,
+    "maxHeightCm": 56.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.484-heavy-duty-wind-up-stand",
+    "brand": "Kupo",
+    "model": "484 Heavy Duty Wind-Up Stand",
+    "type": "wind-up",
+    "weightKg": 39.0,
+    "loadCapacityKg": 80.0,
+    "minHeightCm": 196.0,
+    "maxHeightCm": 386.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.070ac-j-mini-click-stand-j-type",
+    "brand": "Kupo",
+    "model": "070AC-J Mini Click Stand, J type",
+    "type": "light",
+    "weightKg": 1.1,
+    "loadCapacityKg": 4.0,
+    "minHeightCm": 72.0,
+    "maxHeightCm": 215.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.080ac-j-midi-click-stand-j-type",
+    "brand": "Kupo",
+    "model": "080AC-J Midi Click Stand, J type",
+    "type": "light",
+    "weightKg": 1.3,
+    "loadCapacityKg": 5.0,
+    "minHeightCm": 91.0,
+    "maxHeightCm": 246.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.grant-snap-j-12-ft-grant-snap-stand-j-type",
+    "brand": "Kupo",
+    "model": "Grant Snap-J 12 ft Grant Snap Stand, J type",
+    "type": "light",
+    "weightKg": 3.1,
+    "loadCapacityKg": 9.0,
+    "minHeightCm": 108.0,
+    "maxHeightCm": 382.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.135mb-j-midi-max-kit-stand-j-type",
+    "brand": "Kupo",
+    "model": "135MB-J Midi-Max Kit Stand, J type",
+    "type": "light",
+    "weightKg": 6.0,
+    "loadCapacityKg": 9.98,
+    "minHeightCm": 97.0,
+    "maxHeightCm": 339.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.194-j-midi-baby-kit-stand-j-type",
+    "brand": "Kupo",
+    "model": "194-J Midi-Baby Kit Stand, J type",
+    "type": "light",
+    "weightKg": 2.4,
+    "loadCapacityKg": 9.0,
+    "minHeightCm": 90.0,
+    "maxHeightCm": 315.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.195-j-baby-kit-stand-j-type",
+    "brand": "Kupo",
+    "model": "195-J Baby Kit Stand, J type",
+    "type": "light",
+    "weightKg": 2.42,
+    "loadCapacityKg": 9.0,
+    "minHeightCm": 107.0,
+    "maxHeightCm": 381.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
+    ]
+  },
+  {
+    "id": "kupo.195s-j-baby-kit-stand-square-legs-j-type",
+    "brand": "Kupo",
+    "model": "195S-J Baby Kit Stand, square legs, J type",
+    "type": "light",
+    "weightKg": 3.3,
+    "loadCapacityKg": 10.0,
+    "minHeightCm": 107.0,
+    "maxHeightCm": 382.0,
+    "sources": [
+      "Kupo Grip Catalogue 2025, stand quick guide"
     ]
   }
 ]

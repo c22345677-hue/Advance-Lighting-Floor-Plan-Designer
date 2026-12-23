@@ -31,7 +31,7 @@ import { isRug, rugOf } from '../model/rugs';
 import { RugShape } from './RugShape';
 import { dragToProp, facePos, isLying } from '../model/poses';
 import { gripStands } from '../model/stands';
-import { blackCloth, FLOPPY_LEAN_DEG, floppyOut } from '../model/blacks';
+import { flagCloth, flagName, FLOPPY_LEAN_DEG } from '../model/blacks';
 import { armTo, rigOf, standPos, swingStand } from '../model/rig';
 import { aimAt, normDeg, rotate } from '../model/geometry';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from '../model/lens';
@@ -98,6 +98,9 @@ export function zoomAt(view: View, factor: number, at: Vec2): View {
 /** Beam angle for a light: set on the item, else the library default, else 60°. */
 export { beamDegOf };
 
+/** The webbing round a net or silk: green a single net, red a double, yellow silk. */
+const BINDING = { green: '#27a546', red: '#d3302b', yellow: '#f0b41e' };
+
 /** Text shown under an item: "L1 · LS 600d Pro" for lights, the actor's name for cast. */
 export function displayLabel(item: Item, actors: readonly Actor[] = [], opts: { unit?: boolean } = {}): string {
   const actor = item.actorId ? actors.find((a) => a.id === item.actorId) : undefined;
@@ -106,8 +109,8 @@ export function displayLabel(item: Item, actors: readonly Actor[] = [], opts: { 
   // Walls, doors and windows are self-explanatory: no label unless one was typed.
   if (!item.label && (item.wall || isOpening(item.catalogId))) return '';
   if (item.kind === 'note') return ''; // notes draw their own text
-  const base = itemFixture(item)?.model ?? standById(item.grip?.standId)?.model ?? (floppyOut(item) ? 'Floppy 4×8' : lib?.name) ?? '';
-  const name = actor?.name ?? item.label ?? (fabric ? `${base} · ${fabric.name}` : base);
+  const base = itemFixture(item)?.model ?? standById(item.grip?.standId)?.model ?? flagName(item) ?? lib?.name ?? '';
+  const name = actor?.name ?? item.label ?? (fabric && !flagName(item) ? `${base} · ${fabric.name}` : base);
   // Light numbers (L1, L2…) are for lists; the plan shows just the name.
   const unit = opts.unit === false ? undefined : item.light?.unitId;
   return unit ? (name ? `${unit} · ${name}` : unit) : name;
@@ -124,10 +127,9 @@ export function meterName(meter: Item, all: readonly Item[], actors: readonly Ac
 /** What an item is called when it has no label: "Room"/"Walls" for wall chains, else its library name. */
 export function itemName(item: Item): string {
   if (item.wall) return item.wall.closed ? 'Room' : 'Walls';
-  if (floppyOut(item)) return 'Floppy 4×8';
   // An arrow by the shape it has now, not the one it was added as.
   if (libraryItem(item.catalogId)?.shape === 'note-arrow') return item.note?.arrow && item.note.arrow !== 'straight' ? `Arrow · ${arrowLabel(item.note.arrow)}` : 'Arrow';
-  return itemFixture(item)?.model ?? standById(item.grip?.standId)?.model ?? libraryItem(item.catalogId)?.name ?? item.kind;
+  return itemFixture(item)?.model ?? standById(item.grip?.standId)?.model ?? flagName(item) ?? libraryItem(item.catalogId)?.name ?? item.kind;
 }
 
 /** A camera whose rotation is driven by its focus actor (when that actor is in the scene). */
@@ -2977,7 +2979,7 @@ export function ItemShape({
       </Group>
     );
   }
-  const cloth = blackCloth(item);
+  const cloth = flagCloth(item);
   const on = gripStands(item);
   if (on && !standless)
     return (
@@ -2995,9 +2997,20 @@ export function ItemShape({
       </>
     );
   if (cloth) {
-    // Just black, however it's framed; a floppy lying down shows its lean.
+    // Its cloth, however it's framed (just black for a solid); a floppy lying down shows its lean.
     const t = Math.max(d, 6);
-    const fill = muted ? c.grip : FABRIC_FILL.black.fill;
+    const look = FABRIC_FILL[cloth.kind];
+    const fill = muted ? c.grip : look.fill;
+    if (cloth.kind !== 'black') {
+      // A net or silk in its coloured binding.
+      const edge = cloth.binding && !muted ? BINDING[cloth.binding] : c.grip;
+      return (
+        <>
+          <Rect x={-hw} y={-t / 2} width={w} height={t} fill={fill} opacity={cloth.double ? 0.65 : look.opacity} />
+          <Rect x={-hw} y={-t / 2} width={w} height={t} stroke={edge} strokeWidth={cloth.binding ? 2.5 : 1} />
+        </>
+      );
+    }
     if (cloth.floppy && cloth.deg === 0)
       return (
         <>
@@ -3133,14 +3146,29 @@ export function ItemShape({
           <Circle x={0} y={-hd + 20} radius={10} stroke={c.camera} strokeWidth={3} />
         </>
       );
-    case 'dolly':
+    case 'dolly': {
+      // From above: four tyres, the deck between them with its side boards, the push bar at the back.
+      const west = item.catalogId === 'generic.camera.dolly-western';
+      const [tw, td] = west ? [21, 44] : [9, 27];
+      const orange = muted ? c.camera : '#e8622a';
+      const ends = w - tw * 2 - 10;
+      const mid = d - td * 2 - (west ? 0 : 6);
       return (
         <>
-          <Rect x={-hw} y={-hd} width={w} height={d} cornerRadius={6} stroke={c.camera} strokeWidth={3} />
-          <Line points={[0, hd - 15, 0, -hd + 15]} stroke={c.camera} strokeWidth={3} />
-          <Line points={[-12, -hd + 30, 0, -hd + 15, 12, -hd + 30]} stroke={c.camera} strokeWidth={3} />
+          <Rect x={-ends / 2} y={-hd + 5} width={ends} height={d - 10} cornerRadius={4} fill={c.camera} opacity={0.35} stroke={c.camera} strokeWidth={2} />
+          <Rect x={-hw + 2} y={-mid / 2} width={w - 4} height={mid} cornerRadius={4} fill={c.camera} opacity={0.35} stroke={c.camera} strokeWidth={2} />
+          {[-1, 1].map((s) => (
+            <Fragment key={s}>
+              <Line points={[-hw + tw, s * (hd - td / 2), hw - tw, s * (hd - td / 2)]} stroke={orange} strokeWidth={4} />
+              <Rect x={s < 0 ? -hw : hw - tw} y={-hd} width={tw} height={td} cornerRadius={tw * 0.35} fill={c.camera} />
+              <Rect x={s < 0 ? -hw : hw - tw} y={hd - td} width={tw} height={td} cornerRadius={tw * 0.35} fill={c.camera} />
+            </Fragment>
+          ))}
+          <Line points={[-w * 0.36, hd - 2, w * 0.36, hd - 2]} stroke={orange} strokeWidth={5} lineCap="round" />
+          <Line points={[-11, -hd + 26, 0, -hd + 14, 11, -hd + 26]} stroke={c.camera} strokeWidth={3} />
         </>
       );
+    }
     case 'person': {
       const actor = item.actorId ? actors.find((a) => a.id === item.actorId) : undefined;
       const fill = (actor?.color && (muted ? greyOf(actor.color, c.canvas) : actor.color)) ?? (item.catalogId === 'generic.person.crew' ? c.prop : c.person);

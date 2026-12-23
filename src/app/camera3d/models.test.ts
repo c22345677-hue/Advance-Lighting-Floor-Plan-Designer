@@ -1,6 +1,7 @@
+import { DOLLY_DECK_CM } from '../../model/scene3d';
 import { STAND_SPECS, type StandKind } from '../../model/stands';
 import { describe, expect, it } from 'vitest';
-import { fixtureModel, standModel, type FixtureSpec } from './gear3d';
+import { fixtureModel, dollyModel, standModel, type FixtureSpec } from './gear3d';
 import { propModel } from './furniture3d';
 import { openingModel } from './openings3d';
 import { openingOf } from '../../model/openings';
@@ -90,6 +91,17 @@ describe('fixtures', () => {
       expect(top).toBeGreaterThan(h / 100 - 0.02);
       if (h >= min) expect(top).toBeLessThan(h / 100 + 0.03);
     }
+  });
+});
+
+describe('dollies', () => {
+  it.each([false, true])('western: %s, stands on the floor with its deck where the camera stands', (western) => {
+    const parts = dollyModel(western);
+    for (const p of parts) check(p.geometry);
+    const all = parts.map((p) => p.geometry);
+    expect(span(all, 1)[0]).toBeCloseTo(0, 2);
+    const deck = span(parts.filter((p) => p.stuff === (western ? 'darkWood' : 'fabric')).map((p) => p.geometry), 1);
+    expect(deck[1] * 100).toBeCloseTo(DOLLY_DECK_CM, 0);
   });
 });
 

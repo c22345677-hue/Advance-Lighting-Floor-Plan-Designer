@@ -74,11 +74,14 @@ const STAND_IN_KG: Record<string, number> = {
   'air-panel': 7,
 };
 
+/** A stand-in light by itself, kg: typical for its kind. */
+export const standInKg = (item: Item): number => STAND_IN_KG[item.catalogId?.replace('generic.light.', '') ?? ''] ?? 3;
+
 /** Head and modifiers, kg: from the catalogue, or a fair guess where it has no weight. */
 export function lightWeightKg(item: Item): { kg: number; estimated: boolean } {
   const f = itemFixture(item);
   let estimated = !f || f.weightKg == null;
-  let kg = f ? (f.weightKg ?? (f.powerW ?? 100) / 130) : (STAND_IN_KG[item.catalogId?.replace('generic.light.', '') ?? ''] ?? 3);
+  let kg = f ? (f.weightKg ?? (f.powerW ?? 100) / 130) : standInKg(item);
   for (const m of itemModifiers(item)) {
     if (m.weightKg == null) estimated = true;
     kg += m.weightKg ?? (m.type === 'softbox' || m.type === 'lantern' ? 2 : 0.7);
@@ -136,7 +139,10 @@ export interface StandPlan {
 /** What a stand from the catalogue looks like. */
 function looksLike(s: Stand): StandKind {
   if (s.type === 'c-stand') return 'c';
-  if (/wind-?up|crank|geared/i.test(s.model)) return (s.minHeightCm ?? 170) < 155 ? 'low-windup' : 'windup';
+  if (/long john/i.test(s.model)) return 'long-john';
+  if (/jumbo/i.test(s.model) && (s.maxHeightCm ?? 0) > 400) return 'jumbo';
+  if (s.type === 'base') return 'low-combo';
+  if (s.type === 'wind-up') return (s.minHeightCm ?? 170) < 155 ? 'low-windup' : 'windup';
   const max = s.maxHeightCm ?? 300;
   if (s.type === 'light') return max < 180 ? 'low' : 'light';
   return max < 200 ? 'low-combo' : max > 500 ? 'hi-hi' : max > 380 ? 'combo3' : 'combo';

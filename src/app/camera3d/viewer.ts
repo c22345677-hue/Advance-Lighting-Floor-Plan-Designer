@@ -57,7 +57,7 @@ import { isWaiting, leave, takeTurn } from './pace';
 import { hairMaterial } from './hairMaterial';
 import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
-import { boardStand, cameraModel, fixtureModel, flagStand, frameModel, goalPost, gripHead, pipeClamp, sandbag, standModel } from './gear3d';
+import { boardStand, cameraModel, fixtureModel, dollyModel, flagStand, frameModel, goalPost, gripHead, pipeClamp, sandbag, standModel } from './gear3d';
 import { propModel } from './furniture3d';
 import { openingModel } from './openings3d';
 import { luxOf } from '../../model/cameraExposure';
@@ -146,6 +146,12 @@ const STUFF: Record<Stuff, [string, number, number?]> = {
   books1: ['#7a3a34', 0.8],
   books2: ['#35506a', 0.8],
   books3: ['#5c6b47', 0.8],
+  net: ['#0b0b0c', 1],
+  net2: ['#070708', 1],
+  bindGreen: ['#1f9a3e', 0.8],
+  bindRed: ['#c8241f', 0.8],
+  bindYellow: ['#eda816', 0.8],
+  orange: ['#e2551c', 0.4],
 };
 
 /** Props whose real height isn't the height they block light to. */
@@ -777,6 +783,8 @@ export class CameraViewer {
       // There's no room to reflect, so bare metal would read as black: treat part of it as paint.
       m.metallic = Math.min(metal, 0.45);
     }
+    // Nets: how much of what's behind them they hide.
+    if (s === 'net' || s === 'net2') m.alpha = s === 'net' ? 0.4 : 0.62;
     // Window glass: light and haze go through it, only a sheen of it shows.
     if (s === 'pane' && !m.opacityTexture) {
       m.alpha = 0.99;
@@ -959,10 +967,12 @@ export class CameraViewer {
   /** Cameras, stands, frames. */
   private gear(p: Gear3D, root: TransformNode, solid: (m: Mesh) => void, loose: (m: Mesh) => void) {
     const [w, h0, h1] = [p.w, p.h0, p.h1].map(Math.round) as [number, number, number];
-    const key = `${p.model} ${w} ${h0} ${h1} ${p.fabric ?? ''} ${p.stands ?? ''} ${p.cloth ? JSON.stringify(p.cloth) : ''} ${p.opening ? JSON.stringify(p.opening) : ''}`;
-    const fabric: Stuff | null = p.fabric === 'diffusion' ? 'diffusion' : p.fabric === 'black' ? 'fabric' : p.fabric === 'bounce' ? 'white' : p.fabric === 'green' ? 'green' : p.fabric === 'blue' ? 'chroma' : null;
+    const key = `${p.model} ${w} ${h0} ${h1} ${p.fabric ?? ''}${p.double ? 2 : ''} ${p.stands ?? ''} ${p.cloth ? JSON.stringify(p.cloth) : ''} ${p.opening ? JSON.stringify(p.opening) : ''}`;
+    const fabric: Stuff | null = p.fabric === 'diffusion' ? 'diffusion' : p.fabric === 'black' ? 'fabric' : p.fabric === 'bounce' ? 'white' : p.fabric === 'green' ? 'green' : p.fabric === 'blue' ? 'chroma' : p.fabric === 'net' ? (p.double ? 'net2' : 'net') : p.fabric === 'cookie' ? 'paleWood' : null;
     const make = {
-      camera: () => cameraModel(h1),
+      camera: () => cameraModel(h1 - h0),
+      dolly: () => dollyModel(false),
+      'dolly-western': () => dollyModel(true),
       'c-stand': () => standModel(h1, 'c'),
       'combo-stand': () => standModel(h1, 'combo'),
       frame: () => frameModel(w, h1 - h0, h0, fabric, p.stands),
@@ -971,7 +981,7 @@ export class CameraViewer {
       'flag-stand': () => flagStand(p.cloth!, h0, h1),
       opening: () => openingModel(p.opening!, h0, h1),
     }[p.model];
-    const node = this.nodeAt(p.id, W(p.pos, 0), rad(p.rotationDeg), root);
+    const node = this.nodeAt(p.id, W(p.pos, p.model === 'camera' ? p.h0 : 0), rad(p.rotationDeg), root);
     const piece = this.piece!;
     if (p.model === 'camera') this.cameraNodes.set(p.id, node);
     const own: Partial<Record<Stuff, PBRMaterial>> = {};
@@ -1002,7 +1012,7 @@ export class CameraViewer {
       own.diffusion = cloth;
     }
     // Cloth that stops light and the camera itself are solid; pipes and stands aren't worth the shadow.
-    this.place(p.id, key, this.model(key, make), node, (m) => (p.model === 'camera' || (p.opening && (m.material?.alpha ?? 1) === 1) || (fabric && p.fabric !== 'diffusion') ? solid(m) : loose(m)), own);
+    this.place(p.id, key, this.model(key, make), node, (m) => (p.model === 'camera' || (p.opening && (m.material?.alpha ?? 1) === 1) || (fabric && p.fabric !== 'diffusion' && p.fabric !== 'net') ? solid(m) : loose(m)), own);
   }
 
   private depthMaterial(name: string) {
@@ -1064,7 +1074,7 @@ export class CameraViewer {
     for (const p of d.props) {
       const node = p.model === 'camera' ? this.cameraNodes.get(p.id) : undefined;
       if (!node) continue;
-      const at = W(p.pos, 0);
+      const at = W(p.pos, p.h0);
       if (node.position.equalsWithEpsilon(at, 1e-6) && Math.abs(node.rotation.y - rad(p.rotationDeg)) < 1e-6) continue;
       node.position = at;
       node.rotation.y = rad(p.rotationDeg);
@@ -1245,7 +1255,7 @@ export class CameraViewer {
       keep(`gear ${p.id}`, JSON.stringify(cam ? { ...p, pos: 0, rotationDeg: 0 } : p), (root) => this.gear(p, root, solid, loose));
       const node = cam && this.cameraNodes.get(p.id);
       if (!node) continue;
-      node.position = W(p.pos, 0);
+      node.position = W(p.pos, p.h0);
       node.rotation.y = rad(p.rotationDeg);
       camerasAt += JSON.stringify([p.pos, p.rotationDeg]);
     }

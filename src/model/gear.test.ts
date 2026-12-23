@@ -27,7 +27,7 @@ describe('gear', () => {
     const list = standsFor(10);
     expect(list.length).toBeGreaterThan(0);
     expect(list.every((s) => (s.loadCapacityKg ?? 0) >= 10)).toBe(true);
-    const w = list.map((s) => s.weightKg ?? Infinity);
+    const w = list.filter((s) => s.type !== 'base').map((s) => s.weightKg ?? Infinity);
     expect(w).toEqual([...w].sort((a, b) => a - b));
   });
 

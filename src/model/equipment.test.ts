@@ -1,3 +1,4 @@
+import { STANDS } from '../catalog/data';
 import { describe, expect, it } from 'vitest';
 import { standsFor } from './gear';
 import { buildEquipment, equipmentCsv, equipmentWarnings, powerPlan, sceneCounts, totalWeight } from './equipment';
@@ -13,7 +14,7 @@ const qty = (lines: ReturnType<typeof buildEquipment>, key: string) => lines.fin
 
 describe('scene counts', () => {
   it('counts fixtures, modifiers and stands, plus accessory rules', () => {
-    const stand = standsFor(10)[0]!;
+    const stand = standsFor(10).find((s) => (s.maxHeightCm ?? 0) > 350)!;
     const c = sceneCounts(
       scene('S', [
         light('aputure.ls-600d-pro', { modifierIds: ['aputure.light-dome-iii'], standId: stand.id }),
@@ -96,11 +97,28 @@ describe('project list', () => {
     const p = project(scene('A', [light('aputure.ls-600d-pro')]));
     const t = totalWeight(buildEquipment(p, undefined));
     expect(t.kg).toBeGreaterThan(4); // head + power supply
-    expect(t.unknown).toBeGreaterThan(0); // stinger, stand, sandbags
+    expect(t.unknown).toBeGreaterThan(0); // stingers
+    expect(t.standsKg).toBeGreaterThan(0);
+    expect(t.kg).toBeGreaterThanOrEqual(t.lightsKg + t.standsKg);
+  });
+
+  it('weighs stand-ins and stands added from the catalogue', () => {
+    const p = project(scene('A', [light('generic.light.cob')]));
+    const base = totalWeight(buildEquipment(p));
+    expect(base.lightsKg).toBeGreaterThan(0);
+    const stand = STANDS.find((s) => s.weightKg != null)!;
+    p.equipment = { manual: [{ id: 'm', dept: 'grip', name: stand.model, qty: 2, standId: stand.id }] };
+    expect(totalWeight(buildEquipment(p)).standsKg).toBeCloseTo(base.standsKg + stand.weightKg! * 2, 1);
   });
 });
 
 describe('power', () => {
+  it('counts stand-ins at typical power', () => {
+    const pw = powerPlan(project(scene('A', [light('generic.light.cob'), light('aputure.ls-600d-pro')])), 230);
+    expect(pw.peakW).toBeGreaterThan(720);
+    expect(pw.typical).toBe(1);
+  });
+
   it('finds the peak scene and sizes a generator with headroom', () => {
     const p = project(scene('A', [light('aputure.ls-600d-pro')]), scene('B', [light('aputure.ls-600d-pro'), light('aputure.ls-600d-pro')]));
     const pw = powerPlan(p, 230);

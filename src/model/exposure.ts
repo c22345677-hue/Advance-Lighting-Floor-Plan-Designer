@@ -3,7 +3,7 @@
 // fixture's power (or a typical value for stand-ins) spread over its beam,
 // then distance (with rigging height), where in the beam the person stands, modifiers, gels,
 // diffusion frames and anything blocking the light. These are planning numbers, not a meter.
-import { fabricById } from '../library/fabrics';
+import { fabricOf, NET_PASS } from '../library/fabrics';
 import { libraryItem } from '../library/items';
 import { lightColor } from './color';
 import { itemFixture, itemLook, itemModifiers } from './gear';
@@ -126,6 +126,23 @@ export interface Reading {
   tStopLabel: string;
 }
 
+/** What's left of the light from `a` to `b` after the nets and cucolorises it goes through on the way. */
+export function netPass(a: Vec2, b: Vec2, all: readonly Item[]): number {
+  let pass = 1;
+  for (const i of all) {
+    const net = i.kind === 'grip' && !i.hidden && NET_PASS[fabricOf(i)?.id ?? ''];
+    if (!net) continue;
+    // Seen from the net: across it, and in front of it or behind.
+    const r = (i.rotationDeg * Math.PI) / 180;
+    const seen = (p: Vec2) => ({ x: (p.x - i.pos.x) * Math.cos(r) + (p.y - i.pos.y) * Math.sin(r), y: (p.y - i.pos.y) * Math.cos(r) - (p.x - i.pos.x) * Math.sin(r) });
+    const [p, q] = [seen(a), seen(b)];
+    // Both on one side of it, or right along its edge.
+    if (p.y > 0 === q.y > 0 || Math.abs(p.y - q.y) < 1) continue;
+    if (Math.abs(p.x + ((q.x - p.x) * p.y) / (p.y - q.y)) <= itemLook(i).w / 2) pass *= net;
+  }
+  return pass;
+}
+
 /** Light falling on a point at face height, from one light (`exclude`: things that can't block it, e.g. the person holding the meter). */
 export function luxFrom(light: Item, at: Vec2, all: readonly Item[], exclude: ReadonlySet<string> | string = new Set(), faces: readonly number[] = [FACE_CM], heightCm = FACE_CM): Contribution | null {
   const skip = typeof exclude === 'string' ? new Set([exclude]) : exclude;
@@ -174,7 +191,7 @@ export function luxFrom(light: Item, at: Vec2, all: readonly Item[], exclude: Re
   // away. What the fabric doesn't scatter carries on as the lamp's own (dimmed) beam.
   if (src.frameId && horiz > src.minDistCm) {
     const frame = all.find((i) => i.id === src.frameId);
-    const fabricPass = FABRIC_PASS[fabricById(frame?.grip?.fabric)?.id ?? ''] ?? 0.5;
+    const fabricPass = FABRIC_PASS[(frame && fabricOf(frame)?.id) ?? ''] ?? 0.5;
     const scatter = src.scatter ?? 0.7;
     const onFabric = intensityCd / Math.max(0.01, ((src.frameDistCm ?? src.minDistCm) / 100) ** 2); // lux on the fabric
     const r = (src.litCm ?? src.sizeCm) / 200; // m
@@ -182,6 +199,7 @@ export function luxFrom(light: Item, at: Vec2, all: readonly Item[], exclude: Re
     const glow = (onFabric * fabricPass * r * r) / (r * r + fromFrame * fromFrame);
     lux = scatter * glow + (1 - scatter) * lux * fabricPass;
   }
+  if (!under) lux *= netPass(light.pos, at, all);
   // Blocked by someone or something between: hard light is cut, soft light wraps around a bit.
   let blocked = false;
   let blockAt = 0;

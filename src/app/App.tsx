@@ -80,7 +80,6 @@ import {
   IconOpen,
   IconSave,
   IconFit,
-  IconGearList,
   IconHelp,
   IconMinus,
   IconMove,
@@ -1509,6 +1508,8 @@ export function App() {
               setSceneId(s.id);
               setSelected(null);
             }}
+            gearList={activeList ? `${activeList.name}${gear.limit ? ' · picks limited to it' : ''}` : 'What you have or can rent for this job'}
+            onGearList={() => setDialog('gear')}
             onRenameScene={(id, name) => dispatch({ type: 'renameScene', id, name })}
             onDuplicateScene={duplicateScene}
             onClearScene={(id) => dispatch({ type: 'scene', sceneId: id, action: { type: 'clear' } })}
@@ -1648,10 +1649,9 @@ export function App() {
             id="open-reports"
             icon={<IconSchedule />}
             label="Reports"
-            title="Gear list, equipment list and lighting schedule"
+            title="Shot list, equipment list and lighting schedule"
             entries={[
               { id: 'open-shots', icon: <IconShot />, label: 'Shot list', hint: 'Camera set-ups with stills, printable as a storyboard', onClick: () => setDialog('shots') },
-              { id: 'open-gear', icon: <IconGearList />, label: 'Gear list', hint: 'The gear on this job', on: !!gear.limit, onClick: () => setDialog('gear') },
               { id: 'open-equipment', icon: <IconEquipment />, label: 'Equipment', hint: 'Everything to pack, with weights', onClick: () => setDialog('equipment') },
               {
                 id: 'open-schedule',
@@ -1685,7 +1685,6 @@ export function App() {
               { id: 'more-all-images', icon: <IconImage />, label: 'Download all scenes', hint: `One ${imageLabel} per scene`, onClick: () => void exportImage(true) },
               { id: 'more-image-settings', icon: <IconSliders />, label: 'Image settings', hint: 'Names, format, area, quality, title', onClick: () => setDialog('export') },
               { id: 'more-shots', icon: <IconShot />, label: 'Shot list', hint: 'Camera set-ups with stills', onClick: () => setDialog('shots') },
-              { id: 'more-gear', icon: <IconGearList />, label: 'Gear list', hint: 'The gear on this job', onClick: () => setDialog('gear') },
               { id: 'more-equipment', icon: <IconEquipment />, label: 'Equipment', hint: 'Everything to pack, with weights', onClick: () => setDialog('equipment') },
               { id: 'more-schedule', icon: <IconSchedule />, label: 'Lighting schedule', hint: 'Printable', onClick: () => void openSchedule() },
               { id: 'more-templates', icon: <IconTemplates />, label: 'Templates', hint: 'Start the scene from a layout', onClick: () => setDialog('templates') },
@@ -2141,7 +2140,7 @@ export function App() {
         >
           {power.totalWatts} W · {power.totalAmps.toFixed(1)} A @ {prefs.volts} V{powerWarn ? ' · circuit over!' : ''}
         </button>
-        {gear.limit && <span className="stat accent">Gear list: {activeList?.name}</span>}
+        {gear.limit && <span className="stat accent">Available gear: {activeList?.name}</span>}
         {selection.length > 1 ? (
           <span className="stat accent">{selection.length} selected</span>
         ) : selectedItem ? (
@@ -2305,7 +2304,7 @@ export function App() {
         </Dialog>
       )}
       {dialog === 'gear' && (
-        <Dialog title="Gear list" onClose={() => setDialog(null)}>
+        <Dialog title="Available gear list" onClose={() => setDialog(null)}>
           <GearListPanel
             lists={gearLists}
             active={activeList}

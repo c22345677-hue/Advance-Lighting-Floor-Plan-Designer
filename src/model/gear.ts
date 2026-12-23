@@ -1,5 +1,5 @@
 // Links placed items to the gear catalogue: fixture lookup, power totals, rig weight, stands.
-import { blackCloth, clothSpan } from './blacks';
+import { flagCloth, clothSpan } from './blacks';
 import { FIXTURES, MODIFIERS, STANDS } from '../catalog/data';
 import { isWeatherSealed, riggingPicks, sizeClass, type SizeClass } from '../catalog/classify';
 import { COB_FRESNEL_LENS, STAND_IN_MODIFIERS } from '../catalog/standIns';
@@ -38,7 +38,8 @@ export function itemRigWeightKg(item: Item): number | null {
 /** Stands whose load capacity carries `kg`, lightest first. */
 export function standsFor(kg: number | null): Stand[] {
   return STANDS.filter((s) => s.loadCapacityKg !== null && (kg === null || s.loadCapacityKg >= kg)).sort(
-    (a, b) => (a.weightKg ?? Infinity) - (b.weightKg ?? Infinity),
+    // Low bases and camera stands last: they carry a lot but don't go up.
+    (a, b) => Number(a.type === 'base') - Number(b.type === 'base') || (a.weightKg ?? Infinity) - (b.weightKg ?? Infinity),
   );
 }
 
@@ -153,7 +154,7 @@ export function itemLook(item: Item): { shape: Shape; w: number; d: number } {
   const lib = libraryItem(item.catalogId);
   if (item.kind === 'person' && (item.pose === 'lying' || item.pose === 'side-left' || item.pose === 'side-right')) return { shape: 'person', w: item.pose === 'lying' ? 62 : 56, d: 178 };
   if (lib) {
-    const cloth = item.grip && blackCloth(item);
+    const cloth = item.grip && flagCloth(item);
     const w = (cloth ? clothSpan(cloth).across : item.sizeCm?.w) ?? lib.sizeCm.w;
     const d = item.sizeCm?.d ?? lib.sizeCm.d;
     // A stand-in panel or mat is listed by its face (1×1, 2×4); from above it's a thin slab.

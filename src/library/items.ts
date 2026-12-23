@@ -120,6 +120,10 @@ export const LIBRARY: LibraryItem[] = [
   I('grip', 'grip', 'grip.flag', 'Flag 24×36', 'flag', 90, 4),
   I('grip', 'grip', 'grip.floppy', 'Floppy 4×4', 'flag', 120, 4),
   I('grip', 'grip', 'grip.cutter', 'Cutter 24×72', 'flag', 180, 4),
+  I('grip', 'grip', 'grip.net-single', 'Single net 24×36', 'flag', 90, 4),
+  I('grip', 'grip', 'grip.net-double', 'Double net 24×36', 'flag', 90, 4),
+  I('grip', 'grip', 'grip.silk', 'Silk 24×36', 'flag', 90, 4),
+  I('grip', 'grip', 'grip.cookie', 'Cucoloris 24×36', 'flag', 90, 4),
   I('grip', 'grip', 'grip.frame-4x4', 'Frame 4×4', 'frame', 120, 4),
   I('grip', 'grip', 'grip.frame-6x6', 'Frame 6×6', 'frame', 180, 4),
   I('grip', 'grip', 'grip.frame-8x8', 'Frame 8×8', 'frame', 240, 4),
@@ -138,7 +142,9 @@ export const LIBRARY: LibraryItem[] = [
   { ...I('grip', 'grip', 'grip.roller-stand', 'Roller stand', 'stand', 130, 130), unlisted: true },
   { ...I('grip', 'grip', 'grip.sandbag', 'Sandbag', 'sandbag', 40, 20), noQuick: true },
   I('camera', 'camera', 'camera', 'Camera', 'camera', 26, 34),
-  I('camera', 'set', 'camera.dolly', 'Dolly', 'dolly', 70, 120),
+  // Both to the Matthews catalogue's sizes, over the wheels.
+  I('camera', 'set', 'camera.dolly', 'Doorway dolly', 'dolly', 72, 130),
+  I('camera', 'set', 'camera.dolly-western', 'Western dolly', 'dolly', 132, 193),
   // Jib / crane: base and arm (the arm reaches forward, where the camera hangs).
   I('camera', 'set', 'camera.crane', 'Crane', 'crane', 90, 360),
   // A monitor on a stand with someone in front of it.

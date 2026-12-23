@@ -56,7 +56,8 @@ export interface Fixture {
   notes?: string;
 }
 
-export type StandType = 'light' | 'c-stand' | 'combo' | 'roller' | 'boom';
+export type StandType = 'light' | 'c-stand' | 'combo' | 'roller' | 'boom' | 'wind-up' | 'base';
+export const STAND_TYPE_LABEL: Record<StandType, string> = { light: 'Light stands', 'c-stand': 'C-stands', combo: 'Combo stands', roller: 'Roller & overhead stands', boom: 'Boom stands', 'wind-up': 'Wind-up & crank stands', base: 'Low bases & camera stands' };
 
 export interface Stand {
   id: string;

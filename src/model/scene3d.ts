@@ -13,8 +13,8 @@ import { gelById } from '../library/gels';
 import { isGoalPost, poleCm, postHeightCm } from './goalPost';
 import { gripStands, standKind, type StandKind } from './stands';
 import { resolveExposure, type Settings } from './cameraExposure';
-import { fabricById } from '../library/fabrics';
-import { blackCloth, clothHeights, isBlack, type BlackCloth } from './blacks';
+import { fabricOf, type FabricKind } from '../library/fabrics';
+import { flagCloth, clothHeights, type FlagCloth } from './blacks';
 import type { ModifierType } from '../catalog/schema';
 import { luxFrom, withBounces } from './exposure';
 import { openingOf, type Opening } from './openings';
@@ -52,7 +52,7 @@ export interface Solid {
 /** Gear that isn't a light: cameras, stands, frames with their fabric, what holds flags up. */
 export interface Gear3D {
   id: string;
-  model: 'camera' | 'c-stand' | 'combo-stand' | 'frame' | 'flag-stand' | 'board-stand' | 'goal-post' | 'opening';
+  model: 'camera' | 'c-stand' | 'combo-stand' | 'frame' | 'flag-stand' | 'board-stand' | 'goal-post' | 'opening' | 'dolly' | 'dolly-western';
   pos: Vec2;
   rotationDeg: number;
   w: number;
@@ -61,13 +61,19 @@ export interface Gear3D {
   h1: number;
   /** Frames: held by one C-stand, or a combo stand at each side. */
   stands?: 1 | 2;
-  fabric?: 'black' | 'diffusion' | 'bounce' | 'green' | 'blue';
-  /** Black flags: the cloth, and how it's turned. */
-  cloth?: BlackCloth;
+  fabric?: FabricKind;
+  /** A net: a double one. */
+  double?: boolean;
+  /** Flags: the cloth, and how it's turned. */
+  cloth?: FlagCloth;
   /** Doors and windows, and the colour of the wall they're in. */
   opening?: Opening;
   color?: string;
 }
+
+const isDolly = (i: Item) => libraryItem(i.catalogId)?.shape === 'dolly';
+/** The top of a dolly's deck: 23 cm clear of the floor and 4.4 cm thick. */
+export const DOLLY_DECK_CM = 27.5;
 
 export interface Person3D {
   id: string;
@@ -411,14 +417,13 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     let kind: SolidKind;
     let h0 = 0;
     let h1 = Math.min(o.heightCm, WALL_HEIGHT_CM);
-    const cloth = blackCloth(item);
+    const cloth = flagCloth(item);
     if (item.wall) kind = 'wall';
     else if (item.kind === 'set') kind = 'set';
     else if (item.kind === 'grip') {
       if (cloth) {
         kind = 'flag';
         [h0, h1] = clothHeights(cloth, WALL_HEIGHT_CM);
-        props.push({ id: `${item.id}-stand`, model: 'flag-stand', pos: item.pos, rotationDeg: item.rotationDeg, w: look.w, h0, h1, fabric: 'black', cloth });
       } else {
         kind = look.shape === 'mirror' ? 'mirror' : look.shape === 'polyboard' ? 'board' : 'flag';
         h1 = Math.min(244, Math.max(60, look.w));
@@ -444,7 +449,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
         h1 = top + Math.min(40, h1, Math.max(look.w, look.d) * 1.5);
       }
     }
-    const fabric = item.kind === 'grip' ? fabricById(item.grip?.fabric)?.kind : undefined;
+    const fabric = item.kind === 'grip' ? fabricOf(item)?.kind : undefined;
     const color = item.catalogId === GENERIC.greenScreen || fabric === 'green' ? '#35d868' : fabric === 'blue' ? '#2456d8' : fabric === 'bounce' ? '#f2f2ef' : (item.wall?.color ?? SOLID_COLOR[kind]);
     const model =
       lib?.category === 'props' || kind === 'screen'
@@ -539,15 +544,25 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     if (i.id === cam.id) continue;
     const look = itemLook(i);
     const at = { id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, w: look.w };
-    if (i.kind === 'camera') props.push({ ...at, model: 'camera', h0: 0, h1: Math.round((i.camera?.heightCm ?? EYE_HEIGHT_CM) / 5) * 5 });
+    if (i.kind === 'camera') {
+      // On a dolly its tripod stands on the deck.
+      const under = items.find((o) => o.id === i.attachedTo?.to);
+      const h1 = Math.round((i.camera?.heightCm ?? EYE_HEIGHT_CM) / 5) * 5;
+      props.push({ ...at, model: 'camera', h0: under && isDolly(under) ? Math.min(DOLLY_DECK_CM, Math.max(0, h1 - 45)) : 0, h1 });
+    } else if (isDolly(i)) props.push({ ...at, model: i.catalogId!.endsWith('western') ? 'dolly-western' : 'dolly', h0: 0, h1: 100 });
     else if (i.kind !== 'grip') continue;
+    else if (flagCloth(i)) {
+      const cloth = flagCloth(i)!;
+      const [h0, h1] = clothHeights(cloth, WALL_HEIGHT_CM);
+      props.push({ ...at, id: `${i.id}-stand`, model: 'flag-stand', h0, h1, fabric: cloth.kind, cloth });
+    }
     else if (look.shape === 'stand') props.push({ ...at, model: libraryItem(i.catalogId)?.id.endsWith('c-stand') ? 'c-stand' : 'combo-stand', h0: 0, h1: 180 });
     else if (isGoalPost(i)) props.push({ ...at, w: poleCm(i), model: 'goal-post', h0: 0, h1: postHeightCm(i) });
-    else if (look.shape === 'frame' && !isBlack(i) && !libraryItem(i.catalogId)?.id.endsWith('vflat')) {
+    else if (look.shape === 'frame' && !libraryItem(i.catalogId)?.id.endsWith('vflat')) {
       // Off the floor when there's room for it, like a real frame on its stands.
       const h = Math.min(244, Math.max(60, look.w));
       const h0 = Math.min(60, Math.max(0, WALL_HEIGHT_CM - h - 10));
-      props.push({ ...at, model: 'frame', stands: gripStands(i)?.count, h0, h1: h0 + h, fabric: fabricById(i.grip?.fabric)?.kind });
+      props.push({ ...at, model: 'frame', stands: gripStands(i)?.count, h0, h1: h0 + h, fabric: fabricOf(i)?.kind, ...(fabricOf(i)?.id === 'net-double' ? { double: true } : {}) });
     }
   }
 
