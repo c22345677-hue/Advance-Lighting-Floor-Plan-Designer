@@ -1229,6 +1229,16 @@ export function goalPost(w: number, h: number): Model {
   return k.done();
 }
 
+/** How far the feet of a backdrop's stand come forward, cm. */
+export function footReach(h: number): number {
+  let far = 0;
+  for (const part of standModel(h - 9, 'light')) {
+    const p = part.geometry.positions;
+    for (let k = 2; k < p.length; k += 3) far = Math.max(far, Math.abs(p[k]!) * 100);
+  }
+  return far;
+}
+
 /** A backdrop's light stands and the thin bar across their tops, `w` cm of paper between them; the paper itself is drawn apart. */
 export function backdropFrame(w: number, h: number): Model {
   const k = new Kit();
@@ -1237,8 +1247,8 @@ export function backdropFrame(w: number, h: number): Model {
   k.rod('black', [-end - 5, h, 0], [end + 5, h, 0], 3.2, 3.2, 16);
   for (const x of at) {
     const last = Math.abs(x) > end - 1;
-    // One in the middle stands behind the paper and reaches up to the bar.
-    const z = last ? 0 : 14;
+    // One in the middle stands well behind the paper, its feet clear of it, and an arm reaches the bar.
+    const z = last ? 0 : footReach(h) + 6;
     k.group([x, 0, z], [0, 0, 0], () => {
       for (const part of standModel(h - 9, 'light')) k.add(part.stuff === 'metal' ? 'black' : part.stuff, part.geometry);
       // The bracket on its top: a socket with a knob, and the ring round the bar.

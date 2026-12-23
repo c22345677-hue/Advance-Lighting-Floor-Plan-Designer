@@ -197,7 +197,7 @@ export function ExposureControls({ cam, items, actors, full }: { cam: Item; item
   );
 }
 
-function saveView(v: CameraViewer | null, name: string) {
+export function saveView(v: CameraViewer | null, name: string) {
   const url = v?.snapshot();
   if (!url) return;
   const a = document.createElement('a');
@@ -345,6 +345,35 @@ function FalseColorKey({ cam, items, actors }: { cam: Item; items: Item[]; actor
   );
 }
 
+/** The buttons that move a flown camera on touch screens. */
+export function FlyPad({ hold, lower, higher }: { hold: (k: FlyKey, down: boolean) => void; lower: string; higher: string }) {
+  const key = (k: FlyKey, label: string, does: string) => (
+    <button
+      className="btn"
+      aria-label={does}
+      onPointerDown={(e) => {
+        hold(k, true);
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerUp={() => hold(k, false)}
+      onPointerCancel={() => hold(k, false)}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="fly-pad">
+      {key('q', 'Down', lower)}
+      {key('w', '↑', 'Forward')}
+      {key('e', 'Up', higher)}
+      {key('a', '←', 'Left')}
+      {key('s', '↓', 'Back')}
+      {key('d', '→', 'Right')}
+    </div>
+  );
+}
+
 function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: Item[]; actors: Actor[]; folded: boolean; onGrow: () => void }) {
   const { undock, fly, slideEnd, keepShot } = useCamera3D();
   const [falseColor, setFalseColor] = useState(false);
@@ -383,21 +412,6 @@ function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: 
       slideEnd();
     },
   });
-  const key = (k: FlyKey, label: string, does: string) => (
-    <button
-      className="btn"
-      aria-label={does}
-      onPointerDown={(e) => {
-        manual.hold(k, true);
-        e.currentTarget.setPointerCapture(e.pointerId);
-      }}
-      onPointerUp={() => manual.hold(k, false)}
-      onPointerCancel={() => manual.hold(k, false)}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {label}
-    </button>
-  );
   const mouse = matchMedia('(pointer: fine)').matches;
   const help = useRef<HTMLDivElement>(null);
   // How to steer has to be readable the whole time: the window makes room for it, and folding ends it.
@@ -500,14 +514,7 @@ function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: 
           ) : (
             <p className="hint-text">Drag the picture to pan and tilt. Hold the buttons to move.</p>
           )}
-          <div className="fly-pad">
-            {key('q', 'Down', 'Lower the camera')}
-            {key('w', '↑', 'Forward')}
-            {key('e', 'Up', 'Raise the camera')}
-            {key('a', '←', 'Left')}
-            {key('s', '↓', 'Back')}
-            {key('d', '→', 'Right')}
-          </div>
+          <FlyPad hold={manual.hold} lower="Lower the camera" higher="Raise the camera" />
         </div>
       )}
       <ExposureControls cam={cam} items={items} actors={actors} full={full} />

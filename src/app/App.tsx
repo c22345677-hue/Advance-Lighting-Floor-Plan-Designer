@@ -73,6 +73,7 @@ import {
   IconChevron,
   IconEquipment,
   IconExport,
+  IconWalk,
   IconTemplates,
   IconMore,
   IconFile,
@@ -111,6 +112,7 @@ import { Inspector } from './Inspector';
 import { clampScale, displayLabel, findAttachTarget, meterName, itemName, PlanCanvas, zoomAt, type ExportPng, type LayerState, type Tool, type View, type WallExtend } from './PlanCanvas';
 import { ProjectMenu } from './ProjectMenu';
 import { Camera3DSettings } from './camera3d/View3D';
+import { WalkView } from './WalkView';
 import { CameraDock, cameraPictures } from './CameraView';
 import { ExportPanel } from './ExportPanel';
 import { cameraRow, composeImage, DEFAULT_EXPORT, exportPixelRatio, fileBase, fontsReady, imageExt, isoDate, saveImage, type ExportOptions } from './exportImage';
@@ -300,7 +302,7 @@ const MODE_HINT: Record<EditMode, string> = {
 /** What can still be done to a shared plan (never kept). */
 const LOOKING: SceneAction['type'][] = ['fly', 'exposure', 'haze', 'applyLook', 'recallShot'];
 
-type DialogKind = 'share' | 'shots' | 'templates' | 'gear' | 'equipment' | 'help' | 'power' | 'schedule' | 'export' | null;
+type DialogKind = 'share' | 'shots' | 'templates' | 'gear' | 'equipment' | 'help' | 'power' | 'schedule' | 'export' | 'walk' | null;
 
 export function App() {
   const [history, act] = useReducer(reducer, undefined, () => ({
@@ -1453,6 +1455,7 @@ export function App() {
     { id: `${pre}-shared-image`, icon: <IconImage />, label: `Download image (${imageLabel})`, hint: 'This scene, named and numbered', onClick: () => void exportImage() },
     ...(pre === 'more'
       ? [
+          { id: 'more-shared-walk', icon: <IconWalk />, label: 'Walk around the set', hint: 'In 3D, at eye level', disabled: items.length === 0, onClick: () => setDialog('walk') },
           { id: 'more-shared-shots', icon: <IconShot />, label: 'Shot list', hint: 'Camera set-ups', onClick: () => setDialog('shots') },
           { id: 'more-shared-schedule', icon: <IconSchedule />, label: 'Lighting schedule', hint: 'Printable', onClick: () => void openSchedule() },
           { id: 'more-shared-equipment', icon: <IconEquipment />, label: 'Equipment', hint: 'Everything to pack, with weights', onClick: () => setDialog('equipment') },
@@ -1585,6 +1588,9 @@ export function App() {
         </div>
 
         <div className="topbar-right">
+          <button id="walk-set" className="top-action" disabled={items.length === 0} onClick={() => setDialog('walk')} title="Walk around the set in 3D, at eye level (no camera moves)">
+            <IconWalk /> <span className="lbl">Walk</span>
+          </button>
           <button id="open-help" className="top-action" onClick={() => setDialog('help')} title="Help: keyboard shortcuts and mouse controls (?)" aria-label="Help">
             <IconHelp />
           </button>
@@ -1678,6 +1684,7 @@ export function App() {
             label="More"
             title="More: project file, image settings, reports, help"
             entries={viewOnly ? sharedEntries('more') : [
+              { id: 'more-walk', icon: <IconWalk />, label: 'Walk around the set', hint: 'In 3D, at eye level', disabled: items.length === 0, onClick: () => setDialog('walk') },
               { id: 'more-save', icon: <IconSave />, label: 'Save project file', hint: 'Download it, to open again later', onClick: () => void saveFile() },
               { id: 'more-open', icon: <IconOpen />, label: 'Open project file…', hint: 'A project saved from this app', onClick: () => openFileInput.current?.click() },
               { id: 'more-trace', icon: <IconTrace />, label: scene.trace ? 'Trace another picture…' : 'Trace a plan or photo…', hint: 'A PDF or picture of the place, to scale, under the plan', onClick: () => traceInput.current?.click() },
@@ -2266,6 +2273,17 @@ export function App() {
             }
           />
         </Dialog>
+      )}
+      {dialog === 'walk' && (
+        <WalkView
+          items={items}
+          actors={project.actors}
+          onClose={() => setDialog(null)}
+          onFail={() => {
+            setDialog(null);
+            setToast("This device can't show the set in 3D.");
+          }}
+        />
       )}
       {dialog === 'help' && (
         <Dialog title="Shortcuts" onClose={() => setDialog(null)}>

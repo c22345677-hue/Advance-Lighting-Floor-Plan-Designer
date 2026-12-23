@@ -252,6 +252,13 @@ export const IconPilot = () => (
     <path d="M8.5 9.300v3.400M6.8 11h3.400M15.5 11h.01M17.5 11h.01" />
   </Svg>
 );
+/** Someone walking: a walk around the set. */
+export const IconWalk = () => (
+  <Svg>
+    <circle cx="13" cy="4" r="1.8" />
+    <path d="M12.5 8.5l-1.5 6 3.5 3 1 4M11 14.5l-1.5 3.5-3 3M12.5 8.5L9 10l-1.5 3.5M12.5 8.5l2 3 3 1" />
+  </Svg>
+);
 export const IconShot = () => (
   <Svg>
     <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
