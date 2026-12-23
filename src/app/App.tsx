@@ -323,7 +323,7 @@ export function App() {
   const savedScene: SceneDoc = project.scenes.find((s) => s.id === sceneId) ?? project.scenes[0]!;
   /** Mid-gesture changes from the plan (drag, turn, scale): everything shows them as they happen. */
   const [live, setLive] = useState<ReadonlyMap<string, Partial<Item>> | null>(null);
-  const scene = useMemo(() => (live ? liveScene(savedScene, live) : savedScene), [savedScene, live]);
+  const scene = useMemo(() => (live ? liveScene(savedScene, live, project.actors) : savedScene), [savedScene, live, project.actors]);
   // Safety net: once every finger and button is up, no gesture is under way, so nothing should
   // still be showing mid-gesture (the bar would stay faded).
   useEffect(() => {

@@ -342,6 +342,33 @@ select {
   font-weight: 600;
 }
 
+.rug-patterns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.rug-patterns button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  height: auto;
+  padding: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rug-patterns button[aria-checked='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.rug-patterns img {
+  width: 100%;
+  border-radius: 4px;
+}
+
 .segmented.poses {
   display: grid;
   grid-template-columns: 1fr 1fr;

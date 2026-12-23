@@ -46,8 +46,9 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import { PassPostProcess } from '@babylonjs/core/PostProcesses/passPostProcess';
+import { rugPicture } from '../../model/rugs';
 import { WALL_COLORS } from '../../model/walls';
-import { FLOOR, type Camera3D, type Gear3D, type Light3D, type Person3D, type Scene3D, type Solid } from '../../model/scene3d';
+import { FLOOR, type Camera3D, type Gear3D, type Light3D, type Person3D, type Rug3D, type Scene3D, type Solid } from '../../model/scene3d';
 import { headAt, humanParts, lookOf, onNeck, partKey, poseKey, whenSculpted, type Look, type Part } from './human';
 import type { HairStyle } from './hair';
 import { cutShine, lightSpread, SHADOW_FAR, SHADOW_NEAR, trueSoftShadows } from './softShadows';
@@ -933,6 +934,27 @@ export class CameraViewer {
     return true;
   }
 
+  /** A rug lying on the floor, `h` cm thick. */
+  private rug(r: Rug3D, w: number, d: number, h: number, root: TransformNode, add: (m: Mesh) => void) {
+    const pic = rugPicture(r, w, d, this.q.coarse ? 384 : 768);
+    const t = RawTexture.CreateRGBATexture(new Uint8Array(pic.data.buffer), pic.width, pic.height, this.scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
+    t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE;
+    t.anisotropicFilteringLevel = 16;
+    const m = new PBRMaterial(`${r.id}-pile`, this.scene);
+    m.albedoTexture = t;
+    m.roughness = 1;
+    m.metallic = 0;
+    m.specularIntensity = 0.2;
+    m.environmentIntensity = 0;
+    m.maxSimultaneousLights = this.q.maxLights;
+    this.piece!.mats.push(m);
+    m.onDisposeObservable.addOnce(() => t.dispose());
+    const mesh = this.fromGeometry(r.id, slab(w / 100, h / 100, d / 100));
+    mesh.material = m;
+    add(mesh);
+    mesh.parent = this.nodeAt(r.id, W(r.pos, 0), rad(r.rotationDeg), root);
+  }
+
   /** Cameras, stands, frames. */
   private gear(p: Gear3D, root: TransformNode, solid: (m: Mesh) => void, loose: (m: Mesh) => void) {
     const [w, h0, h1] = [p.w, p.h0, p.h1].map(Math.round) as [number, number, number];
@@ -1194,6 +1216,14 @@ export class CameraViewer {
         const m = prism(s.id, s.points, s.h0, s.h1, scene, s.cuts);
         m.material = s.kind === 'mirror' ? this.mat('#dfe6ee', 0.08, 1) : s.kind === 'wall' ? this.paint(s.color) : this.mat(s.color, s.kind === 'board' ? 0.95 : 0.85);
         add(m);
+      });
+    });
+    d.rugs.forEach((r, k) => {
+      const w = Math.round(r.w);
+      const l = Math.round(r.d);
+      keep(`rug ${r.id}`, JSON.stringify([w, l, r.pattern, r.color, k]), (root) => this.rug(r, w, l, 1.2 + k * 0.4, root, loose)).root.getChildTransformNodes(true).forEach((n) => {
+        n.position = W(r.pos, 0);
+        n.rotation.y = rad(r.rotationDeg);
       });
     });
     for (const p of d.people) {
@@ -1537,6 +1567,30 @@ function shapeCone(s: SpotLight, l: Light3D) {
 
 /** An upright prism over a convex footprint (plan cm), from h0 to h1 cm, with flat faces. */
 /** Several parts as one shape for casting shadows, drawn in by a few millimetres. */
+/** A flat box on the floor: a picture over its top, the sides taking on the colour of its rim. */
+function slab(w: number, h: number, d: number): Geometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const quad = (pts: [number, number, number][], n: [number, number, number]) => {
+    const at = positions.length / 3;
+    for (const [x, y, z] of pts) {
+      positions.push(x, y, z);
+      normals.push(...n);
+      uvs.push(x / w + 0.5, 0.5 - z / d);
+    }
+    indices.push(at, at + 2, at + 1, at, at + 3, at + 2);
+  };
+  const [x, z] = [w / 2, d / 2];
+  quad([[-x, h, -z], [-x, h, z], [x, h, z], [x, h, -z]], [0, 1, 0]);
+  quad([[-x, 0, -z], [-x, h, -z], [x, h, -z], [x, 0, -z]], [0, 0, -1]);
+  quad([[x, 0, z], [x, h, z], [-x, h, z], [-x, 0, z]], [0, 0, 1]);
+  quad([[x, 0, -z], [x, h, -z], [x, h, z], [x, 0, z]], [1, 0, 0]);
+  quad([[-x, 0, z], [-x, h, z], [-x, h, -z], [-x, 0, -z]], [-1, 0, 0]);
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals), uvs: new Float32Array(uvs), indices: new Uint32Array(indices) };
+}
+
 function caster(parts: Part[]): Geometry {
   const use = parts.filter((q) => q.kind !== 'eye');
   const count = use.reduce((a, q) => a + q.geometry.positions.length, 0);

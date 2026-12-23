@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reducer, type History, type SceneAction } from '../app/doc';
+import { liveScene, reducer, type History, type SceneAction } from '../app/doc';
 import { newProject } from './project';
 import { dragToProp, facePos, offProp, settlePeople, takePose } from './poses';
 import { buildScene3D } from './scene3d';
@@ -29,10 +29,39 @@ describe('getting onto props', () => {
     expect(s(lying)).toMatchObject({ lying: 'back', baseCm: 58 });
   });
   it('holds on past the edge, but only takes someone who is over it', () => {
-    expect(put('standing', { x: 105, y: 0 }, [bed]).onProp).toBeUndefined();
+    expect(put('standing', { x: 95, y: 0 }, [bed]).onProp).toBeUndefined();
     const on = put('standing', { x: 60, y: 0 }, [bed]);
     expect(put('standing', { x: 105, y: 0 }, [bed], on)).toMatchObject({ onProp: { to: 'B' }, pos: { x: 60, y: 0 } });
     expect(put('standing', { x: 130, y: 0 }, [bed], on)).toMatchObject({ onProp: undefined, pos: { x: 130, y: 0 } });
+  });
+  it('someone sitting gets onto a bed as soon as their own chair runs into it', () => {
+    expect(put('seated', { x: 112, y: 10 }, [bed])).toMatchObject({ rotationDeg: 90, onProp: { to: 'B', side: 1 } });
+    expect(put('seated', { x: 0, y: 130 }, [bed])).toMatchObject({ rotationDeg: 180, onProp: { side: 2 } });
+    // …but not through the headboard, nor from a way off.
+    expect(put('seated', { x: 0, y: -115 }, [bed]).onProp).toBeUndefined();
+    expect(put('seated', { x: 140, y: 0 }, [bed]).onProp).toBeUndefined();
+  });
+  it('at a table they keep their own chair, unless they have their back to it', () => {
+    const table = prop('T', 'table');
+    expect(put('seated', { x: 0, y: 55 }, [table], { rotationDeg: 0 }).onProp).toBeUndefined();
+    expect(put('seated', { x: 0, y: 65 }, [table], { rotationDeg: 180 })).toMatchObject({ onProp: { to: 'T', side: 2 } });
+  });
+  it.each(['wardrobe', 'dresser', 'nightstand', 'bookshelf', 'tv', 'fridge', 'plant', 'tree', 'piano', 'rug'])('nobody gets onto a %s', (what) => {
+    for (const pose of ['standing', 'seated', 'lying', 'side-left'] as const) expect(put(pose, { x: 0, y: 0 }, [prop('X', what)]).onProp).toBeUndefined();
+  });
+  it.each([
+    ['bed', 'standing seated lying'], ['single-bed', 'standing seated lying'], ['sofa', 'standing seated lying'], ['bench', 'standing seated lying'],
+    ['table', 'standing seated lying'], ['desk', 'standing seated lying'], ['armchair', 'standing seated'], ['chair', 'standing seated'], ['round-table', 'standing seated'],
+    ['coffee-table', 'standing seated'], ['counter', 'standing seated'], ['office-chair', 'seated'], ['stool', 'seated'], ['car', 'seated'],
+  ])('%s: %s', (what, poses) => {
+    const can = (['standing', 'seated', 'lying'] as const).filter((p) => put(p, { x: 0, y: 0 }, [prop('X', what)]).onProp);
+    expect(can.join(' ')).toBe(poses);
+  });
+  it('in a car they take the nearest of its four seats, facing forward', () => {
+    const car = prop('Car', 'car', 0, 0, 90);
+    expect(put('seated', { x: 30, y: -30 }, [car])).toMatchObject({ rotationDeg: 90, onProp: { to: 'Car', at: { x: -39.96 } } });
+    const s = buildScene3D(cam, [cam, car, put('seated', { x: 0, y: 30 }, [car])], []);
+    expect(s.people[0]!.seated).toMatchObject({ own: true, model: 'car-seat' });
   });
   it('leaves a chair that is linked to them alone', () => {
     const mine: Item = { ...prop('Ch', 'chair'), attachedTo: { to: 'P', offset: { x: 0, y: 0 }, rotDeg: 0 } };
@@ -69,6 +98,17 @@ describe('being on a prop', () => {
     expect(p.pos.x).toBeCloseTo(100);
     expect(p.pos.y).toBeCloseTo(40);
     expect(settlePeople({ setItems: [], items: [on] }, () => false).items[0]!.onProp).toBeUndefined();
+  });
+  it('a bed pushed up to someone sitting takes them up, live and when let go; someone standing stays put', () => {
+    const project = newProject();
+    const sits: Item = { ...who('seated', 110, 10), rotationDeg: 90 };
+    const stands: Item = { ...who('standing', 0, 0), id: 'Q' };
+    project.scenes[0]!.items = [{ ...bed, pos: { x: -300, y: 0 } }, sits, stands];
+    const live = liveScene(project.scenes[0]!, new Map([['B', { pos: { x: 0, y: 0 } }]]), []);
+    expect(live.items[1]).toMatchObject({ onProp: { to: 'B', side: 1 } });
+    const h = reducer({ past: [], present: project, future: [] }, { type: 'scene', sceneId: project.scenes[0]!.id, action: { type: 'move', id: 'B', pos: { x: 0, y: 0 } } });
+    expect(h.present.scenes[0]!.items[1]).toMatchObject({ onProp: { to: 'B', side: 1 } });
+    expect(h.present.scenes[0]!.items[2]!.onProp).toBeUndefined();
   });
   it('a nudge slides them along it, and undo puts them back', () => {
     const on = put('standing', { x: 0, y: 0 }, [bed]);

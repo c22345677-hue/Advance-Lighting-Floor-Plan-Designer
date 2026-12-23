@@ -1,7 +1,7 @@
 import { LengthInput } from './LengthInput';
 import { dist, small, units } from './units';
 import { measurementsOf, type MeasuredWith } from '../model/photometrics';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { bestBatteryOutputPct, isFullyWeatherSealed, isWeatherSealed, sizeClass } from '../catalog/classify';
 import { modifiersFor } from '../catalog/modifiers';
 import { standInModifiers } from '../catalog/standIns';
@@ -41,6 +41,8 @@ import { CameraView } from './CameraView';
 import { beamDegOf, displayLabel, itemName, meterName } from './PlanCanvas';
 import { BOARD_WIDTH_CM, isResizableBoard } from '../model/scale';
 import { isGoalPost, offPole, poleCm, POLE_CM, POST_HEIGHT_CM, postHeightCm } from '../model/goalPost';
+import { isRug, RUG_COLORS, RUG_PATTERNS, rugOf, type RugPattern } from '../model/rugs';
+import { rugCanvas } from './RugShape';
 import { isLying, offProp, propUnder, takePose } from '../model/poses';
 import { gripStands, HEAVY_KG, lightWeightKg, STAND_NAME, standKind } from '../model/stands';
 import { BlackPreview } from './BlackPreview';
@@ -197,6 +199,7 @@ export function Inspector(props: Props) {
       {item.kind === 'light' && (
         <LightSection item={item} gear={gear} sceneItems={sceneItems} actors={actors} setLight={setLight} onUpdate={onUpdate} />
       )}
+      {isRug(item) && <RugSection item={item} onUpdate={onUpdate} />}
       {item.wall && (
         <Section title={item.wall.closed ? 'Room' : 'Walls'}>
           <p className="hint-text">
@@ -208,23 +211,7 @@ export function Inspector(props: Props) {
           </label>
           <div className="field top">
             <span className="field-label">Colour</span>
-            <div className="swatches" role="radiogroup" aria-label="Wall colour">
-              {WALL_COLORS.map(([c, name]) => (
-                <button
-                  key={c}
-                  role="radio"
-                  aria-checked={(item.wall!.color ?? DEFAULT_WALL_COLOR) === c}
-                  aria-label={name}
-                  title={name}
-                  className="swatch"
-                  style={{ background: c }}
-                  onClick={() => onUpdate({ wall: { ...item.wall!, color: c === DEFAULT_WALL_COLOR ? undefined : c } })}
-                />
-              ))}
-              <label className={`swatch custom ${WALL_COLORS.some(([c]) => c === (item.wall!.color ?? DEFAULT_WALL_COLOR)) ? '' : 'on'}`} title="Custom colour">
-                <input type="color" value={item.wall.color ?? DEFAULT_WALL_COLOR} onChange={(e) => onUpdate({ wall: { ...item.wall!, color: e.target.value } }, 'wall-color')} aria-label="Custom wall colour" />
-              </label>
-            </div>
+            <Paints label="Wall colour" custom="Custom wall colour" colors={WALL_COLORS} value={item.wall.color ?? DEFAULT_WALL_COLOR} onPick={(c, slide) => onUpdate({ wall: { ...item.wall!, color: c === DEFAULT_WALL_COLOR ? undefined : c } }, slide ? 'wall-color' : undefined)} />
           </div>
           {item.wall.points.length > 2 && (
             <label className="field toggle">
@@ -1479,6 +1466,55 @@ function ModifierSection({
 }
 
 /** What the light is mounted on: straight on its stand, or hung from an arm beside it. */
+/** Colours to pick from, and any other one. `slide`: from the picker, while it's being dragged about. */
+function Paints({ label, custom, colors, value, onPick }: { label: string; custom: string; colors: readonly (readonly [string, string])[]; value: string; onPick: (color: string, slide: boolean) => void }) {
+  return (
+    <div className="swatches" role="radiogroup" aria-label={label}>
+      {colors.map(([c, name]) => (
+        <button key={c} role="radio" aria-checked={value === c} aria-label={name} title={name} className="swatch" style={{ background: c }} onClick={() => onPick(c, false)} />
+      ))}
+      <label className={`swatch custom ${colors.some(([c]) => c === value) ? '' : 'on'}`} title="Custom colour">
+        <input type="color" value={value} onChange={(e) => onPick(e.target.value, true)} aria-label={custom} />
+      </label>
+    </div>
+  );
+}
+
+/** A rug's pattern, colour and size. */
+function RugSection({ item, onUpdate }: Pick<Props, 'item' | 'onUpdate'>) {
+  const { pattern, color } = rugOf(item);
+  const { w, d } = itemLook(item);
+  return (
+    <Section title="Rug">
+      <div className="rug-patterns" role="radiogroup" aria-label="Rug pattern">
+        {RUG_PATTERNS.map(([p, name]) => (
+          <button key={p} role="radio" aria-checked={pattern === p} onClick={() => onUpdate({ rug: { ...item.rug, pattern: p } })}>
+            <RugThumb pattern={p} color={color} />
+            {name}
+          </button>
+        ))}
+      </div>
+      <div className="field top">
+        <span className="field-label">Colour</span>
+        <Paints label="Rug colour" custom="Custom rug colour" colors={RUG_COLORS} value={color} onPick={(c, slide) => onUpdate({ rug: { ...item.rug, color: c } }, slide ? 'rug-color' : undefined)} />
+      </div>
+      <label className="field">
+        <span className="field-label">Width</span>
+        <LengthInput label="Width" cm={w} min={40} max={1000} onCm={(v) => onUpdate({ sizeCm: { w: v, d } })} />
+      </label>
+      <label className="field">
+        <span className="field-label">Length</span>
+        <LengthInput label="Length" cm={d} min={40} max={1000} onCm={(v) => onUpdate({ sizeCm: { w, d: v } })} />
+      </label>
+    </Section>
+  );
+}
+
+function RugThumb({ pattern, color }: { pattern: RugPattern; color: string }) {
+  const src = useMemo(() => rugCanvas({ pattern, color, w: 150, d: 110 }, 150).toDataURL(), [pattern, color]);
+  return <img src={src} alt="" />;
+}
+
 /** A goal post's pole: how long and how high, and what hangs on it. */
 function GoalPostSection({ item, sceneItems, onUpdate, onSlideEnd }: Pick<Props, 'item' | 'sceneItems' | 'onUpdate' | 'onSlideEnd'>) {
   const on = sceneItems.filter((i) => i.light?.onPole?.to === item.id);

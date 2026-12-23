@@ -1,8 +1,8 @@
 import { releaseChildren, settleAttachments } from '../model/attach';
 import { regrip } from '../model/goalPost';
-import { restep } from '../model/poses';
+import { restep, takeUp } from '../model/poses';
 import { normDeg } from '../model/geometry';
-import { focusScene, newScene, type Project, type SceneDoc } from '../model/project';
+import { focusScene, newScene, poseOf, type Project, type SceneDoc } from '../model/project';
 import type { Actor, CameraExposure, Item, Vec2 } from '../model/types';
 import { applyLook, type Look } from '../model/looks';
 import { recallShot, type SceneShot } from '../model/shots';
@@ -99,11 +99,12 @@ function movedBy(a: SceneAction): Set<string> {
   }
 }
 
-function editScene(s: SceneDoc, a: SceneAction): SceneDoc {
+function editScene(s: SceneDoc, a: SceneAction, actors: readonly Actor[]): SceneDoc {
   const moved = movedBy(a);
+  const came = a.type === 'add' ? new Set([...a.setItems, ...a.items].map((i) => i.id)) : moved;
   // A joined drawing has a new middle: it, and what hangs on it, stay where they are.
   if (a.type === 'merge') for (const i of [...s.setItems, ...s.items]) if (i.id === a.id || i.attachedTo?.to === a.id) moved.add(i.id);
-  return settleAttachments(restep(s, regrip(s, applyEdit(s, a), moved), moved), moved);
+  return settleAttachments(takeUp(restep(s, regrip(s, applyEdit(s, a), moved), moved), came, (i) => poseOf(i, actors)), moved);
 }
 
 function applyEdit(s: SceneDoc, a: SceneAction): SceneDoc {
@@ -209,7 +210,7 @@ function edit(p: Project, a: Action): Project {
     case 'scene':
       return {
         ...p,
-        scenes: p.scenes.map((s) => (s.id === a.sceneId ? focusScene(editScene(s, a.action)) : s)),
+        scenes: p.scenes.map((s) => (s.id === a.sceneId ? focusScene(editScene(s, a.action, p.actors)) : s)),
       };
     case 'addScene': {
       const scene = a.scene ?? newScene(nextSceneName(p));
@@ -293,9 +294,9 @@ export function reducer(h: History, action: Action): History {
  * and worked through like a finished edit (attached things follow, lights and cameras keep
  * facing their targets), so the plan shows now what letting go will give.
  */
-export function liveScene(s: SceneDoc, live: ReadonlyMap<string, Partial<Item>>): SceneDoc {
+export function liveScene(s: SceneDoc, live: ReadonlyMap<string, Partial<Item>>, actors: readonly Actor[] = []): SceneDoc {
   if (!live.size) return s;
   const patch = (list: Item[]) => list.map((i) => (live.has(i.id) ? { ...i, ...live.get(i.id) } : i));
   const moved = new Set(live.keys());
-  return focusScene(settleAttachments(restep(s, regrip(s, { ...s, setItems: patch(s.setItems), items: patch(s.items) }, moved), moved), moved));
+  return focusScene(settleAttachments(takeUp(restep(s, regrip(s, { ...s, setItems: patch(s.setItems), items: patch(s.items) }, moved), moved), moved, (i) => poseOf(i, actors)), moved));
 }

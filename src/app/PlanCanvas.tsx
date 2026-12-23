@@ -27,6 +27,8 @@ import { isOpening, libraryItem } from '../library/items';
 import { itemFixture, itemLook, standById } from '../model/gear';
 import { frameAimDeg } from '../model/framing';
 import { dragToPole } from '../model/goalPost';
+import { isRug, rugOf } from '../model/rugs';
+import { RugShape } from './RugShape';
 import { dragToProp, facePos, isLying } from '../model/poses';
 import { gripStands } from '../model/stands';
 import { blackCloth, FLOPPY_LEAN_DEG, floppyOut } from '../model/blacks';
@@ -2655,13 +2657,6 @@ function PropShape({ style, w, d, c }: { style: string; w: number; d: number; c:
           <Line points={[-hw, -hd + 6, hw, -hd + 6]} stroke={c.prop} strokeWidth={3} />
         </>
       );
-    case 'rug':
-      return (
-        <>
-          <Rect x={-hw} y={-hd} width={w} height={d} fill={c.prop} opacity={0.3} />
-          <Rect x={-hw + 8} y={-hd + 8} width={w - 16} height={d - 16} stroke={c.prop} strokeWidth={2} dash={[10, 6]} />
-        </>
-      );
     case 'plant':
       return (
         <>
@@ -2844,6 +2839,7 @@ function viewerShape(x: number, y: number, c: CanvasColors, scale = PERSON_SCALE
 export function drawLayer(i: Item): number {
   const shape = itemLook(i).shape;
   if (shape === 'note-area') return 0;
+  if (isRug(i)) return 0.5; // everything stands on it
   if (i.wall) return 1;
   if (i.inWall) return 2;
   if (i.kind === 'note') return 9;
@@ -3194,6 +3190,7 @@ export function ItemShape({
     case 'note-draw':
       return <NoteShape item={item} shape={shape} w={w} d={d} />;
     case 'prop':
+      if (isRug(item)) return <RugShape {...rugOf(item)} w={w} d={d} muted={muted} />;
       return <PropShape style={libraryItem(item.catalogId)?.style ?? 'box'} w={w} d={d} c={c} />;
     case 'round':
       return <Circle radius={hw} fill={c.prop} />;

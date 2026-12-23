@@ -22,6 +22,7 @@ import { itemLook, itemModifiers } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
 import { lightSource, occluders, pointInPolygon } from './shadows';
 import { poseOf } from './project';
+import { isRug, rugOf, type RugPattern } from './rugs';
 import { EYES_CM, facePos, holderOf, isLying, OWN_SEAT_CM, propUnder, restCm } from './poses';
 import type { Actor, Item, Vec2 } from './types';
 import { DEFAULT_WALL_COLOR } from './walls';
@@ -140,8 +141,20 @@ export interface Camera3D {
   pitchDeg: number;
 }
 
+/** A rug on the floor (`pattern` and `color`: see rugs.ts). */
+export interface Rug3D {
+  id: string;
+  pos: Vec2;
+  rotationDeg: number;
+  w: number;
+  d: number;
+  pattern: RugPattern;
+  color: string;
+}
+
 export interface Scene3D {
   solids: Solid[];
+  rugs: Rug3D[];
   people: Person3D[];
   lights: Light3D[];
   /** Other cameras, stands and frames. */
@@ -379,11 +392,11 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       propUnder(i, items) ??
       items.find((o) => {
         const kind = holderOf(o)?.seat;
-        return !!kind && !usedSeats.has(o.id) && inFootprint(i.pos, o, 15);
+        return !!kind && kind !== 'car' && !usedSeats.has(o.id) && inFootprint(i.pos, o, 15);
       });
     const h = holderOf(seat);
     if (seat && h?.seat && itemLook(seat).w < 120) usedSeats.add(seat.id);
-    const seated = h ? { seatCm: h.sit, own: false, model: '', ...(!h.seat && !h.soft ? { hang: true } : {}) } : { seatCm: OWN_SEAT_CM, own: true, model: cars.some((c) => inFootprint(i.pos, c)) ? 'car-seat' : 'chair' };
+    const seated = h ? { seatCm: h.sit!, own: h.seat === 'car', model: h.seat === 'car' ? 'car-seat' : '', ...(!h.seat && !h.soft ? { hang: true } : {}) } : { seatCm: OWN_SEAT_CM, own: true, model: cars.some((c) => inFootprint(i.pos, c)) ? 'car-seat' : 'chair' };
     people.push({ ...who, seated, baseCm: 0, face: i.pos, eyesCm: seated.seatCm + EYES_CM.seated });
   }
 
@@ -418,7 +431,6 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       }
     } else if (look.shape === 'video-village' || look.shape === 'monitor') kind = 'screen';
     else kind = 'prop';
-    if (lib?.style === 'rug') continue;
     // A car: only its body below the windows, so the camera sees who's inside.
     if (item.catalogId === 'generic.prop.car') h1 = Math.min(h1, 90);
     let raised = false;
@@ -622,5 +634,6 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       });
   };
 
-  return { solids, people, lights, props, camera, keyLux, faces, settings: resolveExposure(cam.camera?.exposure, keyLux) };
+  const rugs = items.filter(isRug).map((i): Rug3D => ({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, w: itemLook(i).w, d: itemLook(i).d, ...rugOf(i) }));
+  return { solids, rugs, people, lights, props, camera, keyLux, faces, settings: resolveExposure(cam.camera?.exposure, keyLux) };
 }

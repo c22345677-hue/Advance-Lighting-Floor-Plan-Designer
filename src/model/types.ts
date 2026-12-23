@@ -100,6 +100,8 @@ export interface Item {
   actorId?: string;
   /** People: how they stand, sit or lie (unset: interviewees sit, everyone else stands). */
   pose?: Pose;
+  /** Rugs: their pattern and main colour (see rugs.ts). */
+  rug?: { pattern?: import('./rugs').RugPattern; color?: string };
   /** People: the prop they're on (see poses.ts): where on it, in its own frame; which way it was
    *  turned; and the edge they sit on. */
   onProp?: { to: string; at: Vec2; deg: number; side?: number };

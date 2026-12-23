@@ -26,34 +26,36 @@ export const EYES_CM = { standing: 165, seated: 78, lying: 21, 'side-left': 46, 
 // ---- What holds people ----------------------------------------------------------------------
 
 interface Holder {
-  /** How high someone stands, sits and lies on it, cm (cushions and covers give a little). */
-  stand: number;
-  sit: number;
+  /** How high someone stands, sits and lies on it, cm (cushions and covers give a little); missing: nobody does. */
+  stand?: number;
+  sit?: number;
   lie?: number;
   /** A seat: they sit in its middle facing its front. Anything else: on an edge, legs over it. */
-  seat?: 'chair' | 'sofa' | 'stool';
+  seat?: 'chair' | 'sofa' | 'stool' | 'car';
   /** Which sides can be sat on: front (0), right (1), back (2), left (3). */
   sides?: readonly number[];
   /** Soft edge: legs come down over it. A hard one: they stay level to the edge. */
   soft?: boolean;
 }
 const ALL = [0, 1, 2, 3];
+/** What people get onto, and how. The rest of the props (fridge, wardrobe, shelves, dresser, TV, piano, plants…) hold nobody; on a rug they're on the floor. */
 const HOLDERS: Record<string, Holder> = {
   bed: { stand: 58, sit: 58, lie: 58, sides: [1, 2, 3], soft: true },
   'single-bed': { stand: 58, sit: 58, lie: 58, sides: [1, 2, 3], soft: true },
   sofa: { stand: 41, sit: 42, lie: 41.5, seat: 'sofa' },
   armchair: { stand: 41, sit: 42, seat: 'sofa' },
   chair: { stand: 45.7, sit: 46, seat: 'chair' },
-  'office-chair': { stand: 47, sit: 48, seat: 'chair' },
-  stool: { stand: 65, sit: 65, seat: 'stool' },
+  // On castors, or small and round: only sat on.
+  'office-chair': { sit: 48, seat: 'chair' },
+  stool: { sit: 65, seat: 'stool' },
   bench: { stand: 45, sit: 45, lie: 45, seat: 'stool' },
   table: { stand: 75, sit: 75, lie: 75, sides: ALL },
-  'round-table': { stand: 75, sit: 75, lie: 75, sides: ALL },
+  'round-table': { stand: 75, sit: 75, sides: ALL },
   'coffee-table': { stand: 45, sit: 45, sides: ALL },
   desk: { stand: 75, sit: 75, lie: 75, sides: ALL },
-  counter: { stand: 90.5, sit: 90.5, lie: 90.5, sides: ALL },
-  nightstand: { stand: 60, sit: 60, sides: ALL },
-  dresser: { stand: 90, sit: 90, sides: ALL },
+  // The hob and the sink are in the way of lying there.
+  counter: { stand: 90.5, sit: 90.5, sides: ALL },
+  car: { sit: 46, seat: 'car' },
 };
 const nameOf = (i: Item) => libraryItem(i.catalogId)?.id.replace('generic.prop.', '') ?? '';
 export const holderOf = (i: Item | undefined): Holder | undefined => (i ? HOLDERS[nameOf(i)] : undefined);
@@ -63,7 +65,8 @@ const LIE_CM = 140;
 const holds = (prop: Item, pose: Pose): Holder | undefined => {
   const h = prop.hidden ? undefined : holderOf(prop);
   if (!h) return undefined;
-  if (pose === 'standing' || pose === 'seated') return h;
+  if (pose === 'standing') return h.stand === undefined ? undefined : h;
+  if (pose === 'seated') return h.sit === undefined ? undefined : h;
   const { w, d } = itemLook(prop);
   return h.lie !== undefined && Math.max(w, d) >= LIE_CM ? h : undefined;
 };
@@ -86,6 +89,8 @@ function spot(prop: Item, pose: Pose, at: Vec2, side?: number): { at: Vec2; side
   }
   if (pose === 'seated') {
     if (h.seat === 'chair') return { at: { x: 0, y: -5 } };
+    // Front or back seat, on the left or the right.
+    if (h.seat === 'car') return { at: { x: (at.x < 0 ? -1 : 1) * w * 0.222, y: at.y < d * 0.06 ? -d * 0.045 : d * 0.16 } };
     if (h.seat === 'sofa') return { at: { x: mid(at.x, inner - 23), y: -2 } };
     if (h.seat === 'stool') return { at: { x: mid(at.x, w / 2 - 22), y: 0 } };
     // The nearest edge; the one they're on keeps them a little longer.
@@ -137,9 +142,27 @@ function carried(prop: Item, who: Item, all: readonly Item[]): boolean {
   return false;
 }
 
-/** How far outside a seat still counts as on it, and how far out someone has to be pulled to get off, cm. */
-const SEAT_CM = 12;
-const RELEASE_CM = 40;
+/**
+ * How far outside a prop still gets someone onto it, and how far out they have to be pulled to
+ * get off, cm. On a chair of their own they're taken as soon as that runs into a bed or a seat. At
+ * a table or desk people sit on their own chair, tucked under it: only someone with their back to
+ * it is about to sit on its edge.
+ */
+function grip(prop: Item, who: Item, pose: Pose, at: Vec2): { take: number; hold: number } {
+  const h = holderOf(prop)!;
+  let take = 0;
+  if (pose === 'seated') {
+    if (h.soft) take = 36;
+    else if (h.seat) take = h.seat === 'car' ? 0 : 30;
+    else {
+      const { w, d } = itemLook(prop);
+      const out = Math.abs(at.x) - w / 2 > Math.abs(at.y) - d / 2 ? (at.x > 0 ? 90 : 270) : at.y > 0 ? 180 : 0;
+      if (Math.abs(((prop.rotationDeg + out - who.rotationDeg + 900) % 360) - 180) < 60) take = 30;
+    }
+  } else if (pose === 'standing') take = h.soft || h.seat ? 10 : 0;
+  else take = h.soft || h.seat ? 28 : 12;
+  return { take, hold: Math.max(45, take + 30) };
+}
 
 /**
  * What dragging `who` to `pos` makes of them: on the prop there, or off the one they were on
@@ -155,7 +178,10 @@ export function dragToProp(who: Item, pose: Pose, pos: Vec2, all: readonly Item[
     const { w, d } = itemLook(prop);
     const out = Math.hypot(Math.max(0, Math.abs(at.x) - w / 2), Math.max(0, Math.abs(at.y) - d / 2));
     const mine = who.onProp?.to === prop.id;
-    if (out > (mine ? RELEASE_CM : pose === 'seated' && h.seat ? SEAT_CM : 0)) continue;
+    const { take, hold } = grip(prop, who, pose, at);
+    if (out > (mine ? hold : take)) continue;
+    // Not through a headboard.
+    if (!mine && pose !== 'standing' && h.soft && at.y < -d / 2) continue;
     // Seats before tables for someone sitting; then what they're over; then what they're on.
     const rank = out + (pose === 'seated' && !h.seat ? 1 : 0) - (mine && !out ? 0.5 : 0);
     if (!best || rank < best.rank) best = { prop, at, rank };
@@ -189,9 +215,28 @@ export function offProp(who: Item, all: readonly Item[]): Partial<Item> {
   const seat = holderOf(prop)?.seat;
   // Off the front of a seat, else over the nearest edge that isn't a headboard.
   const side = seat ? 0 : (who.onProp!.side ?? [1, 2, 3].reduce((a, b) => ([0, w / 2 - at.x, d / 2 - at.y, w / 2 + at.x][b]! < [0, w / 2 - at.x, d / 2 - at.y, w / 2 + at.x][a]! ? b : a)));
-  const clear = RELEASE_CM + 15;
+  const clear = 80;
   const to = side === 0 ? { x: at.x, y: -d / 2 - clear } : side === 2 ? { x: at.x, y: d / 2 + clear } : { x: (side === 1 ? 1 : -1) * (w / 2 + clear), y: at.y };
   return { pos: pointOn(prop, to), onProp: undefined };
+}
+
+/**
+ * A prop moved up to people, or put down where they are: whoever sits or lies there on the floor or on a
+ * chair of their own gets onto it, instead of it going through them. (Someone standing stays put.)
+ */
+export function takeUp<T extends Doc>(s: T, moved: ReadonlySet<string>, poseOf: (i: Item) => Pose): T {
+  const all = [...s.setItems, ...s.items];
+  if (!all.some((i) => moved.has(i.id) && holderOf(i))) return s;
+  let changed = false;
+  const items = s.items.map((i) => {
+    if (i.kind !== 'person' || i.onProp || i.attachedTo || i.locked || i.hidden || moved.has(i.id)) return i;
+    const pose = poseOf(i);
+    const on = pose === 'standing' ? null : dragToProp(i, pose, i.pos, all);
+    if (!on?.onProp || !moved.has(on.onProp.to)) return i;
+    changed = true;
+    return { ...i, ...on };
+  });
+  return changed ? { ...s, items } : s;
 }
 
 type Doc = { setItems: Item[]; items: Item[] };
@@ -243,8 +288,8 @@ export const propUnder = (who: Item, all: readonly Item[]): Item | undefined => 
 /** How high off the floor they stand, sit or lie, cm (0: on the floor; sitting on a chair of their own: null). */
 export function restCm(who: Item, pose: Pose, all: readonly Item[]): number | null {
   const h = holderOf(propUnder(who, all));
-  if (pose === 'seated') return h ? h.sit : null;
-  return h ? (pose === 'standing' ? h.stand : (h.lie ?? 0)) : 0;
+  if (pose === 'seated') return h ? (h.sit ?? null) : null;
+  return h ? (pose === 'standing' ? (h.stand ?? 0) : (h.lie ?? 0)) : 0;
 }
 /** A chair of their own. */
 export const OWN_SEAT_CM = 46;

@@ -1,5 +1,6 @@
 // Project files: a whole project (all scenes and the cast) plus the gear list it uses, as one
 // JSON file that can be moved between devices by Drive, email or USB.
+import { RUG_PATTERNS } from './rugs';
 import type { GearList } from './gearList';
 import type { Project } from './project';
 import type { Look } from './looks';
@@ -66,6 +67,8 @@ function tidyItem(i: Item): Item | null {
   drop('attachedTo', isObject(it.attachedTo) && isText(it.attachedTo.to) && isPoint(it.attachedTo.offset) && num(it.attachedTo.rotDeg));
   drop('pose', ['standing', 'seated', 'lying', 'side-left', 'side-right'].includes(it.pose as string));
   drop('onProp', isObject(it.onProp) && isText(it.onProp.to) && isPoint(it.onProp.at) && num(it.onProp.deg) && (it.onProp.side === undefined || [0, 1, 2, 3].includes(it.onProp.side)));
+  drop('rug', isObject(it.rug));
+  if (it.rug) it.rug = { pattern: RUG_PATTERNS.some(([p]) => p === it.rug!.pattern) ? it.rug.pattern : undefined, color: /^#[0-9a-f]{6}$/i.test(String(it.rug.color)) ? it.rug.color : undefined };
   drop('path', isObject(it.path) && listOf(it.path.points, isPoint));
   drop('blocking', isObject(it.blocking) && listOf(it.blocking.marks, isPoint) && num(it.blocking.at));
   drop('grip', isObject(it.grip));
