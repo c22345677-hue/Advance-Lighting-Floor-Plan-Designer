@@ -23,27 +23,13 @@ interface Props {
   onSlideEnd: () => void;
 }
 
-export function LightPreview({ item, sceneItems, setLight, onSlideEnd }: Props) {
+/** A canvas with the little renderer on it, once that has loaded; `fit` sizes it for drawing. */
+export function usePreviewGl() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const gl = useRef<LightPreviewGl | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [view, setView] = useState(START);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [dots, setDots] = useState<({ x: number; y: number } | null)[]>([]);
-  const [held, setHeld] = useState<number | null>(null);
-
-  const tilts = canTilt(item);
-  const set = tiltOf(item);
-  const tilt = tilts ? (set ?? clamp(autoTiltDeg(item, sceneItems), TILT_DEG[0], TILT_DEG[1])) : 0;
-  const withDoors = hasDoors(item);
-  const closed = (doorsOf(item) ?? [0, 0, 0, 0]).map((c) => Math.round(c * 100));
-  const gels = (item.light?.gels ?? []).map(gelById).filter((g) => !!g);
-  const post = sceneItems.find((i) => i.id === item.light?.onPole?.to);
-
-  const setDoor = (n: number, pct: number) => setLight({ doors: closed.map((c, k) => (k === n ? Math.round(clamp(pct, 0, 100)) : c)) }, 'doors');
-  const setTilt = (deg: number) => setLight({ tiltDeg: Math.round(clamp(deg, TILT_DEG[0], TILT_DEG[1])) }, 'tilt');
-
   useEffect(() => {
     let alive = true;
     void import('./lightPreviewGl')
@@ -66,15 +52,39 @@ export function LightPreview({ item, sceneItems, setLight, onSlideEnd }: Props) 
       gl.current = null;
     };
   }, []);
+  const fit = () => {
+    const [c, g] = [canvas.current, gl.current];
+    if (!c || !g) return null;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const [w, h] = [Math.round(size.w * dpr), Math.round(size.h * dpr)];
+    if (c.width !== w || c.height !== h) [c.width, c.height] = [w, h];
+    return g;
+  };
+  return { canvas, gl, ready, failed, size, fit };
+}
+
+export function LightPreview({ item, sceneItems, setLight, onSlideEnd }: Props) {
+  const { canvas, gl, ready, failed, size, fit } = usePreviewGl();
+  const [view, setView] = useState(START);
+  const [dots, setDots] = useState<({ x: number; y: number } | null)[]>([]);
+  const [held, setHeld] = useState<number | null>(null);
+
+  const tilts = canTilt(item);
+  const set = tiltOf(item);
+  const tilt = tilts ? (set ?? clamp(autoTiltDeg(item, sceneItems), TILT_DEG[0], TILT_DEG[1])) : 0;
+  const withDoors = hasDoors(item);
+  const closed = (doorsOf(item) ?? [0, 0, 0, 0]).map((c) => Math.round(c * 100));
+  const gels = (item.light?.gels ?? []).map(gelById).filter((g) => !!g);
+  const post = sceneItems.find((i) => i.id === item.light?.onPole?.to);
+
+  const setDoor = (n: number, pct: number) => setLight({ doors: closed.map((c, k) => (k === n ? Math.round(clamp(pct, 0, 100)) : c)) }, 'doors');
+  const setTilt = (deg: number) => setLight({ tiltDeg: Math.round(clamp(deg, TILT_DEG[0], TILT_DEG[1])) }, 'tilt');
 
   useEffect(() => {
     if (!ready || !size.w) return;
     const frame = requestAnimationFrame(() => {
-      const [c, g] = [canvas.current, gl.current];
-      if (!c || !g) return;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const [w, h] = [Math.round(size.w * dpr), Math.round(size.h * dpr)];
-      if (c.width !== w || c.height !== h) [c.width, c.height] = [w, h];
+      const g = fit();
+      if (!g) return;
       const body = fixtureBody(item);
       const look: Look = {
         body: post ? { ...body, poleCm: postHeightCm(post), poleDeg: post.rotationDeg } : body,

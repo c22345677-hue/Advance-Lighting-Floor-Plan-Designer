@@ -28,6 +28,7 @@ import { itemFixture, itemLook, standById } from '../model/gear';
 import { frameAimDeg } from '../model/framing';
 import { dragToPole } from '../model/goalPost';
 import { gripStands } from '../model/stands';
+import { blackCloth, FLOPPY_LEAN_DEG, floppyOut } from '../model/blacks';
 import { armTo, rigOf, standPos, swingStand } from '../model/rig';
 import { aimAt, normDeg, rotate } from '../model/geometry';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from '../model/lens';
@@ -102,7 +103,7 @@ export function displayLabel(item: Item, actors: readonly Actor[] = [], opts: { 
   // Walls, doors and windows are self-explanatory: no label unless one was typed.
   if (!item.label && (item.wall || isOpening(item.catalogId))) return '';
   if (item.kind === 'note') return ''; // notes draw their own text
-  const base = itemFixture(item)?.model ?? standById(item.grip?.standId)?.model ?? lib?.name ?? '';
+  const base = itemFixture(item)?.model ?? standById(item.grip?.standId)?.model ?? (floppyOut(item) ? 'Floppy 4×8' : lib?.name) ?? '';
   const name = actor?.name ?? item.label ?? (fabric ? `${base} · ${fabric.name}` : base);
   // Light numbers (L1, L2…) are for lists; the plan shows just the name.
   const unit = opts.unit === false ? undefined : item.light?.unitId;
@@ -120,6 +121,7 @@ export function meterName(meter: Item, all: readonly Item[], actors: readonly Ac
 /** What an item is called when it has no label: "Room"/"Walls" for wall chains, else its library name. */
 export function itemName(item: Item): string {
   if (item.wall) return item.wall.closed ? 'Room' : 'Walls';
+  if (floppyOut(item)) return 'Floppy 4×8';
   // An arrow by the shape it has now, not the one it was added as.
   if (libraryItem(item.catalogId)?.shape === 'note-arrow') return item.note?.arrow && item.note.arrow !== 'straight' ? `Arrow · ${arrowLabel(item.note.arrow)}` : 'Arrow';
   return itemFixture(item)?.model ?? standById(item.grip?.standId)?.model ?? libraryItem(item.catalogId)?.name ?? item.kind;
@@ -2918,6 +2920,7 @@ export function ItemShape({
       </Group>
     );
   }
+  const cloth = blackCloth(item);
   const on = gripStands(item);
   if (on && !standless)
     return (
@@ -2929,11 +2932,24 @@ export function ItemShape({
             <PlanStand x={hw + 6} y={0} r={55} color={STAND_GREY} />
           </>
         ) : (
-          <PlanStand x={shape === 'flag' ? hw + 22 : 0} y={shape === 'flag' ? 4 : 9} r={38} color={STAND_GREY} arm={shape === 'flag' ? [hw - 4, 0] : undefined} />
+          <PlanStand x={cloth ? hw + 22 : 0} y={cloth ? 4 : 9} r={38} color={STAND_GREY} arm={cloth ? [(cloth.deg === 45 ? cloth.w * 0.354 : hw) - 4, 0] : undefined} />
         )}
         <ItemShape item={item} actors={actors} colors={colors} muted={muted} tone={tone} bodyOnly={bodyOnly} standless />
       </>
     );
+  if (cloth) {
+    // Just black, however it's framed; a floppy lying down shows its lean.
+    const t = Math.max(d, 6);
+    const fill = muted ? c.grip : FABRIC_FILL.black.fill;
+    if (cloth.floppy && cloth.deg === 0)
+      return (
+        <>
+          <Rect x={0} y={-t / 2} width={hw} height={t} fill={fill} />
+          <Rect x={0} y={0} offsetX={hw} offsetY={t / 2} width={hw} height={t} rotation={FLOPPY_LEAN_DEG} fill={fill} />
+        </>
+      );
+    return <Rect x={-hw} y={-t / 2} width={w} height={t} fill={fill} />;
+  }
   switch (shape) {
     case 'goal-post':
       return (
@@ -2946,8 +2962,6 @@ export function ItemShape({
           ))}
         </>
       );
-    case 'flag':
-      return <Rect x={-hw} y={-Math.max(hd, 3)} width={w} height={Math.max(d, 6)} fill={c.grip} cornerRadius={1} />;
     case 'mirror': {
       // Mirror board seen edge on: the silvered face at the front (it reflects that way), dark back.
       const t = Math.max(d, 4);

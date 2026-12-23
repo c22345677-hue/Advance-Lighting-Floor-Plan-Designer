@@ -1,4 +1,5 @@
 // Links placed items to the gear catalogue: fixture lookup, power totals, rig weight, stands.
+import { blackCloth, clothSpan } from './blacks';
 import { FIXTURES, MODIFIERS, STANDS } from '../catalog/data';
 import { isWeatherSealed, riggingPicks, sizeClass, type SizeClass } from '../catalog/classify';
 import { COB_FRESNEL_LENS, STAND_IN_MODIFIERS } from '../catalog/standIns';
@@ -151,7 +152,8 @@ export function itemLook(item: Item): { shape: Shape; w: number; d: number } {
   }
   const lib = libraryItem(item.catalogId);
   if (lib) {
-    const w = item.sizeCm?.w ?? lib.sizeCm.w;
+    const cloth = item.grip && blackCloth(item);
+    const w = (cloth ? clothSpan(cloth).across : item.sizeCm?.w) ?? lib.sizeCm.w;
     const d = item.sizeCm?.d ?? lib.sizeCm.d;
     // A stand-in panel or mat is listed by its face (1×1, 2×4); from above it's a thin slab.
     const thin = item.kind === 'light' ? { panel: 8, mat: 4, tube: 5 }[lib.shape as 'panel' | 'mat' | 'tube'] : undefined;

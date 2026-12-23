@@ -1,7 +1,7 @@
 // What a camera sees: a real 3D view with its lights, shadows and haze (camera3d/), or, with
 // 3D turned off or not available, a flat sketch (see model/cameraView.ts) with gear in shot
 // outlined in red. Either way, gear that's in shot is listed.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { IRIS, ISO, luxOf, ND, nearest, settingsFor, settingsLabel, SHUTTER, STOPS_MAX, STOPS_MIN, stopsOf, type Settings } from '../model/cameraExposure';
 import { cameraFrame, type FrameShape } from '../model/cameraView';
 import { lightColor, rgbCss } from '../model/color';
@@ -12,7 +12,7 @@ import { displayLabel, itemName } from './PlanCanvas';
 import { sceneFor, useCamera3D, View3D } from './camera3d/View3D';
 import type { CameraViewer } from './camera3d/viewer';
 import { FALSE_COLORS, ratioLabel, stopsLabel } from './camera3d/falseColor';
-import { IconChevron, IconClose, IconExport, IconFalseColor, IconFit, IconShot } from './icons';
+import { IconChevron, IconClose, IconExport, IconFalseColor, IconFit, IconPilot, IconShot } from './icons';
 
 const W = 320;
 const H = 180;
@@ -229,6 +229,14 @@ export function CameraDock({ items, actors }: { items: Item[]; actors: Actor[] }
   const box = useRef<HTMLElement>(null);
   const cams = docked.map((id) => items.find((i) => i.id === id && i.kind === 'camera')).filter((c): c is Item => !!c);
   if (!on || !cams.length) return null;
+  /** Moved up when it has grown past the bottom of the work area. */
+  const keepInside = () => {
+    const el = box.current;
+    const area = el?.parentElement?.getBoundingClientRect();
+    if (!el || !area || !at) return;
+    const over = el.getBoundingClientRect().bottom - area.bottom;
+    if (over > 0) setAt({ x: at.x, y: Math.max(0, el.offsetTop - over - 8) });
+  };
   /** Dragging the header moves the window (kept inside the work area). */
   const drag = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('button, input')) return;
@@ -262,7 +270,7 @@ export function CameraDock({ items, actors }: { items: Item[]; actors: Actor[] }
       </div>
       <div className="camera-dock-list">
         {cams.map((cam) => (
-          <DockedView key={cam.id} cam={cam} items={items} actors={actors} />
+          <DockedView key={cam.id} cam={cam} items={items} actors={actors} folded={folded} onGrow={keepInside} />
         ))}
       </div>
     </aside>
@@ -337,7 +345,7 @@ function FalseColorKey({ cam, items, actors }: { cam: Item; items: Item[]; actor
   );
 }
 
-function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: Actor[] }) {
+function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: Item[]; actors: Actor[]; folded: boolean; onGrow: () => void }) {
   const { undock, fly, slideEnd, keepShot } = useCamera3D();
   const [falseColor, setFalseColor] = useState(false);
   const [keeping, setKeeping] = useState(false);
@@ -382,6 +390,16 @@ function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: 
       {label}
     </button>
   );
+  const mouse = matchMedia('(pointer: fine)').matches;
+  const help = useRef<HTMLDivElement>(null);
+  // How to steer has to be readable the whole time: the window makes room for it, and folding ends it.
+  useEffect(() => {
+    if (!manual.on) return;
+    if (folded) return manual.setOn(false);
+    onGrow();
+    help.current?.closest('.camera-window')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manual.on, folded]);
   const [full, setFull] = useState(false);
   const shown = useRef<CameraViewer | null>(null);
   const name = displayLabel(cam, actors) || itemName(cam);
@@ -389,6 +407,19 @@ function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: 
     <div className={`camera-window ${full ? 'full' : ''} ${manual.on ? 'fly-on' : ''}`} role="group" aria-label={`${name}: camera view`}>
       <div className="camera-window-head">
         <span className="camera-window-title">{name}</span>
+        <button
+          className={`icon-btn ${manual.on ? 'on' : ''}`}
+          aria-pressed={manual.on}
+          disabled={cam.locked}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            manual.setOn(!manual.on);
+          }}
+          aria-label="Manual control"
+          title={cam.locked ? 'Manual control: unlock the camera first' : 'Manual control: fly this camera by hand. It stops following its actor.'}
+        >
+          <IconPilot />
+        </button>
         {keepShot && (
           <button
             className="icon-btn"
@@ -428,21 +459,32 @@ function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: 
         </div>
       )}
       {falseColor && <FalseColorKey cam={cam} items={items} actors={actors} />}
-      <div className="fly-row">
-        <button
-          className="btn fly-btn"
-          aria-pressed={manual.on}
-          disabled={cam.locked}
-          onClick={(e) => {
-            e.currentTarget.blur();
-            manual.setOn(!manual.on);
-          }}
-          title="Fly this camera by hand: W A S D to move, Q and E for height, the mouse to pan and tilt. It stops following its actor."
-        >
-          Manual control
-        </button>
-        {manual.on && <span className="hint-text">{matchMedia('(pointer: fine)').matches ? 'WASD move · Q/E down/up · mouse pan and tilt · Shift faster · Esc to stop' : 'Drag the picture to pan and tilt'}</span>}
-        {manual.on && (
+      {/* On screen for as long as the camera is flown. */}
+      {manual.on && (
+        <div className="fly-row" ref={help} role="group" aria-label="How to fly the camera">
+          <button className="fly-exit" onClick={() => manual.setOn(false)}>
+            {mouse ? (
+              <>
+                Press <kbd>Esc</kbd> to exit manual control
+              </>
+            ) : (
+              'Tap here or press Esc to exit manual control'
+            )}
+          </button>
+          {mouse ? (
+            <dl className="fly-keys">
+              <dt>W A S D</dt>
+              <dd>Move</dd>
+              <dt>Q / E</dt>
+              <dd>Lower / raise</dd>
+              <dt>Mouse</dt>
+              <dd>Pan and tilt</dd>
+              <dt>Shift</dt>
+              <dd>Faster</dd>
+            </dl>
+          ) : (
+            <p className="hint-text">Drag the picture to pan and tilt. Hold the buttons to move.</p>
+          )}
           <div className="fly-pad">
             {key('q', 'Down', 'Lower the camera')}
             {key('w', '↑', 'Forward')}
@@ -451,8 +493,8 @@ function DockedView({ cam, items, actors }: { cam: Item; items: Item[]; actors: 
             {key('s', '↓', 'Back')}
             {key('d', '→', 'Right')}
           </div>
-        )}
-      </div>
+        </div>
+      )}
       <ExposureControls cam={cam} items={items} actors={actors} full={full} />
       {full && <p className="view3d-turn">Turn your phone sideways for a bigger view.</p>}
     </div>

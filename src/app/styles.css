@@ -3041,16 +3041,19 @@ kbd {
 }
 .camera-window {
   position: relative;
+  min-width: 0;
 }
 .camera-window-head {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 4px;
   margin-bottom: 6px;
 }
 .camera-window-title {
   flex: 1;
-  min-width: 0;
+  min-width: 52px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3107,6 +3110,23 @@ kbd {
   }
   .camera-dock-list .camera-window:only-child:not(.full) {
     flex-basis: 100%;
+  }
+  .camera-window-head {
+    gap: 2px;
+  }
+  .camera-window-head .icon-btn {
+    min-width: 36px;
+    width: 36px;
+    padding: 0;
+  }
+  /* Flying one: the picture and how to steer take all the room. */
+  .camera-dock:has(.fly-on) {
+    z-index: 20;
+    max-height: calc(100% - 16px);
+  }
+  .camera-dock:has(.fly-on) .camera-dock-head,
+  .camera-window.fly-on:not(.full) .exposure {
+    display: none;
   }
   /* With camera views open at the top, the selection bar goes down by the zoom controls. */
   .cam-window-open .selection-bar {
@@ -3235,27 +3255,62 @@ kbd {
 }
 
 /* Manual control of a camera from its live view. */
-.fly-btn {
-  min-height: 32px;
-  padding: 0 10px;
-  font-size: 13px;
-}
-.btn.fly-btn[aria-pressed='true'],
-.btn.fly-btn[aria-pressed='true']:hover {
+.camera-window-head .icon-btn.on {
   background: var(--accent);
-  border-color: var(--accent);
   color: var(--accent-ink);
 }
 .fly-row {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
   margin-top: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
 }
 .fly-row .hint-text {
   margin: 0;
-  flex: 1 1 140px;
+}
+.fly-exit {
+  width: 100%;
+  white-space: normal;
+  min-height: 36px;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fly-exit kbd {
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--accent-ink);
+  color: var(--accent);
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 700;
+}
+.fly-keys {
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 13px;
+}
+.fly-keys dt {
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.fly-keys dd {
+  margin: 0;
+  color: var(--muted);
 }
 .fly-on .view3d {
   outline: 2px solid var(--accent);
@@ -3284,6 +3339,28 @@ kbd {
   width: min(100%, calc((100dvh - 230px) * 16 / 9));
   margin-left: auto;
   margin-right: auto;
+}
+
+.camera-window.full .fly-row {
+  color: var(--ink, inherit);
+}
+@media (max-width: 520px) {
+  .fly-row {
+    gap: 6px;
+    padding: 6px;
+  }
+  .fly-row .hint-text {
+    font-size: 12px;
+  }
+}
+/* Full screen: a smaller picture, so the controls and how to steer both fit. */
+.camera-window.full.fly-on :is(.view3d, .exposure, .camera-window-head, .fly-row) {
+  width: min(100%, calc((100dvh - 350px) * 16 / 9));
+}
+@media (pointer: coarse) {
+  .camera-window.full.fly-on :is(.view3d, .exposure, .camera-window-head, .fly-row) {
+    width: min(100%, max(320px, calc((100dvh - 460px) * 16 / 9)));
+  }
 }
 
 /* A light's picture at the top of its settings. */
@@ -3671,4 +3748,10 @@ kbd {
   overflow: hidden;
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+/* Black cloth needs a lighter backdrop to be seen. */
+.light-preview-box.black {
+  height: 240px;
+  background: radial-gradient(ellipse at 50% 45%, #8b9098, #5a5f67 80%);
 }

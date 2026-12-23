@@ -1,8 +1,9 @@
 // The little picture of a light in its settings: the same models as the camera view, drawn with
 // a few lines of WebGL of its own so the 3D engine isn't needed for it. The light points away
 // from us (+z) before we look at it from the side; metres, y up, left-handed like the models.
-import type { Light3D } from '../model/scene3d';
-import { doorCorners, fixtureModel, gripHead, pipeClamp, sandbag, standModel, type Doors } from './camera3d/gear3d';
+import { clothHeights, clothSpan, type BlackCloth } from '../model/blacks';
+import { WALL_HEIGHT_CM, type Light3D } from '../model/scene3d';
+import { doorCorners, fixtureModel, flagStand, gripHead, pipeClamp, sandbag, standModel, type Doors } from './camera3d/gear3d';
 import { Kit, type Model, type Stuff } from './camera3d/kit';
 import type { P3 } from './camera3d/sculpt';
 
@@ -25,7 +26,7 @@ export interface Look {
 const rad = (d: number) => (d * Math.PI) / 180;
 const PAINT: Partial<Record<Stuff, [number, number, number]>> = {
   shell: [0.155, 0.16, 0.175], metal: [0.27, 0.28, 0.31], steel: [0.4, 0.42, 0.45], silver: [0.46, 0.475, 0.5], black: [0.085, 0.09, 0.1],
-  fabric: [0.14, 0.14, 0.15], rubber: [0.1, 0.1, 0.105], glass: [0.14, 0.17, 0.21], screen: [0.08, 0.12, 0.18], paleWood: [0.72, 0.58, 0.4], blue: [0.2, 0.28, 0.42], azure: [0.06, 0.24, 0.42], alu: [0.4, 0.415, 0.44], linen: [0.62, 0.64, 0.67],
+  fabric: [0.14, 0.14, 0.15], duvetyne: [0.012, 0.012, 0.014], rubber: [0.1, 0.1, 0.105], glass: [0.14, 0.17, 0.21], screen: [0.08, 0.12, 0.18], paleWood: [0.72, 0.58, 0.4], blue: [0.2, 0.28, 0.42], azure: [0.06, 0.24, 0.42], alu: [0.4, 0.415, 0.44], linen: [0.62, 0.64, 0.67],
   white: [0.85, 0.85, 0.84], cream: [0.82, 0.77, 0.64], red: [0.6, 0.14, 0.12], paint: [0.3, 0.35, 0.4],
 };
 
@@ -204,7 +205,7 @@ export class LightPreviewGl {
     });
   }
 
-  private draw(pieces: Piece[], model: M4, look: Look, own?: [number, number, number, number]) {
+  private draw(pieces: Piece[], model: M4, look: Pick<Look, 'rgb' | 'power'>, own?: [number, number, number, number]) {
     const { gl, program } = this;
     gl.uniformMatrix4fv(gl.getUniformLocation(program, 'model'), false, model);
     const [r, g, b] = look.rgb.map((v) => v / 255) as [number, number, number];
@@ -227,27 +228,14 @@ export class LightPreviewGl {
     }
   }
 
-  render(look: Look) {
+  /** Clears the picture and looks at `aim` from `back` metres away. */
+  private stage(look: Pick<Look, 'aroundDeg' | 'overDeg'>, back: number, aim: number[]) {
     const { gl, canvas } = this;
-    const { body, tiltDeg } = look;
-    const { style, w, d, h, upright, mods, doors, gel, rig, poleCm, tone, make } = body;
-    this.used.clear();
-    const spec = { style, w, d, h, upright, mods, doors, gel: !!gel, tone, make };
-    const key = JSON.stringify(spec);
-    const f = fixtureModel(spec);
-    this.doors = f.doors ?? null;
-    const round = ['lantern', 'balloon', 'bulb', 'practical'].includes(style) || (style === 'tube' && !!upright);
-    const tilt = round ? 0 : tiltDeg;
-
-    // Far enough back for the whole light with a bit of what holds it.
-    const size = Math.max(0.16, Math.hypot(Math.max(w, f.face.w), h, d + (f.face.z - d / 2)) / 100);
-    const back = size * 2.75;
     const eyeDir = [0, 0, -1];
     const [around, over] = [rad(look.aroundDeg), rad(look.overDeg)];
     eyeDir[0] = Math.sin(around) * Math.cos(over);
     eyeDir[1] = Math.sin(over);
     eyeDir[2] = Math.cos(around) * Math.cos(over);
-    const aim = [0, size * (rig || poleCm ? 0.12 : -0.1), 0];
     const eye = aim.map((v, k) => v + eyeDir[k]! * back);
     const fwd = eyeDir.map((v) => -v);
     const right = [fwd[2]!, 0, -fwd[0]!];
@@ -261,7 +249,6 @@ export class LightPreviewGl {
     const [near, far] = [back * 0.1, back * 6];
     const camera: M4 = [right[0]!, up[0]!, fwd[0]!, 0, right[1]!, up[1]!, fwd[1]!, 0, right[2]!, up[2]!, fwd[2]!, 0, -dot(right, eye), -dot(up, eye), -dot(fwd, eye), 1];
     this.view = mul([s / aspect, 0, 0, 0, 0, s, 0, 0, 0, 0, (far + near) / (far - near), 1, 0, 0, (-2 * far * near) / (far - near), 0], camera);
-    this.headAt = tip(tilt);
 
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
@@ -273,6 +260,44 @@ export class LightPreviewGl {
     gl.useProgram(this.program);
     gl.uniformMatrix4fv(gl.getUniformLocation(this.program, 'view'), false, this.view);
     gl.uniform3fv(gl.getUniformLocation(this.program, 'eye'), eye);
+  }
+
+  private sweep() {
+    for (const [k, pieces] of this.cache)
+      if (!this.used.has(k)) {
+        this.free(pieces);
+        this.cache.delete(k);
+      }
+  }
+
+  /** A black flag on its stand, whole. */
+  renderBlack(cloth: BlackCloth, view: Pick<Look, 'aroundDeg' | 'overDeg'>) {
+    this.used.clear();
+    this.doors = null;
+    const [y0, y1] = clothHeights(cloth, WALL_HEIGHT_CM);
+    const across = clothSpan(cloth).across + 60;
+    const size = Math.max(y1, across * 0.8) / 100;
+    this.stage(view, size * 1.85, [0.2, y1 / 200, 0]);
+    this.draw(this.model(`black ${JSON.stringify(cloth)}`, () => flagStand(cloth, y0, y1)), move(0, 0, 0), { rgb: [255, 255, 255], power: 0 });
+    this.sweep();
+  }
+
+  render(look: Look) {
+    const { gl } = this;
+    const { body, tiltDeg } = look;
+    const { style, w, d, h, upright, mods, doors, gel, rig, poleCm, tone, make } = body;
+    this.used.clear();
+    const spec = { style, w, d, h, upright, mods, doors, gel: !!gel, tone, make };
+    const key = JSON.stringify(spec);
+    const f = fixtureModel(spec);
+    this.doors = f.doors ?? null;
+    const round = ['lantern', 'balloon', 'bulb', 'practical'].includes(style) || (style === 'tube' && !!upright);
+    const tilt = round ? 0 : tiltDeg;
+
+    // Far enough back for the whole light with a bit of what holds it.
+    const size = Math.max(0.16, Math.hypot(Math.max(w, f.face.w), h, d + (f.face.z - d / 2)) / 100);
+    this.stage(look, size * 2.75, [0, size * (rig || poleCm ? 0.12 : -0.1), 0]);
+    this.headAt = tip(tilt);
 
     this.draw(this.model(key, () => f.head), this.headAt, look);
     // What holds it: the yoke at its tilting axis, then a stand under it, or an arm or pole above.
@@ -328,11 +353,7 @@ export class LightPreviewGl {
       const c = look.rgb.map((v) => v / 255) as [number, number, number];
       this.draw(this.beam(`beam ${JSON.stringify([f.face, look.edges, f.doors, doors])}`, f.face, look.edges, size * 2.4, f.doors, doors), this.headAt, look, [...c, 0.2 + 0.2 * look.power]);
     }
-    for (const [k, pieces] of this.cache)
-      if (!this.used.has(k)) {
-        this.free(pieces);
-        this.cache.delete(k);
-      }
+    this.sweep();
   }
 
   /** Where the outer edge of door `n` shows, closed this far (0–1), in shares of the picture from its top left. */

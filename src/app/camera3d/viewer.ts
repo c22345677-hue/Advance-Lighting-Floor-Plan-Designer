@@ -109,6 +109,7 @@ const STUFF: Record<Stuff, [string, number, number?]> = {
   silver: ['#c4c7cb', 0.28, 0.9],
   black: ['#17181a', 0.5],
   fabric: ['#1b1c1e', 0.95],
+  duvetyne: ['#08080a', 1],
   rubber: ['#141415', 0.85],
   glass: ['#1a222c', 0.06],
   screen: ['#0c1420', 0.12],
@@ -790,7 +791,7 @@ export class CameraViewer {
   /** Cameras, stands, frames. */
   private gear(p: Gear3D, root: TransformNode, solid: (m: Mesh) => void, loose: (m: Mesh) => void) {
     const [w, h0, h1] = [p.w, p.h0, p.h1].map(Math.round) as [number, number, number];
-    const key = `${p.model} ${w} ${h0} ${h1} ${p.fabric ?? ''} ${p.stands ?? ''}`;
+    const key = `${p.model} ${w} ${h0} ${h1} ${p.fabric ?? ''} ${p.stands ?? ''} ${p.cloth ? JSON.stringify(p.cloth) : ''}`;
     const fabric: Stuff | null = p.fabric === 'diffusion' ? 'diffusion' : p.fabric === 'black' ? 'fabric' : p.fabric === 'bounce' ? 'white' : p.fabric === 'green' ? 'green' : p.fabric === 'blue' ? 'chroma' : null;
     const make = {
       camera: () => cameraModel(h1),
@@ -799,7 +800,7 @@ export class CameraViewer {
       frame: () => frameModel(w, h1 - h0, h0, fabric, p.stands),
       'board-stand': () => boardStand(w, h0, h1),
       'goal-post': () => goalPost(w, h1),
-      'flag-stand': () => flagStand(w, h0, h1),
+      'flag-stand': () => flagStand(p.cloth!, h0, h1),
     }[p.model];
     const node = this.nodeAt(p.id, W(p.pos, 0), rad(p.rotationDeg), root);
     const piece = this.piece!;
@@ -1399,6 +1400,11 @@ function prism(name: string, pts: Vec2[], h0: number, h1: number, scene: Scene):
     const i = positions.length / 3;
     for (const p of P) positions.push(p.x, y, p.z), normals.push(0, ny, 0);
     for (let k = 1; k + 1 < P.length; k++) indices.push(i, i + k, i + k + 1);
+  }
+  // The engine draws a triangle from the side it runs clockwise on: that has to be the outside.
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => Vector3.FromArray(positions, indices[t + k]! * 3)) as [Vector3, Vector3, Vector3];
+    if (Vector3.Dot(Vector3.Cross(b.subtract(a), c.subtract(a)), Vector3.FromArray(normals, indices[t]! * 3)) > 0) [indices[t + 1], indices[t + 2]] = [indices[t + 2]!, indices[t + 1]!];
   }
   const m = new Mesh(name, scene);
   const vd = new VertexData();

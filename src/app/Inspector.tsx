@@ -42,7 +42,9 @@ import { beamDegOf, displayLabel, itemName, meterName } from './PlanCanvas';
 import { BOARD_WIDTH_CM, isResizableBoard } from '../model/scale';
 import { isGoalPost, offPole, poleCm, POLE_CM, POST_HEIGHT_CM, postHeightCm } from '../model/goalPost';
 import { gripStands, HEAVY_KG, lightWeightKg, STAND_NAME, standKind } from '../model/stands';
+import { BlackPreview } from './BlackPreview';
 import { LightPreview } from './LightPreview';
+import { isBlack } from '../model/blacks';
 import { rigOf, RIGS, sideDeg, sideOf, type RigType } from '../model/rig';
 import { beamRange, canSkirt, lightStyle, SKIRT_SIDES, zoomRange } from '../model/emitter';
 import { ARROW_STYLES, NOTE_COLORS, NOTE_DEFAULT_COLOR, type ArrowStyle } from '../model/notes';
@@ -109,6 +111,7 @@ export function Inspector(props: Props) {
       </div>
 
       {item.kind === 'light' && !item.light?.bounce && <LightPreview key={item.id} item={item} sceneItems={sceneItems} setLight={setLight} onSlideEnd={props.onSlideEnd} />}
+      {isBlack(item) && <BlackPreview key={item.id} item={item} onUpdate={onUpdate} />}
 
       {item.kind === 'note' ? (
         <NoteSection item={item} onUpdate={onUpdate} />

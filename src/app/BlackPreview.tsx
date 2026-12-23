@@ -1,0 +1,67 @@
+// The top of a black flag's settings: a live picture of it on its stand to look round, how the
+// cloth is turned, and the 4×4's floppy.
+import { useEffect, useRef, useState } from 'react';
+import { BLACK_TURNS, blackCloth, blackTurn, floppyOut, takesFloppy } from '../model/blacks';
+import type { Item } from '../model/types';
+import { usePreviewGl } from './LightPreview';
+
+/** Front three-quarters, about level. */
+const START = { aroundDeg: 28, overDeg: 6 };
+
+export function BlackPreview({ item, onUpdate }: { item: Item; onUpdate: (p: Partial<Item>) => void }) {
+  const { canvas, ready, failed, size, fit } = usePreviewGl();
+  const [view, setView] = useState(START);
+  const drag = useRef<{ x: number; y: number; view: typeof START } | null>(null);
+  const cloth = blackCloth(item);
+  const turn = blackTurn(item);
+  const out = floppyOut(item);
+
+  useEffect(() => {
+    if (!ready || !size.w || !cloth) return;
+    const frame = requestAnimationFrame(() => fit()?.renderBlack(cloth, view));
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, size, view, item]);
+
+  const end = () => (drag.current = null);
+  return (
+    <section className="section light-preview" aria-label="The flag">
+      {!failed && (
+        <>
+          <div className="light-preview-box black">
+            <canvas
+              ref={canvas}
+              id="black-preview"
+              aria-label="Picture of the flag on its stand"
+              onPointerDown={(e) => {
+                drag.current = { x: e.clientX, y: e.clientY, view };
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                const g = drag.current;
+                if (g) setView({ aroundDeg: g.view.aroundDeg + (e.clientX - g.x) * 0.7, overDeg: Math.min(70, Math.max(-5, g.view.overDeg + (e.clientY - g.y) * 0.4)) });
+              }}
+              onPointerUp={end}
+              onPointerCancel={end}
+              onDoubleClick={() => setView(START)}
+            />
+          </div>
+          <p className="hint-text">Drag to look round it.</p>
+        </>
+      )}
+      <div className="btn-row" role="group" aria-label="Position">
+        {BLACK_TURNS.map((t) => (
+          <button key={t.id} className="btn small" aria-pressed={turn === t.id} onClick={() => onUpdate({ grip: { ...item.grip, turn: t.id } })}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {takesFloppy(item) && (
+        <label className="field toggle">
+          <span className="field-label">Floppy (opens to 4×8)</span>
+          <input type="checkbox" checked={out} onChange={(e) => onUpdate({ grip: { ...item.grip, floppy: e.target.checked || undefined, turn: turn === 'diagonal' ? turn : undefined } })} />
+        </label>
+      )}
+    </section>
+  );
+}

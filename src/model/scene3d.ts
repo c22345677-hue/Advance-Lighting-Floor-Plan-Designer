@@ -14,6 +14,7 @@ import { isGoalPost, poleCm, postHeightCm } from './goalPost';
 import { gripStands, standKind, type StandKind } from './stands';
 import { resolveExposure, type Settings } from './cameraExposure';
 import { fabricById } from '../library/fabrics';
+import { blackCloth, clothHeights, isBlack, type BlackCloth } from './blacks';
 import type { ModifierType } from '../catalog/schema';
 import { luxFrom, withBounces } from './exposure';
 import { itemLook, itemModifiers } from './gear';
@@ -55,6 +56,8 @@ export interface Gear3D {
   /** Frames: held by one C-stand, or a combo stand at each side. */
   stands?: 1 | 2;
   fabric?: 'black' | 'diffusion' | 'bounce' | 'green' | 'blue';
+  /** Black flags: the cloth, and how it's turned. */
+  cloth?: BlackCloth;
 }
 
 export interface Person3D {
@@ -231,6 +234,7 @@ function frameLux(c: Camera3D, solids: readonly Solid[], lights: readonly Light3
   const eye: V3 = [c.pos.x, c.pos.y, c.heightCm];
   let sum = 0;
   let weight = 0;
+  let seen = 0;
   for (let i = -4; i <= 4; i++)
     for (let j = -2; j <= 2; j++) {
       const [u, v] = [i / 4.5, j / 2.5];
@@ -241,7 +245,9 @@ function frameLux(c: Camera3D, solids: readonly Solid[], lights: readonly Light3
       const l = Math.hypot(1, x, y);
       const d: V3 = [(f.x * along + r.x * x) / l, (f.y * along + r.y * x) / l, (sp + y * cp) / l];
       const at = hit(eye, d, solids, 6000);
-      if (!at) continue;
+      // Empty air and black cloth say nothing about how bright the rest should be.
+      if (!at || at.color === SOLID_COLOR.flag) continue;
+      seen += w;
       const p: V3 = [eye[0] + d[0] * at.t + at.n[0], eye[1] + d[1] * at.t + at.n[1], eye[2] + d[2] * at.t + at.n[2]];
       let lux = 0;
       for (const q of lights) {
@@ -256,7 +262,8 @@ function frameLux(c: Camera3D, solids: readonly Solid[], lights: readonly Light3
       }
       sum += w * lux * luminance(at.color);
     }
-  return sum / weight / 0.18;
+  // (A sliver of floor doesn't set the exposure all by itself.)
+  return sum / Math.max(seen, weight / 4) / 0.18;
 }
 
 const FORM: Partial<Record<LightStyle, 'head' | 'tube' | 'slab' | 'ball'>> = {
@@ -382,14 +389,14 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     let kind: SolidKind;
     let h0 = 0;
     let h1 = Math.min(o.heightCm, WALL_HEIGHT_CM);
+    const cloth = blackCloth(item);
     if (item.wall) kind = 'wall';
     else if (item.kind === 'set') kind = 'set';
     else if (item.kind === 'grip') {
-      if (look.shape === 'flag') {
-        // A flag sits on its stand around head height.
+      if (cloth) {
         kind = 'flag';
-        h0 = 110;
-        h1 = Math.min(WALL_HEIGHT_CM, h0 + Math.max(45, look.w * 0.75));
+        [h0, h1] = clothHeights(cloth, WALL_HEIGHT_CM);
+        props.push({ id: `${item.id}-stand`, model: 'flag-stand', pos: item.pos, rotationDeg: item.rotationDeg, w: look.w, h0, h1, fabric: 'black', cloth });
       } else {
         kind = look.shape === 'mirror' ? 'mirror' : look.shape === 'polyboard' ? 'board' : 'flag';
         h1 = Math.min(244, Math.max(60, look.w));
@@ -423,8 +430,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
         ? { id: lib!.id.replace(/^generic\.(prop|camera)\./, ''), pos: item.pos, rotationDeg: item.rotationDeg, w: look.w, d: look.d }
         : undefined;
     solids.push({ id: o.id, kind, points: o.points, h0, h1, color, ...(model && !raised ? { model } : {}),
-      ...(item.kind === 'grip' && look.shape === 'frame' && !lib?.id.endsWith('vflat') ? { unseen: true } : {}) });
-    if (item.kind === 'grip' && look.shape === 'flag') props.push({ id: `${item.id}-stand`, model: 'flag-stand', pos: item.pos, rotationDeg: item.rotationDeg, w: look.w, h0, h1 });
+      ...(cloth || (item.kind === 'grip' && look.shape === 'frame' && !lib?.id.endsWith('vflat')) ? { unseen: true } : {}) });
   }
 
 
@@ -482,7 +488,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     else if (i.kind !== 'grip') continue;
     else if (look.shape === 'stand') props.push({ ...at, model: libraryItem(i.catalogId)?.id.endsWith('c-stand') ? 'c-stand' : 'combo-stand', h0: 0, h1: 180 });
     else if (isGoalPost(i)) props.push({ ...at, w: poleCm(i), model: 'goal-post', h0: 0, h1: postHeightCm(i) });
-    else if (look.shape === 'frame' && !libraryItem(i.catalogId)?.id.endsWith('vflat')) {
+    else if (look.shape === 'frame' && !isBlack(i) && !libraryItem(i.catalogId)?.id.endsWith('vflat')) {
       // Off the floor when there's room for it, like a real frame on its stands.
       const h = Math.min(244, Math.max(60, look.w));
       const h0 = Math.min(60, Math.max(0, WALL_HEIGHT_CM - h - 10));

@@ -8,6 +8,7 @@ import { LIBRARY, libraryItem, type LibraryCategory, type LibraryItem } from '..
 import { itemFixture, itemRigWeightKg, standCheck } from '../model/gear';
 import { CATEGORIES, KIND_ROLES, modeOf, ROLE_LABEL, roleOf, type Category, type EditMode, type ProjectKind } from '../model/project';
 import type { Actor, CastRole, Item } from '../model/types';
+import { BLACK_TURNS, blackCloth, blackTurn } from '../model/blacks';
 import { wallLength } from '../model/walls';
 import { SUN_PRESETS, sunKelvin, type Sun } from '../model/sun';
 import { FixtureSearch } from './FixtureSearch';
@@ -93,6 +94,8 @@ function summary(item: Item, actors: Actor[], all: Item[] = []): { sub: string; 
     return { sub: focus ? `Focus on ${focus.name}${mm}` : thing ? `Focus on ${displayLabel(thing, actors) || itemName(thing)}${mm}` : 'No focus' };
   }
   const fabric = fabricById(item.grip?.fabric);
+  const cloth = blackCloth(item);
+  if (cloth) return { sub: `${footprint(cloth.w, cloth.h)} · ${BLACK_TURNS.find((t) => t.id === blackTurn(item))!.label}` };
   if (fabric) return { sub: FABRIC_KIND_LABEL[fabric.kind] };
   const lib = libraryItem(item.catalogId);
   const size = item.sizeCm ?? (lib ? { w: lib.sizeCm.w, d: lib.sizeCm.d } : null);

@@ -1,6 +1,7 @@
 // Models of the lighting gear for the camera views: each kind of fixture with its modifiers,
 // yoke and stand, grip arms and the camera on its tripod. A fixture's origin is where it sits on
 // the plan at its rigged height; it faces +z.
+import { clothSpan, FLOPPY_LEAN_DEG, type BlackCloth } from '../../model/blacks';
 import type { LightStyle } from '../../model/emitter';
 import type { ModifierType } from '../../catalog/schema';
 import { Kit, type Model, type Stuff } from './kit';
@@ -860,20 +861,34 @@ export function frameModel(w: number, h: number, y: number, fabric: Stuff | null
   return k.done();
 }
 
-/** What holds a flag up: a C-stand behind it with a short arm. */
-export function flagStand(w: number, y0: number, y1: number): Model {
+/** A black flag on its C-stand: the cloth (with its floppy leaning forward, when it's out) between `y0` and `y1`. */
+export function flagStand(cloth: BlackCloth, y0: number, y1: number): Model {
   const k = new Kit();
   const m = (y0 + y1) / 2;
-  const x = w / 2 + 22;
-  k.group([x, 0, -4], [0, 0, 0], () => {
-    for (const part of standModel(m + 8, 'c')) k.add(part.stuff, part.geometry);
+  const { w, h, deg, floppy, edge } = cloth;
+  const one = floppy ? w / 2 : w;
+  /** One piece of cloth, from `x` along to the right. */
+  const piece = (x: number) => {
+    k.box('duvetyne', [x + one / 2, 0, 0], [one, h, 0.5], 0);
+    if (!edge) return;
+    for (const s of [-1, 1]) {
+      k.box('black', [x + one / 2, (s * (h - 1.4)) / 2, 0], [one, 1.4, 1.4], 0.2);
+      k.box('black', [x + one / 2 + (s * (one - 1.4)) / 2, 0, 0], [1.4, h, 1.4], 0.2);
+    }
+  };
+  k.group([0, m, 0], [0, 0, -deg], () => {
+    piece(floppy ? 0 : -w / 2);
+    // Lying, the floppy is on the far side from the stand; standing, it's the top half.
+    if (floppy) k.group([0, 0, 0], [0, FLOPPY_LEAN_DEG, 0], () => piece(-one));
   });
-  k.rod('silver', [x + 8, m + 2, -1], [w / 2 - 2, m, 0], 1.7);
-  k.rod('silver', [x, m + 1, -4], [x, m + 1, 1], 6);
-  // The wire edge of the flag itself.
-  for (const [a, b] of [
-    [[-w / 2, y0], [w / 2, y0]], [[-w / 2, y1], [w / 2, y1]], [[-w / 2, y0], [-w / 2, y1]], [[w / 2, y0], [w / 2, y1]],
-  ] as const) k.rod('steel', [a[0]!, a[1]!, 0], [b[0]!, b[1]!, 0], 1.1, 1.1, 6);
+  // Held by the pin at the middle of its side.
+  const pin = deg === 90 ? { x: h / 2, y: m - (floppy ? one / 2 : 0) } : { x: (w / 2) * Math.cos((deg * Math.PI) / 180), y: m - (w / 2) * Math.sin((deg * Math.PI) / 180) };
+  const x = clothSpan(cloth).across / 2 + 22;
+  k.group([x, 0, -4], [0, 0, 0], () => {
+    for (const part of standModel(pin.y + 8, 'c')) k.add(part.stuff, part.geometry);
+  });
+  k.rod('silver', [x + 8, pin.y + 1, -1], [pin.x - 2, pin.y, 0], 1.7);
+  k.rod('silver', [x, pin.y + 1, -4], [x, pin.y + 1, 1], 6);
   return k.done();
 }
 

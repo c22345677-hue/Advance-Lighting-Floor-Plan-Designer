@@ -245,6 +245,13 @@ export const IconFalseColor = () => (
     <path d="M3 12h6M15 9h6" />
   </Svg>
 );
+/** A game pad: flying a camera by hand. */
+export const IconPilot = () => (
+  <Svg>
+    <path d="M7.5 7h9a4.5 4.5 0 0 1 4.4 3.6l.9 4.4a2.6 2.6 0 0 1-4.6 2L15.5 15h-7l-1.7 2a2.6 2.6 0 0 1-4.6-2l.9-4.400A4.5 4.5 0 0 1 7.5 7z" />
+    <path d="M8.5 9.300v3.400M6.8 11h3.400M15.5 11h.01M17.5 11h.01" />
+  </Svg>
+);
 export const IconShot = () => (
   <Svg>
     <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
