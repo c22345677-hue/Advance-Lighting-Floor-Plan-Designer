@@ -46,4 +46,11 @@ test('each stroke is its own figure unless it crosses one; notes list names, cen
   await arrow.getByRole('button', { name: 'Delete Arrow · 60° left' }).click();
   await expect(arrow).toHaveCount(0);
   await expect(rows).toHaveCount(2);
+
+  // Each turn to the left sits beside the same turn to the right.
+  for (const d of [30, 60, 90]) {
+    const [l, r] = await Promise.all(['left', 'right'].map((s) => page.locator('.tile').filter({ hasText: `${d}° ${s}` }).boundingBox()));
+    expect(Math.abs(l!.y - r!.y)).toBeLessThan(2);
+    expect(l!.x).toBeLessThan(r!.x);
+  }
 });

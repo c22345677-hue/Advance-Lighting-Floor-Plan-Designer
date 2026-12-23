@@ -3727,18 +3727,18 @@ kbd {
   }
 }
 
-/* Notes in the lists: their words, and a bin beside each. */
-.note-row {
+/* Rows with a bin beside them; notes show their words. */
+.bin-row {
   display: flex;
   align-items: center;
   gap: 4px;
   padding-right: 4px;
 }
-.note-row .row {
+.bin-row .row {
   flex: 1;
   min-width: 0;
 }
-.note-row .icon-btn {
+.bin-row .icon-btn {
   flex: none;
 }
 .note-row .row-title {

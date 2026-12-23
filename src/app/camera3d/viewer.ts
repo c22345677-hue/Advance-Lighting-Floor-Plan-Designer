@@ -7,7 +7,9 @@
 // themselves, their faces glowing. The picture is exposed for the light on the subject's face,
 // like a DP metering the key.
 //
-// Haze: a ray-marched pass at reduced resolution. Along each pixel's view ray it adds the light
+// Haze: a ray-marched pass at reduced resolution. Each light's steps are packed close to where the
+// ray passes it (evenly spaced in angle as the light sees them, which takes the inverse-square
+// falloff out exactly), so its flare stays steady as the camera moves. Along each pixel's view ray it adds the light
 // each beam scatters towards the camera through the haze (cone, inverse-square falloff, a
 // forward-scattering phase so beams glow when you look into them), and each beam is cut where
 // its own light is blocked (a depth map from the light), so a person in the beam throws a
@@ -92,6 +94,8 @@ const FAR = 60;
 /** The floor around the camera, m, and one repeat of the grid on it. */
 const FLOOR_M = 100;
 const GRID_M = 5;
+/** How long auto exposure takes to follow a change, s (it's two thirds there). */
+const METER_S = 0.35;
 /** The air at the metered exposure: mid grey, as shown on screen. */
 const AIR = [0.39, 0.395, 0.405];
 /** The largest triangles people are sculpted with (see `Look.grain`). */
@@ -165,14 +169,15 @@ void main(void) { gl_FragColor = packDepth(clamp(distance(vW, eye) / far, 0.0, 0
 const hazeShader = () => {
   const per = Array.from({ length: MAX_HAZE_LIGHTS }, (_, k) => `
     if (${k} < count) {
-      vec3 L = p - lp[${k}];
+      float t = near[${k}] + gap[${k}] * tan(mix(from[${k}], to[${k}], (float(s) + jitter) / steps));
+      vec3 L = camPos + rd * t - lp[${k}];
       float d = length(L);
       vec3 l = L / max(d, 1e-3);
       float cone = lcone[${k}].x < -1.5 ? 1.0 : smoothstep(lcone[${k}].x, lcone[${k}].y, dot(l, ldir[${k}]));
       if (cone > 0.0) {
         float vis = 1.0;
         if (lshadow[${k}] > 0.5) {
-          vec4 q = lvp[${k}] * vec4(p, 1.0);
+          vec4 q = lvp[${k}] * vec4(lp[${k}] + L, 1.0);
           if (q.w > 0.0) {
             vec2 uv = q.xy / q.w * 0.5 + 0.5;
             if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
@@ -186,7 +191,7 @@ const hazeShader = () => {
         }
         float ct = dot(l, -rd);
         float hg = (1.0 - G * G) / (12.566 * pow(1.0 + G * G - 2.0 * G * ct, 1.5));
-        acc += lcol[${k}] * (cone * vis * hg / max(d * d, 0.05)) * T;
+        acc += lcol[${k}] * (cone * vis * hg * exp(-density * t) * (to[${k}] - from[${k}]) / gap[${k}]);
       }
     }`).join('');
   return `precision highp float;
@@ -214,19 +219,28 @@ void main(void) {
   vec4 f = invViewProj * vec4(vUV * 2.0 - 1.0, 1.0, 1.0);
   vec3 rd = normalize(f.xyz / f.w - camPos);
   float dist = min(unpackDepth(texture2D(camDepth, vUV)) * camFar, 40.0);
-  float dt = dist / steps;
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   vec3 acc = vec3(0.0);
+  // Per light: where along the ray it's nearest, how far off it passes, and the angles the ray spans.
+  float near[${MAX_HAZE_LIGHTS}];
+  float gap[${MAX_HAZE_LIGHTS}];
+  float from[${MAX_HAZE_LIGHTS}];
+  float to[${MAX_HAZE_LIGHTS}];
+  for (int k = 0; k < ${MAX_HAZE_LIGHTS}; k++) {
+    vec3 c = lp[k] - camPos;
+    near[k] = dot(c, rd);
+    // (Never quite nothing: a light has some size.)
+    gap[k] = length(vec2(length(c - rd * near[k]), 0.2));
+    from[k] = atan(-near[k] / gap[k]);
+    to[k] = atan((dist - near[k]) / gap[k]);
+  }
   for (int s = 0; s < 64; s++) {
     if (float(s) >= steps) break;
-    float t = (float(s) + jitter) * dt;
-    vec3 p = camPos + rd * t;
-    float T = exp(-density * t);
     ${per}
   }
   // Exposed, tone-mapped and gamma-encoded here: the pass is stored in 8 bits, and encoded
   // like this its dark gradients don't band.
-  gl_FragColor = vec4(pow(1.0 - exp(-acc * dt * density * exposure), vec3(1.0 / 2.2)), 1.0);
+  gl_FragColor = vec4(pow(1.0 - exp(-acc / steps * density * exposure), vec3(1.0 / 2.2)), 1.0);
 }`;
 };
 
@@ -311,9 +325,6 @@ function lightUp(dir: Vector3): Vector3 {
   return new Vector3((-dir.x / flat) * dir.y, flat, (-dir.z / flat) * dir.y);
 }
 
-/** A little light from everywhere, so shadows aren't pitch black. */
-const ambientFor = (d: Scene3D) => d.keyLux * (d.lights.length ? 0.02 : 0.022);
-
 export class CameraViewer {
   private engine: Engine;
   private scene: Scene;
@@ -388,6 +399,7 @@ export class CameraViewer {
       this.dirty = true;
     });
     this.engine.runRenderLoop(() => {
+      if (this.follow()) this.dirty = true;
       if (!this.dirty && this.scene.isReady()) return;
       this.scene.render();
       this.ready = this.scene.isReady();
@@ -823,7 +835,7 @@ export class CameraViewer {
         for (const l of d.lights)
           if (l.body && Math.hypot(l.pos.x - p.pos.x, l.pos.y - p.pos.y) < 2 && Math.hypot(l.pos.x - l.body.pos.x, l.pos.y - l.body.pos.y) > 4) {
             lit = new Color3(l.rgb[0] / 255, l.rgb[1] / 255, l.rgb[2] / 255);
-            k = Math.max(0.0001, Math.min((1.5 * d.keyLux) / EXPOSURE_K, l.candela / area));
+            k = Math.max(0.0001, Math.min((1.5 * this.meter!.key) / EXPOSURE_K, l.candela / area));
           }
         lit ??= Color3.Black();
         if (!cloth.emissiveColor.equals(lit)) cloth.emissiveColor = lit;
@@ -901,7 +913,6 @@ export class CameraViewer {
     // Another camera in the picture casts a shadow; this one moving changes none.
     this.holdShadows(!moved && this.scene.isReady());
     this.expose(d);
-    this.ambient.intensity = ambientFor(d);
     const own = JSON.stringify([d.camera, d.settings]);
     if (own !== this.own || !moved) {
       this.own = own;
@@ -914,10 +925,10 @@ export class CameraViewer {
         this.dirty = true;
       }, 100);
     }
-    // How bright lamps look and how finely people are sculpted follow once the camera rests.
+    // How finely people are sculpted follows once the camera rests.
     clearTimeout(this.later);
     this.later = undefined;
-    if (Math.abs(d.keyLux / this.builtLux - 1) > 0.02 || this.regrain())
+    if (this.regrain())
       this.later = setTimeout(() => {
         this.later = undefined;
         if (this.desc) this.update(this.desc);
@@ -926,8 +937,6 @@ export class CameraViewer {
   private plan = '';
   /** The other cameras in the picture. */
   private cameraNodes = new Map<string, TransformNode>();
-  /** The light level the lamps' faces were made for. */
-  private builtLux = 1;
   private own = '';
   private soon: ReturnType<typeof setTimeout> | undefined;
   private later: ReturnType<typeof setTimeout> | undefined;
@@ -947,22 +956,69 @@ export class CameraViewer {
   }
 
 
+  /** The light the picture is exposed for and the light metered, lux, as they show right now. */
+  private meter: { lux: number; key: number } | null = null;
+  private followed = 0;
+
+  /**
+   * Auto exposure glides to a new reading (someone comes into frame, a light swings past) instead
+   * of jumping to it, as a camera's does. True while it's on its way.
+   */
+  private follow(): boolean {
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.followed) / 1000);
+    this.followed = now;
+    const [m, d] = [this.meter, this.desc];
+    if (!m || !d || !this.gliding()) return false;
+    const k = 1 - Math.exp(-dt / METER_S);
+    const toward = (v: number, end: number) => (Math.abs(Math.log2(end / v)) < 0.01 ? end : v * (end / v) ** k);
+    this.meter = { lux: toward(m.lux, luxOf(d.settings)), key: toward(m.key, d.keyLux) };
+    this.showExposure(d);
+    return true;
+  }
+  private gliding = () => !!this.meter && !!this.desc && (this.meter.lux !== luxOf(this.desc.settings) || this.meter.key !== this.desc.keyLux);
+
+  /** Straight to the exposure it's gliding to, for a picture to keep. */
+  private arrive() {
+    if (!this.desc || !this.gliding()) return;
+    this.meter = null;
+    this.expose(this.desc);
+  }
+
   /** The picture as bright as the camera's iris, ISO and shutter make it. */
   private expose(d: Scene3D) {
-    this.exposure = EXPOSURE_K / luxOf(d.settings);
+    // Set by hand, it's there at once.
+    this.meter = { lux: this.meter && d.settings.auto ? this.meter.lux : luxOf(d.settings), key: this.meter?.key ?? d.keyLux };
+    this.showExposure(d);
+  }
+
+  private showExposure(d: Scene3D) {
+    const { lux, key } = this.meter!;
+    this.exposure = EXPOSURE_K / lux;
     this.scene.imageProcessingConfiguration.exposure = this.exposure;
     // The air brightens and darkens with the exposure; with no light on at all it's nearly black.
-    const open = (d.keyLux / luxOf(d.settings)) * (d.lights.length ? 1 : 0.005);
+    const open = (key / lux) * (d.lights.length ? 1 : 0.005);
     const [r, g, b] = AIR.map((v) => (1 - (1 - v ** 2.2) ** open) ** (1 / 2.2));
     this.air = new Color3(r, g, b);
     this.scene.clearColor = new Color4(r, g, b, 1);
+    // With no lights on the frame is nearly black: just a faint light from above, so the set
+    // can still be made out.
+    this.ambient.intensity = key * (d.lights.length ? 0.02 : 0.022);
+    // Lamps' faces look as bright as ever, and dark gear never goes quite black, or a light seen
+    // from behind would be a hole in the picture.
+    for (const p of this.pieces.values()) p.tune?.();
+    for (const [s, k] of [['shell', 0.05], ['metal', 0.06], ['black', 0.032], ['rubber', 0.03]] as const) {
+      const m = this.stuff(s);
+      if (!m.emissiveColor.r) m.emissiveColor = new Color3(k, k * 1.02, k * 1.08);
+      setGlow(m, key / EXPOSURE_K);
+    }
   }
 
   update(d: Scene3D) {
     clearTimeout(this.later);
     this.later = undefined;
-    this.builtLux = d.keyLux;
     this.desc = d;
+    this.expose(d);
     const scene = this.scene;
     this.pending = false;
     const used = new Set<string>();
@@ -1026,11 +1082,6 @@ export class CameraViewer {
     this.stopWaiting?.();
     this.stopWaiting = this.pending ? whenSculpted(() => this.desc && this.update(this.desc)) : null;
 
-    this.expose(d);
-    // With no lights on the frame is nearly black: just a faint light from above, so the set
-    // can still be made out.
-    this.ambient.intensity = ambientFor(d);
-
     // Lights: the strongest ones (as seen from the subject's side) get shaded, the strongest of those cast shadows.
     const ranked = [...d.lights].sort((a, b) => b.candela - a.candela).slice(0, this.q.maxLights - 1);
     const lit = new Set(ranked.map((l) => l.id));
@@ -1039,7 +1090,7 @@ export class CameraViewer {
       const e = this.lightFor(l, k < this.q.shadowLights);
       const c = new Color3(l.rgb[0] / 255, l.rgb[1] / 255, l.rgb[2] / 255);
       // The fixture itself, its face bright, but not so bright that a coloured light burns to white.
-      if (l.body) keep(`light ${l.id}`, JSON.stringify([l.pos, l.heightCm, l.dir, l.rgb, l.body]), (root) => this.fixture(l, l.body!, () => ({ c, k: (1.8 * this.desc!.keyLux) / EXPOSURE_K }), root, loose));
+      if (l.body) keep(`light ${l.id}`, JSON.stringify([l.pos, l.heightCm, l.dir, l.rgb, l.body]), (root) => this.fixture(l, l.body!, () => ({ c, k: (1.8 * this.meter!.key) / EXPOSURE_K }), root, loose));
       e.light.position = W(l.pos, l.heightCm);
       if (e.light instanceof SpotLight) e.light.direction = new Vector3(l.dir[0], l.dir[2], -l.dir[1]);
       e.light.diffuse = c;
@@ -1047,13 +1098,6 @@ export class CameraViewer {
       e.light.intensity = l.candela;
       if (e.shadow?.useContactHardeningShadow && e.light instanceof SpotLight) e.shadow.contactHardeningLightSizeUVRatio = lightSpread(l.sizeCm, e.light.angle);
     });
-
-    // Dark gear never goes quite black, or a light seen from behind would be a hole in the picture.
-    for (const [s, k] of [['shell', 0.05], ['metal', 0.06], ['black', 0.032], ['rubber', 0.03]] as const) {
-      const m = this.stuff(s);
-      if (!m.emissiveColor.r) m.emissiveColor = new Color3(k, k * 1.02, k * 1.08);
-      setGlow(m, d.keyLux / EXPOSURE_K);
-    }
 
     let masks = 0;
     ranked.forEach((l) => {
@@ -1288,13 +1332,14 @@ export class CameraViewer {
 
   /** The picture as a PNG data URL (for saving the camera's view). */
   snapshot(): string {
+    this.arrive();
     this.scene.render();
     return this.canvas.toDataURL('image/png');
   }
 
   /** The scene is loaded and what's shown is up to date. */
   get settled(): boolean {
-    return !!this.desc && !isWaiting(this) && !this.later && !this.soon && !this.pending && !this.dirty && this.scene.isReady();
+    return !!this.desc && !isWaiting(this) && !this.later && !this.soon && !this.pending && !this.dirty && !this.gliding() && this.scene.isReady();
   }
 
   /** The picture at any size (16:9), whatever size the view is on screen. */
@@ -1306,6 +1351,7 @@ export class CameraViewer {
       this.camDepth.resize(this.hazeSize());
       if (this.desc) this.placeCamera(this.desc);
     };
+    this.arrive();
     try {
       this.engine.setSize(out.width, out.height);
       fit();

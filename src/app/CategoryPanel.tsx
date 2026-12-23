@@ -34,7 +34,9 @@ interface Props {
   kind: ProjectKind;
   gear: GearScope;
   onSelect: (id: string) => void;
-  onDelete?: (id: string) => void;
+  onDelete: (id: string) => void;
+  /** Rows with a trash can. */
+  canDelete: (i: Item) => boolean;
   onPlace: (req: PlaceRequest) => void;
   onPlaceActor: (id: string) => void;
   onNewPerson: (role: CastRole) => void;
@@ -120,15 +122,15 @@ function Section({ title, children, count }: { title: string; children: React.Re
   );
 }
 
-function SceneList({ items, all, actors, empty, onSelect, onDelete }: { items: Item[]; all: Item[]; actors: Actor[]; empty: string; onSelect: (id: string) => void; onDelete?: (id: string) => void }) {
+function SceneList({ items, all, actors, empty, onSelect, onDelete, canDelete }: { items: Item[]; all: Item[]; actors: Actor[]; empty: string; onSelect: (id: string) => void; onDelete: (id: string) => void; canDelete: (i: Item) => boolean }) {
   if (items.length === 0) return <p className="hint-text">{empty}</p>;
   return (
     <ul className="row-list">
       {items.map((i) => {
         const s = summary(i, actors, all);
         return (
-          <li key={i.id} className={i.kind === 'note' ? 'note-row' : undefined}>
-            <button className="row" onClick={() => onSelect(i.id)} title="Show it on the plan, with its settings">
+          <li key={i.id} className={canDelete(i) ? `bin-row ${i.kind === 'note' ? 'note-row' : ''}` : i.kind === 'note' ? 'note-row' : undefined}>
+            <button className="row" onClick={() => onSelect(i.id)} title="Show it on the plan and in the camera view, with its settings">
               <span className="row-main">
                 <span className="row-title">
                   {listName(i, all, actors)}
@@ -142,7 +144,7 @@ function SceneList({ items, all, actors, empty, onSelect, onDelete }: { items: I
               </span>
               {i.locked && <span className="row-meta muted">Locked</span>}
             </button>
-            {i.kind === 'note' && !i.locked && onDelete && (
+            {canDelete(i) && (
               <button className="icon-btn danger" onClick={() => onDelete(i.id)} aria-label={`Delete ${listName(i, all, actors)}`} title="Delete (undo brings it back)">
                 <IconTrash />
               </button>
@@ -240,7 +242,7 @@ function AddGrid({ category, onPlace, disabled }: { category: LibraryCategory; o
 export function CategoryPanel(props: Props) {
   const { mode, items, actors, kind, gear, onSelect, onPlace, onPlaceActor, onNewPerson } = props;
   const mine = items.filter((i) => modeOf(i) === mode);
-  const list = (empty: string, rows = mine) => <SceneList items={rows} all={items} actors={actors} empty={empty} onSelect={onSelect} onDelete={props.onDelete} />;
+  const list = (empty: string, rows = mine) => <SceneList items={rows} all={items} actors={actors} empty={empty} onSelect={onSelect} onDelete={props.onDelete} canDelete={props.canDelete} />;
 
   switch (mode) {
     case 'all':

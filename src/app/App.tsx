@@ -1,6 +1,9 @@
 import { adoptImages, imageIds, imagesOf, putImage, sweepImages, toJpeg } from './images';
 import { askToKeep, backupDue, backupLabel, backupOf, forgetBackup, noteChange, noteSaved, putOff, type Backup } from './backup';
 import type { PdfPages } from './pdf';
+import { sceneFor } from './camera3d/View3D';
+import { flownCamera } from './flyCamera';
+import { lookAt as turnTo } from '../model/lookAt';
 import type { Trace } from '../model/trace';
 import { isPdf, pdfPage, traceImage } from './traceFile';
 import { GestureSheet } from './GestureSheet';
@@ -1401,6 +1404,36 @@ export function App() {
     const scale = Math.min(view.scale, fit.scale);
     animateView({ scale, x: area.x + area.w / 2 - at.x * scale, y: area.y + area.h / 2 - at.y * scale });
   };
+  /**
+   * Turns the first open camera view to an item picked in the list, so it's in the middle of the
+   * frame. Like flying the camera, it lets go of whoever it followed; one undo step.
+   */
+  const swing = useRef(0);
+  const lookAtItem = (id: string) => {
+    cancelAnimationFrame(swing.current);
+    const item = items.find((i) => i.id === id);
+    if (!item || item.hidden || item.kind === 'camera' || item.kind === 'note' || prefs.camera3d === false || !document.querySelector('.camera-dock:not(.folded)')) return;
+    const cam = openCams(items).find((c) => !c.locked);
+    // Already framing them, and keeps doing so.
+    if (!cam || (item.actorId && cam.camera?.focusActorId === item.actorId) || cam.camera?.focusItemId === id) return;
+    const scene3 = sceneFor(cam, items, project.actors);
+    const to = turnTo(cam, item, scene3);
+    if (!to) return;
+    const from = { rotationDeg: cam.rotationDeg, pitchDeg: scene3.camera.pitchDeg };
+    const turn = ((((to.rotationDeg - from.rotationDeg) % 360) + 540) % 360) - 180;
+    const t0 = performance.now();
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    camera3d.slideEnd();
+    const step = (now: number) => {
+      const k = still ? 1 : Math.min(1, Math.max(0, (now - t0) / 450));
+      const e = k * k * (3 - 2 * k);
+      const pose = { pos: cam.pos, heightCm: scene3.camera.heightCm, rotationDeg: (((from.rotationDeg + turn * e) % 360) + 360) % 360, pitchDeg: from.pitchDeg + (to.pitchDeg - from.pitchDeg) * e };
+      camera3d.fly(cam.id, { rotationDeg: pose.rotationDeg, camera: flownCamera(cam.camera, pose) });
+      if (k < 1) swing.current = requestAnimationFrame(step);
+      else camera3d.slideEnd();
+    };
+    swing.current = requestAnimationFrame(step);
+  };
   const zoomBy = (f: number) => view && animateView(zoomAt(view, f, { x: size.width / 2, y: size.height / 2 }));
   const power = circuitLoads(items, prefs.volts, prefs.breakerA ?? defaultBreakerA(prefs.volts));
   const powerWarn = power.circuits.some((c) => c.status === 'over');
@@ -2044,8 +2077,10 @@ export function App() {
                 onSelect={(id) => {
                   configure(id);
                   showItem(id);
+                  lookAtItem(id);
                 }}
-                onDelete={prefs.layers?.notes?.locked ? undefined : (id) => {
+                canDelete={(i) => ['light', 'grip', 'note'].includes(i.kind) && !i.locked && !prefs.layers?.[modeOf(i)]?.locked}
+                onDelete={(id) => {
                   sd({ type: 'delete', ids: [id] });
                   setSelection(selection.filter((s) => s !== id));
                 }}
