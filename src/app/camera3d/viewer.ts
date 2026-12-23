@@ -601,7 +601,7 @@ export class CameraViewer {
       for (const m of p.root.getChildMeshes()) {
         m.renderOverlay = is;
         m.overlayColor = MARK;
-        m.overlayAlpha = 0.35;
+        m.overlayAlpha = 0.22;
       }
     }
   }
@@ -1186,6 +1186,9 @@ export class CameraViewer {
     rtt.renderParticles = false;
     rtt.renderSprites = false;
     this.scene.customRenderTargets.push(rtt);
+    // The tint on what's picked is for the eye: in here it would count as distance, and a lamp's
+    // glow would show through its own housing.
+    rtt.enableOutlineRendering = false;
     return rtt;
   }
 
@@ -1547,6 +1550,8 @@ export class CameraViewer {
     let shadow: ShadowGenerator | undefined;
     if (shadows && (spot || this.q.softShadows)) {
       shadow = new ShadowGenerator(this.q.shadowMap, light);
+      // (No tint on what's picked in here either: see depthTarget.)
+      shadow.getShadowMap()!.enableOutlineRendering = false;
       shadow.bias = 0.002;
       // Small: this shrinks what casts the shadow, and light would leak round a nose or an eyelid.
       shadow.normalBias = 0.03;
