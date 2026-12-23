@@ -11,7 +11,9 @@ interface Rug {
 
 /** The rug's picture as something to draw. */
 export function rugCanvas(rug: Rug, maxPx: number): HTMLCanvasElement {
-  const { width, height, data } = rugPicture(rug, rug.w, rug.d, maxPx);
+  return pictureCanvas(rugPicture(rug, rug.w, rug.d, maxPx));
+}
+export function pictureCanvas({ width, height, data }: { width: number; height: number; data: Uint8ClampedArray }): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = width;
   c.height = height;

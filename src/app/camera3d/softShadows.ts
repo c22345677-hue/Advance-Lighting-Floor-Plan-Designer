@@ -45,3 +45,31 @@ export function cutShine(): boolean {
   store.lightFragment = src.replace(SLIDE, NEW_SLIDE);
   return src.includes(SLIDE);
 }
+
+const SHADED = /^shadow=computeShadowWith(?:PCSS|PCF)\w+\(.*\);$/gm;
+const FULL = /if \(numBlocker<1\.0\) \{return 1\.0;\}/g;
+const CORE = 'if (numBlocker>=float(searchTapCount)) {return computeFallOff(darkness,clipSpace.xy,frustumEdgeFalloff);}';
+
+/**
+ * No shadow is worked out where it can't be seen: where the light doesn't reach anyway (surfaces
+ * turned away from it, or outside its beam), and once it's plain that all of the light is blocked.
+ */
+export function skipShadows(): boolean {
+  const store = ShaderStore.IncludesShadersStore;
+  const light = store.lightFragment ?? '';
+  const fns = store.shadowsFragmentFunctions ?? '';
+  if (light.includes('reach{X}')) return true;
+  const calls = light.match(SHADED)?.length ?? 0;
+  store.lightFragment = light.replace(SHADED, (call) => `vec3 reach{X}=info.diffuse;
+#ifdef SS_TRANSLUCENCY
+reach{X}+=info.diffuseTransmission;
+#endif
+if (dot(reach{X},vec3(1.))<=1e-5*dot(diffuse{X}.rgb,vec3(1.))) {shadow=1.0;}
+else {
+${call}
+}`);
+  // The plain version, not the one for cascades (which has no such soft edges).
+  const at = fns.indexOf('float computeShadowWithPCSS(');
+  store.shadowsFragmentFunctions = fns.slice(0, at) + fns.slice(at).replace(FULL, (m) => `${m}\n${CORE}`);
+  return calls >= 6 && at > 0 && store.shadowsFragmentFunctions.includes(CORE);
+}

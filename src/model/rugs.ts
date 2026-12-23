@@ -31,12 +31,12 @@ export const RUG_COLORS: readonly (readonly [string, string])[] = [
 export const isRug = (i: Item | undefined): boolean => libraryItem(i?.catalogId)?.style === 'rug';
 export const rugOf = (i: Item): { pattern: RugPattern; color: string } => ({ pattern: i.rug?.pattern ?? 'border', color: i.rug?.color ?? DEFAULT_RUG_COLOR });
 
-type C3 = readonly [number, number, number];
-const rgb = (hex: string): C3 => {
+export type C3 = readonly [number, number, number];
+export const rgb = (hex: string): C3 => {
   const n = parseInt(hex.slice(1), 16) || 0;
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
-const mix = (a: C3, b: C3, t: number): C3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export const mix = (a: C3, b: C3, t: number): C3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 /** The yarns: the picked colour, one that stands out from it, and a dark one for outlines. */
 function yarns(hex: string): [C3, C3, C3] {

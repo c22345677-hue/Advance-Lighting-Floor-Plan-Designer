@@ -1,6 +1,7 @@
 // Models of the lighting gear for the camera views: each kind of fixture with its modifiers,
 // yoke and stand, grip arms and the camera on its tripod. A fixture's origin is where it sits on
 // the plan at its rigged height; it faces +z.
+import { barStands } from '../../model/backdrops';
 import type { StandKind } from '../../model/stands';
 import { ARM_BESIDE_CM, ARM_OUT_CM, FLOPPY_LEAN_DEG, flagPin, type FlagCloth } from '../../model/blacks';
 import type { LightStyle } from '../../model/emitter';
@@ -1225,6 +1226,29 @@ export function goalPost(w: number, h: number): Model {
       for (const part of standModel(h - 14, 'combo')) k.add(part.stuff, part.geometry);
       k.group([0, h, 0], [0, 0, 0], () => bigBen(k));
     });
+  return k.done();
+}
+
+/** A backdrop's light stands and the thin bar across their tops, `w` cm of paper between them; the paper itself is drawn apart. */
+export function backdropFrame(w: number, h: number): Model {
+  const k = new Kit();
+  const at = barStands(w);
+  const end = at[at.length - 1]!;
+  k.rod('black', [-end - 5, h, 0], [end + 5, h, 0], 3.2, 3.2, 16);
+  for (const x of at) {
+    const last = Math.abs(x) > end - 1;
+    // One in the middle stands behind the paper and reaches up to the bar.
+    const z = last ? 0 : 14;
+    k.group([x, 0, z], [0, 0, 0], () => {
+      for (const part of standModel(h - 9, 'light')) k.add(part.stuff === 'metal' ? 'black' : part.stuff, part.geometry);
+      // The bracket on its top: a socket with a knob, and the ring round the bar.
+      k.rod('black', [0, h - 13, 0], [0, h - 4, 0], 4.4, 4.4, 20);
+      k.rod('steel', [0, h - 8, 0], [last ? Math.sign(x) * 5 : 0, h - 8, last ? 0 : 5], 1.1);
+      if (last) k.box('black', [Math.sign(x) * 6, h - 8, 0], [2.4, 4.6, 1.4], 0.5);
+      else k.rod('black', [0, h - 5, 0], [0, h, -z], 2);
+    });
+    if (last) k.box('black', [x, h, 0], [5.4, 5.6, 5.4], 0.9);
+  }
   return k.done();
 }
 

@@ -369,6 +369,22 @@ select {
   border-radius: 4px;
 }
 
+.chroma-picks .btn {
+  flex: 1;
+  gap: 8px;
+}
+
+.chroma-picks .btn[aria-checked='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.chroma-picks i {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
 .segmented.poses {
   display: grid;
   grid-template-columns: 1fr 1fr;

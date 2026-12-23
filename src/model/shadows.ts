@@ -15,6 +15,7 @@
 //   only lights a small hot spot; pulled back it fills the frame.
 // - Heavy diffusion (216, full grid) scatters fully, so the whole lit patch glows; light ones
 //   (¼ grid, light grid) keep a hot spot and let some of the hard light straight through.
+import { backdropOf, isBackdrop } from './backdrops';
 import { flagSize } from './blacks';
 import { fabricOf } from '../library/fabrics';
 import { libraryItem } from '../library/items';
@@ -402,6 +403,9 @@ export function occluders(items: readonly Item[]): Occluder[] {
       const h = PROP_HEIGHT_CM[lib.id.replace('generic.prop.', '')] ?? 90;
       if (lib.style === 'rug') continue;
       out.push({ id: i.id, points: lib.style === 'round-table' || lib.style === 'plant' || lib.style === 'tree' || lib.style === 'stool' ? ellipse(i, w / 2, d / 2) : rect(i, w, d), heightCm: h });
+    } else if (isBackdrop(i)) {
+      const { paper, w: wide, h } = backdropOf(i);
+      if (paper) out.push({ id: i.id, points: rect(i, wide, 6), heightCm: h });
     } else if (i.kind === 'grip') {
       const cloth = fabricOf(i);
       // Nets and cucolorises take some of the light instead of stopping it (see exposure.ts).

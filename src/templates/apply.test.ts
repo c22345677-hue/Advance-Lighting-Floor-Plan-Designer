@@ -1,3 +1,4 @@
+import { CHROMA_GREEN } from '../model/backdrops';
 import { describe, expect, it } from 'vitest';
 import { aimAt } from '../model/geometry';
 import { applyTemplate } from './apply';
@@ -146,6 +147,7 @@ describe('template library', () => {
   it('green screen puts the screen on the set layer at the chosen width', () => {
     const r = applyTemplate(getTemplate('green-screen')!, { screenWidth: '900' }, { origin: { x: 0, y: 0 } });
     expect(r.setItems).toHaveLength(1);
-    expect(r.setItems[0]!.sizeCm).toEqual({ w: 900, d: 20 });
+    expect(r.setItems[0]!.sizeCm).toEqual({ w: 900, d: 12 });
+    expect(r.setItems[0]!.backdrop?.color).toBe(CHROMA_GREEN);
   });
 });

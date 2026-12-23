@@ -1,5 +1,6 @@
 // Project files: a whole project (all scenes and the cast) plus the gear list it uses, as one
 // JSON file that can be moved between devices by Drive, email or USB.
+import { BACKDROP_PATTERNS } from './backdrops';
 import { RUG_PATTERNS } from './rugs';
 import type { GearList } from './gearList';
 import type { Project } from './project';
@@ -69,6 +70,11 @@ function tidyItem(i: Item): Item | null {
   drop('onProp', isObject(it.onProp) && isText(it.onProp.to) && isPoint(it.onProp.at) && num(it.onProp.deg) && (it.onProp.side === undefined || [0, 1, 2, 3].includes(it.onProp.side)));
   drop('rug', isObject(it.rug));
   if (it.rug) it.rug = { pattern: RUG_PATTERNS.some(([p]) => p === it.rug!.pattern) ? it.rug.pattern : undefined, color: /^#[0-9a-f]{6}$/i.test(String(it.rug.color)) ? it.rug.color : undefined };
+  drop('backdrop', isObject(it.backdrop));
+  if (it.backdrop) {
+    const { pattern, color, sweepCm, bare } = it.backdrop;
+    it.backdrop = { pattern: BACKDROP_PATTERNS.some(([p]) => p === pattern) ? pattern : undefined, color: /^#[0-9a-f]{6}$/i.test(String(color)) ? color : undefined, sweepCm: num(sweepCm) ? sweepCm : undefined, bare: bare === true || undefined };
+  }
   drop('path', isObject(it.path) && listOf(it.path.points, isPoint));
   drop('blocking', isObject(it.blocking) && listOf(it.blocking.marks, isPoint) && num(it.blocking.at));
   drop('grip', isObject(it.grip));

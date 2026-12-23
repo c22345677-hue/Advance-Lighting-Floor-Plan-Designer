@@ -1,9 +1,11 @@
 // What a camera sees: everything in the scene projected into a 16:9 frame from the camera's
 // position, direction and lens (camera at eye height). Rough block shapes, nearest drawn last,
 // plus a list of gear that's in shot.
+import { add, rotate } from './geometry';
 import { headroomPitchDeg } from './framing';
 import { libraryItem } from '../library/items';
 import { flagCloth, clothHeights } from './blacks';
+import { backdropOf, barStands, isBackdrop } from './backdrops';
 import { itemLook } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
 import { WALL_HEIGHT_CM as SET_HEIGHT_CM } from './scene3d';
@@ -108,7 +110,12 @@ export function cameraFrame(cam: Item, items: readonly Item[], labelOf: (i: Item
       box(i, 'light', i.pos, Math.min(look.w, 120), h - 20, h + 15, true);
     } else if (i.kind === 'grip') {
       if (look.shape === 'stand' || look.shape === 'sandbag') box(i, 'stand', i.pos, look.shape === 'stand' ? 10 : 40, 0, look.shape === 'stand' ? 160 : 15, true);
-      else {
+      else if (isBackdrop(i)) {
+        // Meant to be seen: only its bare stands are gear in shot.
+        const { w, h, paper } = backdropOf(i);
+        if (paper) box(i, 'grip', i.pos, w, 0, h, false);
+        else for (const x of barStands(w)) box(i, 'stand', add(i.pos, rotate({ x, y: 0 }, i.rotationDeg)), 6, 0, h, true, undefined, `#${x}`);
+      } else {
         const cloth = flagCloth(i);
         const [h0, h1] = cloth ? clothHeights(cloth, SET_HEIGHT_CM) : [30, 30 + look.w];
         box(i, 'grip', i.pos, look.w, h0, h1, true);

@@ -22,6 +22,7 @@ import { itemLook, itemModifiers } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
 import { lightSource, occluders, pointInPolygon } from './shadows';
 import { poseOf } from './project';
+import { type Backdrop, backdropOf, isBackdrop } from './backdrops';
 import { isRug, rugOf, type RugPattern } from './rugs';
 import { EYES_CM, facePos, holderOf, isLying, OWN_SEAT_CM, propUnder, restCm } from './poses';
 import type { Actor, Item, Vec2 } from './types';
@@ -52,7 +53,7 @@ export interface Solid {
 /** Gear that isn't a light: cameras, stands, frames with their fabric, what holds flags up. */
 export interface Gear3D {
   id: string;
-  model: 'camera' | 'c-stand' | 'combo-stand' | 'frame' | 'flag-stand' | 'board-stand' | 'goal-post' | 'opening' | 'dolly' | 'dolly-western';
+  model: 'camera' | 'c-stand' | 'combo-stand' | 'frame' | 'flag-stand' | 'board-stand' | 'goal-post' | 'backdrop' | 'opening' | 'dolly' | 'dolly-western';
   pos: Vec2;
   rotationDeg: number;
   w: number;
@@ -160,9 +161,17 @@ export interface Rug3D {
   color: string;
 }
 
+export interface Backdrop3D extends Backdrop {
+  id: string;
+  pos: Vec2;
+  rotationDeg: number;
+}
+
 export interface Scene3D {
   solids: Solid[];
   rugs: Rug3D[];
+  /** The paper of backdrops (their stands and bar are among the props). */
+  backdrops: Backdrop3D[];
   people: Person3D[];
   lights: Light3D[];
   /** Other cameras, stands and frames. */
@@ -422,7 +431,10 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     const cloth = flagCloth(item);
     if (item.wall) kind = 'wall';
     else if (item.kind === 'set') kind = 'set';
-    else if (item.kind === 'grip') {
+    else if (isBackdrop(item)) {
+      kind = 'board';
+      h1 = backdropOf(item).h;
+    } else if (item.kind === 'grip') {
       if (cloth) {
         kind = 'flag';
         [h0, h1] = clothHeights(cloth, WALL_HEIGHT_CM);
@@ -452,13 +464,13 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       }
     }
     const fabric = item.kind === 'grip' ? fabricOf(item)?.kind : undefined;
-    const color = item.catalogId === GENERIC.greenScreen || fabric === 'green' ? '#35d868' : fabric === 'blue' ? '#2456d8' : fabric === 'bounce' ? '#f2f2ef' : (item.wall?.color ?? SOLID_COLOR[kind]);
+    const color = item.catalogId === GENERIC.greenScreen || fabric === 'green' ? '#35d868' : fabric === 'blue' ? '#2456d8' : fabric === 'bounce' ? '#f2f2ef' : isBackdrop(item) ? backdropOf(item).color : (item.wall?.color ?? SOLID_COLOR[kind]);
     const model =
       lib?.category === 'props' || kind === 'screen'
         ? { id: lib!.id.replace(/^generic\.(prop|camera)\./, ''), pos: item.pos, rotationDeg: item.rotationDeg, w: look.w, d: look.d }
         : undefined;
     solids.push({ id: o.id, kind, points: o.points, h0, h1, color, ...(model && !raised ? { model } : {}),
-      ...(cloth || (item.kind === 'grip' && look.shape === 'frame' && !lib?.id.endsWith('vflat')) ? { unseen: true } : {}) });
+      ...(cloth || isBackdrop(item) || (item.kind === 'grip' && look.shape === 'frame' && !lib?.id.endsWith('vflat')) ? { unseen: true } : {}) });
   }
 
 
@@ -560,6 +572,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     }
     else if (look.shape === 'stand') props.push({ ...at, model: libraryItem(i.catalogId)?.id.endsWith('c-stand') ? 'c-stand' : 'combo-stand', h0: 0, h1: 180, ...(i.grip?.arm === 'out' ? { armOut: true } : {}) });
     else if (isGoalPost(i)) props.push({ ...at, w: poleCm(i), model: 'goal-post', h0: 0, h1: postHeightCm(i) });
+    else if (isBackdrop(i)) props.push({ ...at, w: backdropOf(i).w, model: 'backdrop', h0: 0, h1: backdropOf(i).h });
     else if (look.shape === 'frame' && !libraryItem(i.catalogId)?.id.endsWith('vflat')) {
       // Off the floor when there's room for it, like a real frame on its stands.
       const h = Math.min(244, Math.max(60, look.w));
@@ -652,5 +665,6 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   };
 
   const rugs = items.filter(isRug).map((i): Rug3D => ({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, w: itemLook(i).w, d: itemLook(i).d, ...rugOf(i) }));
-  return { solids, rugs, people, lights, props, camera, keyLux, faces, settings: resolveExposure(cam.camera?.exposure, keyLux) };
+  const backdrops = items.filter(isBackdrop).map((i): Backdrop3D => ({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, ...backdropOf(i) })).filter((b) => b.paper);
+  return { solids, rugs, backdrops, people, lights, props, camera, keyLux, faces, settings: resolveExposure(cam.camera?.exposure, keyLux) };
 }

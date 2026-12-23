@@ -1,4 +1,4 @@
-import { GENERIC } from '../../catalog/generic';
+import { BACKDROP_ID, CHROMA_GREEN } from '../../model/backdrops';
 import type { TemplateDefinition } from '../types';
 import {
   countOption,
@@ -13,7 +13,7 @@ export const greenScreen: TemplateDefinition = {
   id: 'green-screen',
   name: 'Green screen',
   description:
-    'Subjects in front of a chroma key screen, lit evenly by a 2×1 panel each side; cameras on 50 mm, locked on the subjects.',
+    'Subjects in front of a chroma green backdrop, lit evenly by a 2×1 panel each side; cameras on 50 mm, locked on the subjects.',
   kinds: ['doc', 'narrative'],
   placeholder: true,
   options: [
@@ -22,7 +22,7 @@ export const greenScreen: TemplateDefinition = {
     {
       type: 'select',
       key: 'screenWidth',
-      label: 'Screen width',
+      label: 'Backdrop width',
       default: '600',
       choices: [
         { value: '300', label: '3 m' },
@@ -59,11 +59,12 @@ export const greenScreen: TemplateDefinition = {
     return {
       setItems: [
         {
-          kind: 'set',
-          catalogId: GENERIC.greenScreen,
+          kind: 'grip',
+          catalogId: BACKDROP_ID,
           pos: screen,
           rotationDeg: 0,
-          sizeCm: { w: width, d: 20 },
+          sizeCm: { w: width, d: 12 },
+          backdrop: { color: CHROMA_GREEN, sweepCm: 120 },
           label: 'Green screen',
         },
       ],

@@ -2,6 +2,7 @@
 // side with the open space on the side they look towards. Someone facing the lens is centred, and
 // so is anyone in front of a green or blue screen, or whose camera is set to centre them.
 import { GENERIC } from '../catalog/generic';
+import { isChroma } from './backdrops';
 import { fabricById } from '../library/fabrics';
 import { aimAt } from './geometry';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
@@ -19,7 +20,7 @@ const diff = (a: number, b: number) => ((((a - b) % 360) + 540) % 360) - 180;
 const isKeyScreen = (i: Item) => {
   if (i.hidden) return false;
   const fabric = fabricById(i.grip?.fabric)?.kind;
-  return i.catalogId === GENERIC.greenScreen || fabric === 'green' || fabric === 'blue';
+  return i.catalogId === GENERIC.greenScreen || isChroma(i) || fabric === 'green' || fabric === 'blue';
 };
 
 /** Which way someone faces: at whoever they look at, else as they're turned. */

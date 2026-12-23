@@ -41,8 +41,9 @@ import { CameraView } from './CameraView';
 import { beamDegOf, displayLabel, itemName, meterName } from './PlanCanvas';
 import { BOARD_WIDTH_CM, isResizableBoard } from '../model/scale';
 import { isGoalPost, offPole, poleCm, POLE_CM, POST_HEIGHT_CM, postHeightCm } from '../model/goalPost';
+import { BACKDROP_COLORS, BACKDROP_PATTERNS, backdropOf, backdropPicture, type BackdropPattern, BAR_HEIGHT_CM, CHROMA_BLUE, CHROMA_GREEN, isBackdrop, PAPER_CM, SWEEP_CM } from '../model/backdrops';
 import { isRug, RUG_COLORS, RUG_PATTERNS, rugOf, type RugPattern } from '../model/rugs';
-import { rugCanvas } from './RugShape';
+import { pictureCanvas, rugCanvas } from './RugShape';
 import { isLying, offProp, propUnder, takePose } from '../model/poses';
 import { gripStands, lightWeightKg, STAND_NAME, standKind } from '../model/stands';
 import { BlackPreview } from './BlackPreview';
@@ -291,6 +292,7 @@ export function Inspector(props: Props) {
         </Section>
       )}
       {isGoalPost(item) && <GoalPostSection item={item} sceneItems={sceneItems} onUpdate={onUpdate} onSlideEnd={props.onSlideEnd} />}
+      {isBackdrop(item) && <BackdropSection item={item} onUpdate={onUpdate} onSlideEnd={props.onSlideEnd} />}
       {comesWith && (
         <Section title="Stand">
           <p className="hint-text">{comesWith.count === 2 ? 'Comes with two combo stands, one at each side.' : 'Comes with a C-stand.'}</p>
@@ -1512,6 +1514,63 @@ function RugSection({ item, onUpdate }: Pick<Props, 'item' | 'onUpdate'>) {
 
 function RugThumb({ pattern, color }: { pattern: RugPattern; color: string }) {
   const src = useMemo(() => rugCanvas({ pattern, color, w: 150, d: 110 }, 150).toDataURL(), [pattern, color]);
+  return <img src={src} alt="" />;
+}
+
+/** A backdrop's paper: key colours at one tap, pattern, colour, and how big it hangs. */
+function BackdropSection({ item, onUpdate, onSlideEnd }: Pick<Props, 'item' | 'onUpdate' | 'onSlideEnd'>) {
+  const { pattern, color, paper, w, h, sweep } = backdropOf(item);
+  const set = (p: Partial<NonNullable<Item['backdrop']>>, slide?: string) => onUpdate({ backdrop: { ...item.backdrop, ...p } }, slide);
+  const ends = { onPointerUp: onSlideEnd, onBlur: onSlideEnd };
+  const slider = (name: string, [min, max]: readonly [number, number], value: number, onCm: (cm: number) => void, stepCm = 10) => (
+    <label className="field">
+      <span className="field-label">{name}</span>
+      <span className="spot-flood">
+        <input type="range" aria-label={name} min={min} max={max} step={stepCm} value={value} onChange={(e) => onCm(Number(e.target.value))} {...ends} />
+        <span className="num spot-deg">{dist(value)}</span>
+      </span>
+    </label>
+  );
+  return (
+    <Section title="Backdrop">
+      <label className="check-row">
+        <input type="checkbox" id="backdrop-paper" checked={paper} onChange={(e) => set({ bare: e.target.checked ? undefined : true })} />
+        <span>Paper on the bar</span>
+      </label>
+      {paper && (
+        <>
+          <div className="btn-row chroma-picks" role="radiogroup" aria-label="Chroma key">
+            {([['Chroma green', CHROMA_GREEN], ['Chroma blue', CHROMA_BLUE]] as const).map(([name, c]) => (
+              <button key={c} className="btn" role="radio" aria-checked={pattern === 'plain' && color === c} onClick={() => set({ pattern: 'plain', color: c })}>
+                <i style={{ background: c }} />
+                {name}
+              </button>
+            ))}
+          </div>
+          <div className="field top">
+            <span className="field-label">Colour</span>
+            <Paints label="Backdrop colour" custom="Custom backdrop colour" colors={BACKDROP_COLORS} value={color} onPick={(c, slide) => set({ color: c }, slide ? 'backdrop-color' : undefined)} />
+          </div>
+          <div className="rug-patterns" role="radiogroup" aria-label="Backdrop pattern">
+            {BACKDROP_PATTERNS.map(([p, name]) => (
+              <button key={p} role="radio" aria-checked={pattern === p} onClick={() => set({ pattern: p })}>
+                <BackdropThumb pattern={p} color={color} />
+                {name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {slider(paper ? 'Paper width' : 'Bar width', PAPER_CM, w, (cm) => onUpdate({ sizeCm: { w: cm, d: itemLook(item).d } }, 'paperwidth'), 1)}
+      {slider('Height', BAR_HEIGHT_CM, h, (cm) => onUpdate({ grip: { ...item.grip, heightCm: cm } }, 'barheight'))}
+      {paper && slider('Out on the floor', SWEEP_CM, sweep, (cm) => set({ sweepCm: cm }, 'sweep'))}
+      <p className="hint-text">Two light stands with a bar between them. The bar only holds the paper: lights don&rsquo;t snap to it.</p>
+    </Section>
+  );
+}
+
+function BackdropThumb({ pattern, color }: { pattern: BackdropPattern; color: string }) {
+  const src = useMemo(() => pictureCanvas(backdropPicture({ pattern, color }, 190, 140, 150)).toDataURL(), [pattern, color]);
   return <img src={src} alt="" />;
 }
 

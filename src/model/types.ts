@@ -91,7 +91,7 @@ export interface Item {
   /** Frames: the fabric stretched on it (see library/fabrics.ts). */
   /** Grip: the fabric in a frame; for a stand from the catalogue, which one it is. */
   grip?: { fabric?: string; standId?: string;
-    /** Goal posts: how high the pole is. */
+    /** Goal posts and backdrops: how high the pole is. */
     heightCm?: number;
     /** Flags: their size (see blacks.ts), how the cloth is turned on its stand, and whether a floppy's flap hangs open (it does unless this is false). */
     size?: string;
@@ -105,6 +105,8 @@ export interface Item {
   pose?: Pose;
   /** Rugs: their pattern and main colour (see rugs.ts). */
   rug?: { pattern?: import('./rugs').RugPattern; color?: string };
+  /** Backdrops (see backdrops.ts): pattern and colour, how far the paper runs out over the floor, or no paper at all. */
+  backdrop?: { pattern?: import('./backdrops').BackdropPattern; color?: string; sweepCm?: number; bare?: boolean };
   /** People: the prop they're on (see poses.ts): where on it, in its own frame; which way it was
    *  turned; and the edge they sit on. */
   onProp?: { to: string; at: Vec2; deg: number; side?: number };

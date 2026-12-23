@@ -27,6 +27,7 @@ import { isOpening, libraryItem } from '../library/items';
 import { itemFixture, itemLook, standById } from '../model/gear';
 import { frameAimDeg } from '../model/framing';
 import { dragToPole } from '../model/goalPost';
+import { backdropOf, BAR_PAST_CM, barStands, isBackdrop } from '../model/backdrops';
 import { isRug, rugOf } from '../model/rugs';
 import { RugShape } from './RugShape';
 import { dragToProp, facePos, isLying } from '../model/poses';
@@ -2842,6 +2843,7 @@ export function drawLayer(i: Item): number {
   const shape = itemLook(i).shape;
   if (shape === 'note-area') return 0;
   if (isRug(i)) return 0.5; // everything stands on it
+  if (isBackdrop(i)) return 0.4; // and on its paper
   if (i.wall) return 1;
   if (i.inWall) return 2;
   if (i.kind === 'note') return 9;
@@ -3048,6 +3050,23 @@ export function ItemShape({
           ))}
         </>
       );
+    case 'backdrop': {
+      // The paper out on the floor, the roll over it, and the bar from stand to stand.
+      const b = backdropOf(item);
+      const half = b.w / 2;
+      const end = half + BAR_PAST_CM + 5;
+      const fill = muted ? c.grip : b.color;
+      return (
+        <>
+          {b.paper && b.sweep > 0 && <Rect x={-half} y={0} width={b.w} height={b.sweep} fill={fill} opacity={muted ? 0.25 : 0.55} stroke="#000" strokeWidth={1} />}
+          {barStands(b.w).map((x) => (
+            <PlanStand key={x} x={x} y={Math.abs(x) > half ? 0 : -14} r={45} color={STAND_GREY} />
+          ))}
+          <Rect x={-end} y={-2} width={end * 2} height={4} cornerRadius={2} fill={c.grip} />
+          {b.paper && <Rect x={-half} y={-6} width={b.w} height={12} cornerRadius={2} fill={fill} stroke={c.label} strokeWidth={1.2} />}
+        </>
+      );
+    }
     case 'mirror': {
       // Mirror board seen edge on: the silvered face at the front (it reflects that way), dark back.
       const t = Math.max(d, 4);

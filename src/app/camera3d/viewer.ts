@@ -47,17 +47,19 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import { PassPostProcess } from '@babylonjs/core/PostProcesses/passPostProcess';
+import { backdropPicture, REPEAT_CM, ROLL_CM } from '../../model/backdrops';
 import { rugPicture } from '../../model/rugs';
 import { WALL_COLORS } from '../../model/walls';
-import { FLOOR, type Camera3D, type Gear3D, type Light3D, type Person3D, type Rug3D, type Scene3D, type Solid } from '../../model/scene3d';
+import { FLOOR, type Backdrop3D, type Camera3D, type Gear3D, type Light3D, type Person3D, type Rug3D, type Scene3D, type Solid } from '../../model/scene3d';
 import { headAt, humanParts, lookOf, onNeck, partKey, poseKey, whenSculpted, type Look, type Part } from './human';
 import type { HairStyle } from './hair';
-import { cutShine, lightSpread, SHADOW_FAR, SHADOW_NEAR, trueSoftShadows } from './softShadows';
+import { cutShine, lightSpread, SHADOW_FAR, SHADOW_NEAR, skipShadows, trueSoftShadows } from './softShadows';
 import { isWaiting, leave, takeTurn } from './pace';
 import { hairMaterial } from './hairMaterial';
 import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
-import { boardStand, cameraModel, cStand, fixtureModel, dollyModel, flagStand, frameModel, goalPost, gripHead, pipeClamp, sandbag, standModel } from './gear3d';
+import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
+import { backdropFrame, boardStand, cameraModel, cStand, fixtureModel, dollyModel, flagStand, frameModel, goalPost, gripHead, pipeClamp, sandbag, standModel } from './gear3d';
 import { propModel } from './furniture3d';
 import { openingModel } from './openings3d';
 import { luxOf } from '../../model/cameraExposure';
@@ -85,8 +87,8 @@ export interface Quality {
 }
 
 export const QUALITY: Record<'high' | 'low', Quality> = {
-  high: { scale: 1, shadowMap: 1024, shadowLights: 4, softShadows: true, maxLights: 8, samples: 4, hazeRatio: 0.5, hazeSteps: 40, hazeLights: 4, depthMap: 256, coarse: false },
-  low: { scale: 0.75, shadowMap: 512, shadowLights: 2, softShadows: false, maxLights: 4, samples: 1, hazeRatio: 0.34, hazeSteps: 20, hazeLights: 3, depthMap: 128, coarse: true },
+  high: { scale: 1, shadowMap: 1024, shadowLights: 4, softShadows: true, maxLights: 8, samples: 4, hazeRatio: 0.5, hazeSteps: 24, hazeLights: 4, depthMap: 256, coarse: false },
+  low: { scale: 0.75, shadowMap: 512, shadowLights: 2, softShadows: false, maxLights: 4, samples: 1, hazeRatio: 0.34, hazeSteps: 14, hazeLights: 3, depthMap: 128, coarse: true },
 };
 
 /** Exposure: a mid-grey surface lit by the key renders mid-grey. */
@@ -189,33 +191,49 @@ const NOISE = `float rand1(vec2 p) {
 float grain(vec2 p) { return rand1(p) + rand1(p + 61.7) - 1.0; }`;
 
 const hazeShader = () => {
+  // Each light in turn, only along the stretch of the ray that's inside its beam. The steps are as
+  // far apart as over the whole ray, so a narrow beam takes a few and one that's missed none.
   const per = Array.from({ length: MAX_HAZE_LIGHTS }, (_, k) => `
-    if (${k} < count) {
-      float t = near[${k}] + gap[${k}] * tan(mix(from[${k}], to[${k}], (float(s) + jitter) / steps));
-      vec3 L = camPos + rd * t - lp[${k}];
-      float d = length(L);
-      vec3 l = L / max(d, 1e-3);
-      float cone = lcone[${k}].x < -1.5 ? 1.0 : smoothstep(lcone[${k}].x, lcone[${k}].y, dot(l, ldir[${k}]));
-      if (cone > 0.0) {
-        float vis = 1.0;
-        if (lshadow[${k}] > 0.5) {
-          vec4 q = lvp[${k}] * vec4(lp[${k}] + L, 1.0);
-          if (q.w > 0.0) {
-            vec2 uv = q.xy / q.w * 0.5 + 0.5;
-            if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
-              float sd = unpackDepth(texture2D(ld${k}, uv)) * lfar[${k}];
-              vis = d < sd + 0.06 ? 1.0 : 0.0;
+  if (${k} < count) {
+    vec3 c = camPos - lp[${k}];
+    float near = -dot(c, rd);
+    // (Never quite nothing: a light has some size.)
+    float gap = length(vec2(length(c + rd * near), 0.2));
+    float whole = atan((dist - near) / gap) - atan(-near / gap);
+    vec2 reach = lcone[${k}].x < -1.5 ? vec2(0.0, dist) : inBeam(c, rd, ldir[${k}], lcone[${k}].x, dist);
+    if (reach.y > reach.x) {
+      float from = atan((reach.x - near) / gap);
+      float span = atan((reach.y - near) / gap) - from;
+      float n = clamp(ceil(steps * span / whole), 4.0, steps);
+      float sum = 0.0;
+      for (int s = 0; s < 64; s++) {
+        if (float(s) >= n) break;
+        float t = near + gap * tan(from + span * (float(s) + jitter) / n);
+        vec3 L = c + rd * t;
+        float d = length(L);
+        vec3 l = L / max(d, 1e-3);
+        float seen = lcone[${k}].x < -1.5 ? 1.0 : smoothstep(lcone[${k}].x, lcone[${k}].y, dot(l, ldir[${k}]));
+        if (seen > 0.0) {
+          if (lshadow[${k}] > 0.5) {
+            vec4 q = lvp[${k}] * vec4(lp[${k}] + L, 1.0);
+            if (q.w > 0.0) {
+              vec2 uv = q.xy / q.w * 0.5 + 0.5;
+              if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
+                float sd = unpackDepth(texture2D(ld${k}, uv)) * lfar[${k}];
+                seen *= d < sd + 0.06 ? 1.0 : 0.0;
+              }
+              // Barn doors: nothing gets past them.
+              vec4 cut = smoothstep(vec4(-0.02), vec4(0.02), vec4(ldoor[${k}].x - q.y / q.w, ldoor[${k}].y - q.x / q.w, ldoor[${k}].z + q.y / q.w, ldoor[${k}].w + q.x / q.w));
+              seen *= cut.x * cut.y * cut.z * cut.w;
             }
-            // Barn doors: nothing gets past them.
-            vec4 cut = smoothstep(vec4(-0.02), vec4(0.02), vec4(ldoor[${k}].x - q.y / q.w, ldoor[${k}].y - q.x / q.w, ldoor[${k}].z + q.y / q.w, ldoor[${k}].w + q.x / q.w));
-            vis *= cut.x * cut.y * cut.z * cut.w;
           }
+          float g = 1.0 + G * G + 2.0 * G * dot(l, rd);
+          sum += seen * exp(-density * t) / (g * sqrt(g));
         }
-        float ct = dot(l, -rd);
-        float hg = (1.0 - G * G) / (12.566 * pow(1.0 + G * G - 2.0 * G * ct, 1.5));
-        acc += lcol[${k}] * (cone * vis * hg * exp(-density * t) * (to[${k}] - from[${k}]) / gap[${k}]);
       }
-    }`).join('');
+      acc += lcol[${k}] * (sum * span / (gap * n));
+    }
+  }`).join('');
   return `precision highp float;
 varying vec2 vUV;
 uniform sampler2D camDepth;
@@ -238,32 +256,36 @@ uniform float exposure;
 const float G = 0.35;
 ${PACK}
 ${NOISE}
+/** Where a ray (from c, seen from the light, along rd) runs inside a beam round v whose edge is at cosine e. */
+vec2 inBeam(vec3 c, vec3 rd, vec3 v, float e, float end) {
+  float D = dot(rd, v);
+  float C = dot(c, v);
+  float a = D * D - e * e;
+  if (abs(a) < 1e-5) a = a < 0.0 ? -1e-5 : 1e-5;
+  float b = D * C - e * e * dot(rd, c);
+  float h = b * b - a * (C * C - e * e * dot(c, c));
+  if (h <= 0.0) return a < 0.0 ? vec2(0.0) : vec2(0.0, end);
+  h = sqrt(h);
+  float t0 = (-b - h) / a;
+  float t1 = (-b + h) / a;
+  if (a < 0.0) {
+    // Crosses it (t1 first); behind the light it's the mirror image of the beam.
+    if (C + D * 0.5 * (t0 + t1) <= 0.0) return vec2(0.0);
+    return vec2(max(0.0, t1), min(end, t0));
+  }
+  return D > 0.0 ? vec2(max(0.0, t1), end) : vec2(0.0, min(end, t0));
+}
 void main(void) {
   vec4 f = invViewProj * vec4(vUV * 2.0 - 1.0, 1.0, 1.0);
   vec3 rd = normalize(f.xyz / f.w - camPos);
   float dist = min(unpackDepth(texture2D(camDepth, vUV)) * camFar, 40.0);
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   vec3 acc = vec3(0.0);
-  // Per light: where along the ray it's nearest, how far off it passes, and the angles the ray spans.
-  float near[${MAX_HAZE_LIGHTS}];
-  float gap[${MAX_HAZE_LIGHTS}];
-  float from[${MAX_HAZE_LIGHTS}];
-  float to[${MAX_HAZE_LIGHTS}];
-  for (int k = 0; k < ${MAX_HAZE_LIGHTS}; k++) {
-    vec3 c = lp[k] - camPos;
-    near[k] = dot(c, rd);
-    // (Never quite nothing: a light has some size.)
-    gap[k] = length(vec2(length(c - rd * near[k]), 0.2));
-    from[k] = atan(-near[k] / gap[k]);
-    to[k] = atan((dist - near[k]) / gap[k]);
-  }
-  for (int s = 0; s < 64; s++) {
-    if (float(s) >= steps) break;
-    ${per}
-  }
+  ${per}
+  acc *= (1.0 - G * G) / 12.566;
   // Exposed, tone-mapped and gamma-encoded here: the pass is stored in 8 bits, and encoded
   // like this its dark gradients don't band.
-  gl_FragColor = vec4(pow(1.0 - exp(-acc / steps * density * exposure), vec3(1.0 / 2.2)) + grain(gl_FragCoord.xy) / 255.0, 1.0);
+  gl_FragColor = vec4(pow(1.0 - exp(-acc * density * exposure), vec3(1.0 / 2.2)) + grain(gl_FragCoord.xy) / 255.0, 1.0);
 }`;
 };
 
@@ -357,6 +379,8 @@ function lightUp(dir: Vector3): Vector3 {
 }
 
 export class CameraViewer {
+  /** How sharp the last view found this device can draw while moving: the next one starts there. */
+  private static known = 1;
   private engine: Engine;
   private scene: Scene;
   private camera: FreeCamera;
@@ -385,7 +409,10 @@ export class CameraViewer {
     this.engine.setHardwareScalingLevel(1 / this.sharpest());
     trueSoftShadows();
     cutShine();
+    skipShadows();
     const scene = (this.scene = new Scene(this.engine));
+    // Nearest first: what's behind something is then never coloured in.
+    scene.setRenderingOrder(0, RenderingGroup.frontToBackSortCompare);
     scene.skipPointerMovePicking = true;
     scene.imageProcessingConfiguration.toneMappingEnabled = true;
     scene.imageProcessingConfiguration.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
@@ -428,29 +455,44 @@ export class CameraViewer {
       e.setFloat2('texel', 1 / Math.max(1, this.hazePass.width), 1 / Math.max(1, this.hazePass.height));
     };
 
+    if (typeof IntersectionObserver !== 'undefined') {
+      this.sight = new IntersectionObserver((e) => (this.inSight = e[e.length - 1]!.isIntersecting));
+      this.sight.observe(canvas);
+    }
     // Kept shadow maps are gone after the graphics chip was reset: draw them again.
     this.engine.onContextRestoredObservable.add(() => {
       this.holdShadows(false);
       this.dirty = true;
     });
     this.engine.runRenderLoop(() => {
-      if (this.follow()) this.dirty = true;
+      if (this.follow()) this.glided = true;
       this.pace();
-      if (!this.dirty && this.scene.isReady()) return;
+      const since = performance.now() - this.drawn;
+      // Exposure easing over needs no more than some 30 pictures a second, a view scrolled out of sight only a few.
+      if (!this.dirty && (!this.glided || since < 28) && this.scene.isReady()) return;
+      if (!this.inSight && since < 400) return;
+      this.drawn = performance.now();
+      this.glided = false;
       this.scene.render();
       this.ready = this.scene.isReady();
       this.dirty = !this.ready;
     });
   }
+  /** The exposure moved on since the last picture. */
+  private glided = false;
+  private drawn = -1e9;
+  private inSight = true;
+  private sight: IntersectionObserver | undefined;
+
   /** Pixels drawn per pixel of the page when nothing moves. */
   private sharpest = () => Math.min(2, window.devicePixelRatio || 1) * this.q.scale;
 
-  // While the camera moves, a device that can't keep up draws a little less sharply, and in full
-  // again as soon as it rests. The shapes stay as they are.
+  // While the camera or something in the scene moves, a device that can't keep up draws a little less
+  // sharply, and in full again as soon as it rests. The shapes stay as they are.
   private movedAt = -1e9;
   /** How sharp it's drawing now, and how sharp this device can while moving (1: in full). */
   private sharp = 1;
-  private canDo = 1;
+  private canDo = CameraViewer.known;
   private lastTick = 0;
   private ticks: number[] = [];
   /** Frame time before the last step down, to see whether it helped; false once it's known not to. */
@@ -461,23 +503,33 @@ export class CameraViewer {
     this.lastTick = now;
     if (now - this.movedAt > 250) {
       this.ticks.length = 0;
-      if (this.sharp !== 1) this.sharpen(1);
+      this.rest();
       return;
     }
+    this.moving = true;
     if (this.sharp !== this.canDo) this.sharpen(this.canDo);
     // (The frames right after a change of size don't count.)
-    if (this.ticks.push(took) < 14) return;
-    const ms = this.ticks.slice(4).sort((a, b) => a - b)[5]!;
+    if (this.ticks.push(took) < 9) return;
+    const ms = this.ticks.slice(2).sort((a, b) => a - b)[3]!;
     this.ticks.length = 0;
     if (this.before === false) return;
     if (this.before && ms > this.before * 0.93) {
       // Fewer pixels didn't help, so they aren't what's slow.
       this.canDo = Math.min(1, this.canDo / 0.8);
       this.before = false;
-    } else if (ms > 24 && this.canDo > 0.55) {
+    } else if (ms > 24 && this.canDo * this.sharpest() > 0.8 && this.canDo > 0.45) {
       this.before = ms;
       this.canDo *= 0.8;
     } else this.before = null;
+    CameraViewer.known = this.canDo;
+  }
+  /** Things are moving, so it may be drawing less finely. */
+  private moving = false;
+  /** Back to the full picture. */
+  private rest() {
+    if (this.moving) this.dirty = true;
+    this.moving = false;
+    if (this.sharp !== 1) this.sharpen(1);
   }
   private sharpen(k: number) {
     this.sharp = k;
@@ -943,13 +995,12 @@ export class CameraViewer {
     return true;
   }
 
-  /** A rug lying on the floor, `h` cm thick. */
-  private rug(r: Rug3D, w: number, d: number, h: number, root: TransformNode, add: (m: Mesh) => void) {
-    const pic = rugPicture(r, w, d, this.q.coarse ? 384 : 768);
+  /** Matt stuff with a picture on it, the piece's own. */
+  private pictured(name: string, pic: { width: number; height: number; data: Uint8ClampedArray }, wrap: number): PBRMaterial {
     const t = RawTexture.CreateRGBATexture(new Uint8Array(pic.data.buffer), pic.width, pic.height, this.scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
-    t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE;
+    t.wrapU = t.wrapV = wrap;
     t.anisotropicFilteringLevel = 16;
-    const m = new PBRMaterial(`${r.id}-pile`, this.scene);
+    const m = new PBRMaterial(name, this.scene);
     m.albedoTexture = t;
     m.roughness = 1;
     m.metallic = 0;
@@ -958,8 +1009,44 @@ export class CameraViewer {
     m.maxSimultaneousLights = this.q.maxLights;
     this.piece!.mats.push(m);
     m.onDisposeObservable.addOnce(() => t.dispose());
+    return m;
+  }
+
+  /** The paper of a backdrop: the roll, the drop and what lies on the floor. */
+  private backdrop(b: Backdrop3D, root: TransformNode, solid: (m: Mesh) => void, loose: (m: Mesh) => void) {
+    const { pattern, color, w, h, sweep } = b;
+    const long = h + sweep;
+    // A pattern repeats at its real size, a glow fills the whole paper.
+    const [cw, ch] = pattern === 'glow' ? [w, long] : [REPEAT_CM, REPEAT_CM];
+    const shape = paper(w, h, sweep, cw, ch);
+    const mesh = this.fromGeometry(b.id, shape);
+    if (pattern === 'plain') {
+      mesh.material = this.paint(color);
+    } else {
+      const px = pattern === 'glow' ? 192 : this.q.coarse ? 512 : 1024;
+      const pic = this.model(`backdrop ${pattern} ${color} ${px} ${pattern === 'glow' ? `${w} ${long}` : ''}`, () => backdropPicture({ pattern, color }, cw, ch, px));
+      mesh.material = this.pictured(`${b.id}-paper`, pic, pattern === 'glow' ? Texture.CLAMP_ADDRESSMODE : Texture.WRAP_ADDRESSMODE);
+    }
+    loose(mesh);
+    mesh.parent = this.nodeAt(b.id, W(b.pos, 0), rad(b.rotationDeg), root);
+    // What casts its shadow has no normals: shadows are drawn from shapes shrunk along them, and on
+    // something this thin that would bring its back in front of its front, all in its own shadow.
+    const cast = new Mesh(`${b.id}-cast`, this.scene);
+    const vd = new VertexData();
+    vd.positions = shape.positions;
+    vd.indices = shape.indices;
+    vd.applyToMesh(cast);
+    cast.layerMask = 0;
+    cast.material = this.mat('#ffffff', 0.9);
+    solid(cast);
+    cast.parent = mesh.parent;
+  }
+
+  /** A rug lying on the floor, `h` cm thick. */
+  private rug(r: Rug3D, w: number, d: number, h: number, root: TransformNode, add: (m: Mesh) => void) {
+    const pic = rugPicture(r, w, d, this.q.coarse ? 384 : 768);
     const mesh = this.fromGeometry(r.id, slab(w / 100, h / 100, d / 100));
-    mesh.material = m;
+    mesh.material = this.pictured(`${r.id}-pile`, pic, Texture.CLAMP_ADDRESSMODE);
     add(mesh);
     mesh.parent = this.nodeAt(r.id, W(r.pos, 0), rad(r.rotationDeg), root);
   }
@@ -978,6 +1065,7 @@ export class CameraViewer {
       frame: () => frameModel(w, h1 - h0, h0, fabric, p.stands),
       'board-stand': () => boardStand(w, h0, h1),
       'goal-post': () => goalPost(w, h1),
+      backdrop: () => backdropFrame(w, h1),
       'flag-stand': () => flagStand(p.cloth!, h0, h1),
       opening: () => openingModel(p.opening!, h0, h1),
     }[p.model];
@@ -1065,6 +1153,7 @@ export class CameraViewer {
     if (plan !== this.plan || !this.desc) {
       this.plan = plan;
       if (!this.desc) return this.update(d);
+      this.movedAt = performance.now();
       return takeTurn(this, () => this.update(d));
     }
     // Still waiting for its turn with an older plan that's now the newest again.
@@ -1237,6 +1326,13 @@ export class CameraViewer {
         n.rotation.y = rad(r.rotationDeg);
       });
     });
+    for (const b of d.backdrops) {
+      const { id, pos, rotationDeg, ...is } = b;
+      keep(`backdrop ${id}`, JSON.stringify(is), (root) => this.backdrop(b, root, solid, loose)).root.getChildTransformNodes(true).forEach((n) => {
+        n.position = W(pos, 0);
+        n.rotation.y = rad(rotationDeg);
+      });
+    }
     for (const p of d.people) {
       const st = p.seated;
       keep(`person ${p.id}`, `${JSON.stringify(p)} ${this.grain(p)}`, (root) => this.person(p, add, root));
@@ -1300,7 +1396,7 @@ export class CameraViewer {
     // Everything solid casts shadows and shows in the depth maps. A light's map is only drawn
     // again when something solid or the light itself changed.
     const solids = all.flatMap((p) => p.solids);
-    const casts = all.filter((p) => p.solids.length).map((p) => p.key || Math.random()).join('|') + camerasAt;
+    const casts = all.filter((p) => p.solids.length).map((p) => p.key || Math.random()).join('|') + camerasAt + JSON.stringify(d.backdrops.map((b) => [b.pos, b.rotationDeg]));
     for (const l of ranked) {
       const e = this.lights.get(l.id)!;
       const map = e.shadow?.getShadowMap();
@@ -1396,10 +1492,11 @@ export class CameraViewer {
         shadow.useContactHardeningShadow = true;
         shadow.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
       } else {
-        // Phones: a blurred shadow map, wider for softer light.
-        shadow.useBlurExponentialShadowMap = true;
-        shadow.blurKernel = Math.round(8 + soft * 28);
-        shadow.depthScale = 50;
+        // Phones: a blurred shadow map, wider for softer light. (The "close" kind: with the plain one
+        // a surface shades itself, and everything a soft light falls on comes out far too dark.)
+        shadow.useBlurCloseExponentialShadowMap = true;
+        shadow.blurKernel = Math.round(5 + soft * 17);
+        shadow.depthScale = 300;
       }
     }
     const e = { light, shadow, key };
@@ -1472,7 +1569,8 @@ export class CameraViewer {
     e.setFloat('camFar', FAR);
     e.setInt('count', beams.length);
     e.setFloat('density', this.haze * HAZE_PER_M);
-    e.setFloat('steps', this.q.hazeSteps);
+    // (A few less while things move: the eye can't tell then.)
+    e.setFloat('steps', this.moving ? this.q.hazeSteps * 0.6 : this.q.hazeSteps);
     e.setFloat('exposure', this.exposure * HAZE_GAIN);
     const lp: number[] = [];
     const ldir: number[] = [];
@@ -1514,14 +1612,14 @@ export class CameraViewer {
   /** The picture as a PNG data URL (for saving the camera's view). */
   snapshot(): string {
     this.arrive();
-    if (this.sharp !== 1) this.sharpen(1);
+    this.rest();
     this.scene.render();
     return this.canvas.toDataURL('image/png');
   }
 
   /** The scene is loaded and what's shown is up to date. */
   get settled(): boolean {
-    return !!this.desc && !isWaiting(this) && !this.later && !this.soon && !this.pending && !this.dirty && !this.gliding() && this.sharp === 1 && this.scene.isReady();
+    return !!this.desc && !isWaiting(this) && !this.later && !this.soon && !this.pending && !this.dirty && !this.glided && !this.gliding() && this.sharp === 1 && !this.moving && this.scene.isReady();
   }
 
   /** The picture at any size (16:9), whatever size the view is on screen. */
@@ -1534,6 +1632,7 @@ export class CameraViewer {
       if (this.desc) this.placeCamera(this.desc);
     };
     this.arrive();
+    this.rest();
     try {
       this.engine.setSize(out.width, out.height);
       fit();
@@ -1549,6 +1648,7 @@ export class CameraViewer {
 
   dispose() {
     leave(this);
+    this.sight?.disconnect();
     clearTimeout(this.later);
     clearTimeout(this.soon);
     clearTimeout(this.landing);
@@ -1602,6 +1702,68 @@ function slab(w: number, h: number, d: number): Geometry {
   return { positions: new Float32Array(positions), normals: new Float32Array(normals), uvs: new Float32Array(uvs), indices: new Uint32Array(indices) };
 }
 
+/**
+ * A backdrop's paper, cm in, metres out: round the roll on the bar, down behind it, and in a curve out
+ * over the floor (towards -z). Its picture repeats every `cw` × `ch` cm from the top left as seen.
+ */
+function paper(w: number, h: number, sweep: number, cw: number, ch: number): Geometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const R = ROLL_CM;
+  /** A strip across the width through points [y, z, normal y, normal z, how far along the paper]. */
+  const strip = (pts: [number, number, number, number, number][], back: boolean) => {
+    const from = positions.length / 3;
+    for (const [y, z, ny, nz, s] of pts)
+      for (const x of [-w / 2, w / 2]) {
+        const out = back ? -0.15 : 0;
+        positions.push(x / 100, (y + ny * out) / 100, (z + nz * out) / 100);
+        normals.push(0, back ? -ny : ny, back ? -nz : nz);
+        uvs.push((x + w / 2) / cw, s / ch);
+      }
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const a = from + k * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  };
+  const roll: [number, number, number, number, number][] = [];
+  for (let k = 0; k <= 32; k++) {
+    const a = (k / 32) * 2 * Math.PI;
+    roll.push([h + R * Math.cos(a), -R * Math.sin(a), Math.cos(a), -Math.sin(a), (a * R) % ch]);
+  }
+  strip(roll, false);
+  // Its ends.
+  for (const side of [-1, 1]) {
+    const c = positions.length / 3;
+    positions.push((side * w) / 200, h / 100, 0);
+    normals.push(side, 0, 0);
+    uvs.push(0, 0);
+    for (let k = 0; k <= 32; k++) {
+      const a = (k / 32) * 2 * Math.PI;
+      positions.push((side * w) / 200, (h + R * Math.cos(a)) / 100, (-R * Math.sin(a)) / 100);
+      normals.push(side, 0, 0);
+      uvs.push(0, 0);
+      if (k) indices.push(c, c + k, c + k + 1);
+    }
+  }
+  const low = 0.5;
+  const r = Math.min(45, sweep);
+  const sheet: [number, number, number, number, number][] = [[h, R, 0, -1, 0]];
+  if (r < 1) sheet.push([low, R, 0, -1, h]);
+  else {
+    for (let k = 0; k <= 14; k++) {
+      const a = ((k / 14) * Math.PI) / 2;
+      sheet.push([low + r - r * Math.sin(a), R - r + r * Math.cos(a), Math.sin(a), -Math.cos(a), h - r + r * a]);
+    }
+    if (sweep > r) sheet.push([low, R - sweep, 1, 0, h - r + (r * Math.PI) / 2 + sweep - r]);
+  }
+  strip(sheet, false);
+  strip(sheet, true);
+  outward(positions, normals, indices);
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals), uvs: new Float32Array(uvs), indices: new Uint32Array(indices) };
+}
+
 function caster(parts: Part[]): Geometry {
   const use = parts.filter((q) => q.kind !== 'eye');
   const count = use.reduce((a, q) => a + q.geometry.positions.length, 0);
@@ -1621,6 +1783,14 @@ function caster(parts: Part[]): Geometry {
     t += g.indices.length;
   }
   return { positions, normals, indices };
+}
+
+/** The engine draws a triangle from the side it runs clockwise on: that has to be the outside. */
+function outward(positions: number[], normals: number[], indices: number[]) {
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => Vector3.FromArray(positions, indices[t + k]! * 3)) as [Vector3, Vector3, Vector3];
+    if (Vector3.Dot(Vector3.Cross(b.subtract(a), c.subtract(a)), Vector3.FromArray(normals, indices[t]! * 3)) > 0) [indices[t + 1], indices[t + 2]] = [indices[t + 2]!, indices[t + 1]!];
+  }
 }
 
 function prism(name: string, pts: Vec2[], h0: number, h1: number, scene: Scene, cuts: Solid['cuts'] = []): Mesh {
@@ -1656,11 +1826,7 @@ function prism(name: string, pts: Vec2[], h0: number, h1: number, scene: Scene, 
     for (const p of P) positions.push(p.x, y, p.z), normals.push(0, ny, 0);
     for (let k = 1; k + 1 < P.length; k++) indices.push(i, i + k, i + k + 1);
   }
-  // The engine draws a triangle from the side it runs clockwise on: that has to be the outside.
-  for (let t = 0; t < indices.length; t += 3) {
-    const [a, b, c] = [0, 1, 2].map((k) => Vector3.FromArray(positions, indices[t + k]! * 3)) as [Vector3, Vector3, Vector3];
-    if (Vector3.Dot(Vector3.Cross(b.subtract(a), c.subtract(a)), Vector3.FromArray(normals, indices[t]! * 3)) > 0) [indices[t + 1], indices[t + 2]] = [indices[t + 2]!, indices[t + 1]!];
-  }
+  outward(positions, normals, indices);
   const m = new Mesh(name, scene);
   const vd = new VertexData();
   vd.positions = positions;

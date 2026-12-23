@@ -20,6 +20,7 @@ export type Shape =
   | 'mirror'
   | 'stand'
   | 'goal-post'
+  | 'backdrop'
   | 'sandbag'
   | 'camera'
   | 'dolly'
@@ -138,6 +139,8 @@ export const LIBRARY: LibraryItem[] = [
   { ...I('grip', 'grip', 'grip.beadboard', 'Beadboard 4×8', 'polyboard', 122, 5), unlisted: true },
   // Two combo stands with a pole between them: lights dragged onto the pole hang from it.
   I('grip', 'grip', 'grip.goal-post', 'Goal post', 'goal-post', 300, 12),
+  // Two light stands with a bar and a roll of paper: solid colours, chroma green and blue, patterns.
+  I('grip', 'grip', 'grip.backdrop', 'Backdrop', 'backdrop', 272, 12),
   // Stands come with the lights, boards and frames they carry; these stay for plans that already have them.
   { ...I('grip', 'grip', 'grip.c-stand', 'C-stand', 'stand', 70, 70), unlisted: true },
   { ...I('grip', 'grip', 'grip.combo-stand', 'Combo stand', 'stand', 110, 110), unlisted: true },

@@ -5,17 +5,18 @@ import { useMemo, useState } from 'react';
 import { LIBRARY, type LibraryItem } from '../library/items';
 import { DRAG_TYPE, type PlaceRequest } from './CategoryPanel';
 
-type Kind = '' | 'frames' | 'boards' | 'rigs' | 'bags';
+type Kind = '' | 'frames' | 'backdrops' | 'boards' | 'rigs' | 'bags';
 
 const KINDS: { id: Kind; label: string }[] = [
   { id: '', label: 'All grip' },
   { id: 'frames', label: 'Flags & frames' },
+  { id: 'backdrops', label: 'Backdrops' },
   { id: 'boards', label: 'Boards' },
   { id: 'rigs', label: 'Goal posts' },
   { id: 'bags', label: 'Sandbags' },
 ];
 
-const kindOfLib = (i: LibraryItem): Kind => (i.shape === 'goal-post' ? 'rigs' : i.shape === 'sandbag' ? 'bags' : i.shape === 'polyboard' || i.shape === 'mirror' ? 'boards' : 'frames');
+const kindOfLib = (i: LibraryItem): Kind => (i.shape === 'backdrop' ? 'backdrops' : i.shape === 'goal-post' ? 'rigs' : i.shape === 'sandbag' ? 'bags' : i.shape === 'polyboard' || i.shape === 'mirror' ? 'boards' : 'frames');
 
 const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 const matches = (text: string, q: string[]) => q.every((w) => text.toLowerCase().includes(w));

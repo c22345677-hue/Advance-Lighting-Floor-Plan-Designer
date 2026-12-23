@@ -8,6 +8,7 @@ import { rigOf } from './rig';
 import { fabricById } from '../library/fabrics';
 import { libraryItem } from '../library/items';
 import { itemFixture, modifierById, standById } from './gear';
+import { backdropName, backdropOf, BAR_PAST_CM, isBackdrop } from './backdrops';
 import { isGoalPost } from './goalPost';
 import { gripStands, needsStand, STAND_NAME, standPlan, standInKg } from './stands';
 import type { GearKind, GearList } from './gearList';
@@ -231,6 +232,15 @@ export function sceneCounts(scene: SceneDoc, rules = true): Counts {
       bump(c, stock('big-ben'), 2);
       bump(c, stock('goal-pole'));
       if (rules) bump(c, stock('sandbag'), 4);
+      continue;
+    }
+
+    if (isBackdrop(item)) {
+      const { w, paper } = backdropOf(item);
+      const bar = +((w + BAR_PAST_CM * 2) / 100).toFixed(2);
+      bump(c, { key: `backdrop-set:${bar}`, dept: 'grip', name: `Backdrop stand set ${bar} m`, unitKg: null });
+      if (paper) bump(c, { key: `backdrop:${backdropName(item)}`, dept: 'grip', name: backdropName(item), unitKg: null });
+      if (rules) bump(c, stock('sandbag'), 2);
       continue;
     }
 
