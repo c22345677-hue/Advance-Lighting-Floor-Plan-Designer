@@ -5,17 +5,13 @@ import { lightHeightCm } from './shadows';
 import type { Item, Vec2 } from './types';
 import { wallSegments } from './walls';
 
-const FACE_CM = 165;
-/** A face over a seat. */
-const SEATED_CM = 78;
-
 /** The middle of an item: on the plan, and how high. */
 export function middleOf(i: Item, scene: Scene3D): { pos: Vec2; heightCm: number } {
   const ends = i.wall ? wallSegments(i).flat() : [];
   const pos = ends.length ? { x: ends.reduce((n, p) => n + p.x, 0) / ends.length, y: ends.reduce((n, p) => n + p.y, 0) / ends.length } : i.pos;
   if (i.kind === 'light') return { pos, heightCm: scene.lights.find((l) => l.id === i.id)?.heightCm ?? lightHeightCm(i) };
   const who = scene.people.find((p) => p.id === i.id);
-  if (who) return { pos, heightCm: who.seated ? who.seated.seatCm + SEATED_CM : FACE_CM };
+  if (who) return { pos: who.face, heightCm: who.eyesCm };
   const mine = [...scene.solids, ...scene.props].filter((s) => s.id === i.id || s.id.startsWith(`${i.id}#`));
   if (!mine.length) return { pos, heightCm: 100 };
   return { pos, heightCm: (Math.min(...mine.map((s) => s.h0)) + Math.max(...mine.map((s) => s.h1))) / 2 };

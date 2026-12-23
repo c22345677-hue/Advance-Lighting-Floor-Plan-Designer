@@ -48,7 +48,7 @@ import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import { PassPostProcess } from '@babylonjs/core/PostProcesses/passPostProcess';
 import { WALL_COLORS } from '../../model/walls';
 import { FLOOR, type Camera3D, type Gear3D, type Light3D, type Person3D, type Scene3D, type Solid } from '../../model/scene3d';
-import { headAt, humanParts, lookOf, partKey, whenSculpted, type Look, type Part } from './human';
+import { headAt, humanParts, lookOf, onNeck, partKey, poseKey, whenSculpted, type Look, type Part } from './human';
 import type { HairStyle } from './hair';
 import { cutShine, lightSpread, SHADOW_FAR, SHADOW_NEAR, trueSoftShadows } from './softShadows';
 import { isWaiting, leave, takeTurn } from './pace';
@@ -697,12 +697,12 @@ export class CameraViewer {
 
   /** A person, sculpted (see human.ts): parts under one node, copied from shared shapes. */
   private person(p: Person3D, add: (m: Mesh, receive: boolean, solid: boolean) => void, root: TransformNode) {
-    const as = (grain: number) => lookOf(p.id, !!p.female, p.seated?.seatCm, grain);
+    const as = (grain: number) => lookOf(p.id, !!p.female, { seatCm: p.seated?.seatCm, hang: p.seated?.hang, lie: p.lying }, grain);
     const look = as(this.grain(p));
     // Still being sculpted: what they last looked like stands in, or a rough one (quick to make).
     const made = humanParts(look);
     const last = this.lastLook.get(p.id);
-    let shown = made ? { look, ...made } : last?.look.seatCm === look.seatCm ? last : undefined;
+    let shown = made ? { look, ...made } : last && poseKey(last.look) === poseKey(look) ? last : undefined;
     const rough = as(ROUGH);
     const parts = humanParts(rough);
     if (!shown && parts) shown = { look: rough, ...parts };
@@ -712,9 +712,10 @@ export class CameraViewer {
     const { head, body } = shown;
     const node = new TransformNode(p.id, this.scene);
     node.parent = root;
-    node.position = W(p.pos, 0);
+    node.position = W(p.pos, p.baseCm);
     node.rotation.y = rad(p.rotationDeg);
-    const at = headAt(shown.look.seatCm);
+    const neck = headAt(shown.look);
+    const [nx, ny, nz] = neck.axes.map((a) => new Vector3(a[0], a[1], a[2])) as [Vector3, Vector3, Vector3];
     const trousers = Color3.Lerp(col(p.color), col('#1c212c'), 0.86).toHexString();
     const mats: Record<Part['kind'], [string, number, number?]> = {
       skin: ['#ffffff', 0.95, 0.12],
@@ -736,7 +737,10 @@ export class CameraViewer {
         add(m, true, !parts);
         if (parts) this.piece!.skins.push(m);
         m.parent = node;
-        if (isHead) m.position = new Vector3(at[0] / 100, at[1] / 100, at[2] / 100);
+        if (isHead) {
+          m.position = new Vector3(neck.at[0] / 100, neck.at[1] / 100, neck.at[2] / 100);
+          if (shown.look.lie) m.rotationQuaternion = Quaternion.RotationQuaternionFromAxis(nx, ny, nz);
+        }
       });
     put(body, false);
     put(head, true);
@@ -746,7 +750,7 @@ export class CameraViewer {
       // Close up it's the head as seen, or the light would find its way round the features.
       const close = !this.q.coarse && shown.look.grain < 1.5;
       const key = `cast ${JSON.stringify([rough, close])}`;
-      const cast = this.copy(`${p.id}-cast`, key, this.model(key, () => caster([...parts.body.map((q) => [q, [0, 0, 0]] as const), ...(close ? head : parts.head).map((q) => [q, headAt(rough.seatCm)] as const)])));
+      const cast = this.copy(`${p.id}-cast`, key, this.model(key, () => caster([...parts.body, ...(close ? head : parts.head).map((q) => ({ ...q, geometry: onNeck(q.geometry, rough) }))])));
       cast.layerMask = 0;
       cast.material = this.mat('#ffffff', 0.9);
       add(cast, false, true);
@@ -1195,13 +1199,12 @@ export class CameraViewer {
     for (const p of d.people) {
       const st = p.seated;
       keep(`person ${p.id}`, `${JSON.stringify(p)} ${this.grain(p)}`, (root) => this.person(p, add, root));
-      if (st)
+      if (st?.own)
         keep(`seat ${p.id}`, JSON.stringify([st, p.pos, p.rotationDeg]), (root) => {
-          // The seat: their own chair (set back so they sit on it), or the one from the plan.
-          const r = st.own ? p.rotationDeg : st.rotationDeg;
-          const back = st.own ? 6 : 0;
-          const pos = { x: st.pos.x - Math.sin(rad(r)) * back, y: st.pos.y + Math.cos(rad(r)) * back };
-          this.prop(`${p.id}-seat`, { id: st.model, pos, rotationDeg: r, w: st.w, d: st.d }, PROP_TOP[st.model] ?? st.seatCm, root, solid);
+          // A chair of their own, set back so they sit on it.
+          const r = p.rotationDeg;
+          const pos = { x: p.pos.x - Math.sin(rad(r)) * 6, y: p.pos.y + Math.cos(rad(r)) * 6 };
+          this.prop(`${p.id}-seat`, { id: st.model, pos, rotationDeg: r, w: 46, d: 46 }, PROP_TOP[st.model] ?? st.seatCm, root, solid);
         });
     }
     let camerasAt = '';
@@ -1534,19 +1537,19 @@ function shapeCone(s: SpotLight, l: Light3D) {
 
 /** An upright prism over a convex footprint (plan cm), from h0 to h1 cm, with flat faces. */
 /** Several parts as one shape for casting shadows, drawn in by a few millimetres. */
-function caster(parts: (readonly [Part, readonly number[]])[]): Geometry {
-  const use = parts.filter(([q]) => q.kind !== 'eye');
-  const count = use.reduce((a, [q]) => a + q.geometry.positions.length, 0);
+function caster(parts: Part[]): Geometry {
+  const use = parts.filter((q) => q.kind !== 'eye');
+  const count = use.reduce((a, q) => a + q.geometry.positions.length, 0);
   const positions = new Float32Array(count);
   const normals = new Float32Array(count);
-  const indices = new Uint32Array(use.reduce((a, [q]) => a + q.geometry.indices.length, 0));
+  const indices = new Uint32Array(use.reduce((a, q) => a + q.geometry.indices.length, 0));
   let v = 0;
   let t = 0;
-  for (const [{ geometry: g, kind }, at] of use) {
+  for (const { geometry: g, kind } of use) {
     const base = v / 3;
     // Light gets some way into hair.
     const inset = kind === 'hair' ? 0.006 : 0.003;
-    for (let k = 0; k < g.positions.length; k++) positions[v + k] = g.positions[k]! - g.normals[k]! * inset + at[k % 3]! / 100;
+    for (let k = 0; k < g.positions.length; k++) positions[v + k] = g.positions[k]! - g.normals[k]! * inset;
     normals.set(g.normals, v);
     for (let k = 0; k < g.indices.length; k++) indices[t + k] = base + g.indices[k]!;
     v += g.positions.length;

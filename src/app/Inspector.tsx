@@ -28,7 +28,7 @@ import {
   standCheck,
   standsFor,
 } from '../model/gear';
-import { isSeated, modeOf, ROLE_LABEL, roleOf, twoShotTargets, type ProjectKind } from '../model/project';
+import { modeOf, poseOf, ROLE_LABEL, roleOf, twoShotTargets, type ProjectKind } from '../model/project';
 import type { Actor, Item, LightProps } from '../model/types';
 import { FixtureSearch } from './FixtureSearch';
 import { COMMON_LENSES_MM, COMMON_ZOOMS_MM, DEFAULT_LENS_MM, horizontalFovDeg, LENS_RANGE_MM } from '../model/lens';
@@ -41,6 +41,7 @@ import { CameraView } from './CameraView';
 import { beamDegOf, displayLabel, itemName, meterName } from './PlanCanvas';
 import { BOARD_WIDTH_CM, isResizableBoard } from '../model/scale';
 import { isGoalPost, offPole, poleCm, POLE_CM, POST_HEIGHT_CM, postHeightCm } from '../model/goalPost';
+import { isLying, offProp, propUnder, takePose } from '../model/poses';
 import { gripStands, HEAVY_KG, lightWeightKg, STAND_NAME, standKind } from '../model/stands';
 import { BlackPreview } from './BlackPreview';
 import { LightPreview } from './LightPreview';
@@ -48,6 +49,13 @@ import { isBlack } from '../model/blacks';
 import { rigOf, RIGS, sideDeg, sideOf, type RigType } from '../model/rig';
 import { beamRange, canSkirt, lightStyle, SKIRT_SIDES, zoomRange } from '../model/emitter';
 import { ARROW_STYLES, NOTE_COLORS, NOTE_DEFAULT_COLOR, type ArrowStyle } from '../model/notes';
+
+const POSES = [
+  ['standing', 'Standing'],
+  ['seated', 'Seated'],
+  ['lying', 'Lying down'],
+  ['side-right', 'On side'],
+] as const;
 
 interface Props {
   item: Item;
@@ -93,6 +101,8 @@ export function Inspector(props: Props) {
   const actor = item.actorId ? actors.find((a) => a.id === item.actorId) : undefined;
   const confirm = useConfirm();
   const comesWith = gripStands(item);
+  const pose = poseOf(item, actors);
+  const under = propUnder(item, sceneItems);
   const subtitle = actor
     ? `${ROLE_LABEL[roleOf(actor)]} · same in every scene`
     : item.kind === 'light'
@@ -135,15 +145,40 @@ export function Inspector(props: Props) {
         <Section title="In this scene">
           <div className="field">
             <span className="field-label">Pose</span>
-            <div className="segmented" role="radiogroup" aria-label="Pose">
-              {(['standing', 'seated'] as const).map((p) => (
-                <button key={p} id={`pose-${p}`} role="radio" aria-checked={isSeated(item, actors) === (p === 'seated')} onClick={() => onUpdate({ pose: p })}>
-                  {p === 'standing' ? 'Standing' : 'Seated'}
+            <div className="segmented poses" role="radiogroup" aria-label="Pose">
+              {POSES.map(([p, name]) => (
+                <button key={p} id={`pose-${p}`} role="radio" aria-checked={pose === p || (p === 'side-right' && pose === 'side-left')} onClick={() => pose !== p && !(p === 'side-right' && pose === 'side-left') && onUpdate(takePose(item, p, sceneItems))}>
+                  {name}
                 </button>
               ))}
             </div>
           </div>
-          <FollowPerson
+          {(pose === 'side-left' || pose === 'side-right') && (
+            <div className="field">
+              <span className="field-label">Facing</span>
+              <div className="segmented" role="radiogroup" aria-label="Side they face">
+                {(['side-left', 'side-right'] as const).map((p) => (
+                  <button key={p} id={`pose-${p}-way`} role="radio" aria-checked={pose === p} onClick={() => pose !== p && onUpdate(takePose(item, p, sceneItems))}>
+                    {p === 'side-left' ? 'Left' : 'Right'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {under ? (
+            <>
+              <div className="field">
+                <span className="field-label">On the {(under.label || itemName(under)).toLowerCase()}</span>
+                <button id="off-prop" className="btn" onClick={() => onUpdate(offProp(item, sceneItems))}>
+                  Take off
+                </button>
+              </div>
+              <p className="hint-text">They move and turn along with it. Drag them to another spot on it, or pull them well away to get off.</p>
+            </>
+          ) : (
+            <p className="hint-text">Drag them onto a bed, sofa, chair or table to get onto it in this pose.</p>
+          )}
+          {!isLying(item) && item.onProp?.side === undefined && <FollowPerson
             label="Looking at"
             hint="They turn to face this person, and keep facing them when either of them moves."
             value={item.lookAtActorId}
@@ -151,7 +186,7 @@ export function Inspector(props: Props) {
             actors={actors}
             exclude={item.actorId}
             onChange={(lookAtActorId) => onUpdate({ lookAtActorId })}
-          />
+          />}
         </Section>
       )}
 

@@ -64,7 +64,7 @@ export function assemblyOf(item: Item, all: readonly Item[]): Item[] {
 
 /** Can `child` be hung on `parent`? Not on itself, not in a loop, and not doors, windows or walls as the child. */
 export function canAttach(child: Item, parent: Item, all: readonly Item[]): boolean {
-  if (child.id === parent.id || isOpening(child) || isOpening(parent) || child.wall || child.light?.onPole) return false;
+  if (child.id === parent.id || isOpening(child) || isOpening(parent) || child.wall || child.light?.onPole || child.onProp) return false;
   return !descendantsOf(child, all).some((d) => d.id === parent.id);
 }
 

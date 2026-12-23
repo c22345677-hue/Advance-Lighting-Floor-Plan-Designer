@@ -58,6 +58,7 @@ import { HelpPanel } from './HelpPanel';
 import { isOpening, libraryItem } from '../library/items';
 import { fixtureById } from '../model/gear';
 import { dragToPole, isGoalPost } from '../model/goalPost';
+import { dragToProp } from '../model/poses';
 import { applyTemplate, getTemplate, type TemplateDefinition, type TemplateValues } from '../templates';
 import { CategoryPanel, DRAG_TYPE, type PlaceRequest } from './CategoryPanel';
 import { GroupDock } from './GroupDock';
@@ -854,8 +855,8 @@ export function App() {
                 }
               : {}),
           };
-    // Dropped on a goal post, a light goes straight onto its pole.
-    addItem({ ...added, ...(at && dragToPole(added, pos, items)) });
+    // Dropped on a goal post, a light goes straight onto its pole; a person onto the prop there.
+    addItem({ ...added, ...(at && (dragToPole(added, pos, items) ?? dragToProp(added, 'standing', pos, items))) });
   };
 
   const placeActor = (actorId: string) =>
@@ -885,6 +886,7 @@ export function App() {
     });
     if (copy.light) copy.light.unitId = nextUnitId(items);
     if (copy.light && on) copy.light.onPole = patch ? undefined : { ...on, atCm: on.atCm + (on.atCm > 0 ? -50 : 50) };
+    copy.onProp = undefined;
     // A door or window copy goes next to the original in the same wall.
     if (!patch && copy.inWall) copy.inWall.offsetCm += (copy.sizeCm?.w ?? 90) + 20;
     // A wall copy brings its doors and windows.
@@ -916,6 +918,7 @@ export function App() {
       if (inWall) c.inWall = inWall;
       if (c.light) c.light.unitId = nextUnitId([...items, ...added]);
       if (c.light?.onPole) c.light.onPole = newIds.has(c.light.onPole.to) ? { ...c.light.onPole, to: newIds.get(c.light.onPole.to)! } : undefined;
+      if (c.onProp) c.onProp = newIds.has(c.onProp.to) ? { ...c.onProp, to: newIds.get(c.onProp.to)! } : undefined;
       added.push(c);
       return c;
     };
@@ -941,6 +944,8 @@ export function App() {
       ...i,
       id: ids.get(i.id)!,
       ...(i.inWall ? { inWall: { ...i.inWall, wallId: ids.get(i.inWall.wallId) ?? i.inWall.wallId } } : {}),
+      ...(i.attachedTo ? { attachedTo: { ...i.attachedTo, to: ids.get(i.attachedTo.to) ?? i.attachedTo.to } } : {}),
+      ...(i.onProp ? { onProp: { ...i.onProp, to: ids.get(i.onProp.to) ?? i.onProp.to } } : {}),
       ...(i.light?.onPole ? { light: { ...i.light, onPole: { ...i.light.onPole, to: ids.get(i.light.onPole.to) ?? i.light.onPole.to } } } : {}),
     });
     const copy: SceneDoc = structuredClone({

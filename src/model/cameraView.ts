@@ -8,6 +8,7 @@ import { itemLook } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
 import { WALL_HEIGHT_CM as SET_HEIGHT_CM } from './scene3d';
 import { lightSource } from './shadows';
+import { facePos, isLying, restCm } from './poses';
 import type { Item, Vec2 } from './types';
 import { wallSegments } from './walls';
 
@@ -94,7 +95,11 @@ export function cameraFrame(cam: Item, items: readonly Item[], labelOf: (i: Item
       });
       continue;
     }
-    if (i.kind === 'person') {
+    if (i.kind === 'person' && isLying(i)) {
+      const from = restCm(i, i.pose!, items) ?? 0;
+      box(i, 'person', i.pos, 60, from, from + 24, i.catalogId === 'generic.person.crew', undefined, '');
+      box(i, 'person', facePos(i), 24, from, from + (i.pose === 'lying' ? 24 : 62), i.catalogId === 'generic.person.crew', undefined, '#head');
+    } else if (i.kind === 'person') {
       box(i, 'person', i.pos, 50, 0, 150, i.catalogId === 'generic.person.crew', undefined, '');
       box(i, 'person', i.pos, 24, 150, 175, i.catalogId === 'generic.person.crew', undefined, '#head');
     } else if (i.kind === 'light') {

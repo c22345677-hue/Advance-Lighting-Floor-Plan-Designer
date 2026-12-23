@@ -4,7 +4,7 @@ import { propModel } from './furniture3d';
 import { openingModel } from './openings3d';
 import { openingOf } from '../../model/openings';
 import { LIBRARY } from '../../library/items';
-import { humanPartsNow, lookOf } from './human';
+import { headAt, humanPartsNow, lookOf, onNeck } from './human';
 import type { Geometry } from './sculpt';
 
 /** No holes in the numbers, triangles facing the way their normals do (bar a few slivers in sharp creases). */
@@ -36,15 +36,32 @@ const span = (gs: Geometry[], axis: number) => {
 
 describe('people', () => {
   it.each([undefined, 46])('stand and sit on the floor (seat %s)', (seat) => {
-    const { head, body } = humanPartsNow(lookOf('someone', true, seat, 1.55));
+    const { head, body } = humanPartsNow(lookOf('someone', true, { seatCm: seat }, 1.55));
     for (const p of [...head, ...body]) check(p.geometry);
     const [lo, hi] = span(body.map((p) => p.geometry), 1);
     expect(lo).toBeGreaterThan(-0.03);
     expect(lo).toBeLessThan(0.05);
     expect(hi).toBeLessThan(1.65);
   });
+  it.each(['back', 'right', 'left'] as const)('lie on the floor, head up the way they are turned (%s)', (lie) => {
+    const look = lookOf('someone', true, { lie }, 1.7);
+    const { head, body } = humanPartsNow(look);
+    const parts = [...body.map((p) => p.geometry), ...head.map((p) => onNeck(p.geometry, look))];
+    for (const g of parts) check(g);
+    const [lo, hi] = span(parts, 1);
+    expect(lo).toBeGreaterThan(-0.06);
+    expect(lo).toBeLessThan(0.02);
+    expect(hi).toBeLessThan(0.75);
+    const [feet, crown] = span(parts, 2);
+    expect(crown - feet).toBeGreaterThan(1.5);
+    expect(crown - feet).toBeLessThan(1.95);
+    expect(headAt(look).at[2]).toBeGreaterThan(50);
+    // The face looks up, or to the side they lie towards.
+    const nose = headAt(look).axes[2];
+    expect(nose[lie === 'back' ? 1 : 0]).toBeCloseTo(lie === 'left' ? -1 : 1);
+  });
   it('look the same every time', () => {
-    expect(lookOf('p1', false, undefined, 1)).toEqual(lookOf('p1', false, undefined, 1));
+    expect(lookOf('p1', false, {}, 1)).toEqual(lookOf('p1', false, {}, 1));
   });
 });
 

@@ -20,6 +20,7 @@ import { libraryItem } from '../library/items';
 import { beamApex, beamOnPlan, lightBeamDeg, lightStyle, skirtDown, skirtPoolCm } from './emitter';
 import { itemFixture, itemLook, itemModifiers } from './gear';
 import { aimAt, rotate } from './geometry';
+import { isLying, OWN_SEAT_CM, restCm } from './poses';
 import type { Item, Vec2 } from './types';
 import { wallSegments, DEFAULT_WALL_CM } from './walls';
 
@@ -391,8 +392,11 @@ export function occluders(items: readonly Item[]): Occluder[] {
     }
     const { w, d, shape } = itemLook(i);
     if (i.kind === 'person') {
-      // Seated, a person's head is about 130 cm up instead of 175.
-      out.push({ id: i.id, points: ellipse(i, 26, 14), heightCm: i.pose === 'seated' ? 130 : 175 });
+      // Seated, a person's head is about 85 cm over the seat instead of 175 off the floor.
+      const pose = i.pose ?? 'standing';
+      const from = restCm(i, pose, items) ?? OWN_SEAT_CM;
+      if (isLying(i)) out.push({ id: i.id, points: ellipse(i, pose === 'lying' ? 24 : 17, 86), heightCm: from + (pose === 'lying' ? 24 : 45) });
+      else out.push({ id: i.id, points: ellipse(i, 26, 14), heightCm: from + (pose === 'seated' ? 84 : 175) });
     } else if (lib?.category === 'props') {
       const h = PROP_HEIGHT_CM[lib.id.replace('generic.prop.', '')] ?? 90;
       if (lib.style === 'rug') continue;

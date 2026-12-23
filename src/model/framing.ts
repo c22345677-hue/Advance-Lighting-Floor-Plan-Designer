@@ -5,6 +5,7 @@ import { GENERIC } from '../catalog/generic';
 import { fabricById } from '../library/fabrics';
 import { aimAt } from './geometry';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
+import { facePos, isLying } from './poses';
 import type { Item, Vec2 } from './types';
 
 /** Turned this far from the lens still counts as facing it; by the second angle they're fully on
@@ -23,6 +24,8 @@ const isKeyScreen = (i: Item) => {
 
 /** Which way someone faces: at whoever they look at, else as they're turned. */
 function facingDeg(p: Item, all: readonly Item[], at: (i: Item) => Vec2): number {
+  // Lying down, the room in the frame goes to the rest of them.
+  if (isLying(p)) return p.rotationDeg + 180;
   const seen = p.lookAtActorId && p.lookAtActorId !== p.actorId ? all.find((i) => i.actorId === p.lookAtActorId) : undefined;
   return seen ? aimAt(at(p), at(seen)) : p.rotationDeg;
 }
@@ -32,7 +35,7 @@ function facingDeg(p: Item, all: readonly Item[], at: (i: Item) => Vec2): number
  * dragged.
  */
 export function frameAimDeg(cam: Item, who: Item, all: readonly Item[], at: (i: Item) => Vec2 = (i) => i.pos): number {
-  const straight = aimAt(at(cam), at(who));
+  const straight = aimAt(at(cam), facePos(who, at(who)));
   if (who.kind !== 'person' || cam.camera?.centered || all.some(isKeyScreen)) return straight;
   // Positive: they look towards the right of the frame.
   const off = diff(straight + 180, facingDeg(who, all, at));

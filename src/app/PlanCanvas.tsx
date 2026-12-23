@@ -12,7 +12,7 @@ import { marksOf, moveMark } from '../model/blocking';
 import { sunRgb, windowLights, type WindowLight } from '../model/sun';
 import { meterReadings, stopParts, type CameraSettings, type Reading } from '../model/exposure';
 import { beamReach, lightReach, lightSource } from '../model/shadows';
-import { assemblyOf, canAttach, isMeter, rootOf } from '../model/attach';
+import { assemblyOf, canAttach, descendantsOf, isMeter, rootOf } from '../model/attach';
 import { LightLayer, type LivePatch, type ShadowLive } from './LightLayer';
 import { fontsReady } from './exportImage';
 import { FixtureShape, itemLocalBox, ModifierShapes, RigShape, modifierFront, turnedCorners } from './fixtureShapes';
@@ -27,13 +27,14 @@ import { isOpening, libraryItem } from '../library/items';
 import { itemFixture, itemLook, standById } from '../model/gear';
 import { frameAimDeg } from '../model/framing';
 import { dragToPole } from '../model/goalPost';
+import { dragToProp, facePos, isLying } from '../model/poses';
 import { gripStands } from '../model/stands';
 import { blackCloth, FLOPPY_LEAN_DEG, floppyOut } from '../model/blacks';
 import { armTo, rigOf, standPos, swingStand } from '../model/rig';
 import { aimAt, normDeg, rotate } from '../model/geometry';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from '../model/lens';
-import { followsActorId, inMode, modeOf, sceneItems, twoShotTargets, type Category, type EditMode, type SceneDoc } from '../model/project';
-import type { Actor, Item, Vec2 } from '../model/types';
+import { followsActorId, inMode, modeOf, poseOf, sceneItems, twoShotTargets, type Category, type EditMode, type SceneDoc } from '../model/project';
+import type { Actor, Item, Pose, Vec2 } from '../model/types';
 import {
   clampHit,
   DEFAULT_WALL_CM,
@@ -462,7 +463,7 @@ export function PlanCanvas(p: Props) {
   const follow = (moved: Item, pos: Vec2) => {
     livePos.current.set(moved.id, pos);
     if (!altCopy.current) reportLive(moved.id, { pos });
-    const at = (i: Item) => livePos.current.get(i.id) ?? i.pos;
+    const at = (i: Item) => facePos(i, livePos.current.get(i.id) ?? i.pos);
     node(`${moved.id}-beam`)?.position(pos);
     // A light dragged by itself: its arm is redrawn with the stand where it was.
     if (rigWhole.current || groupDrag.current.length || rot.current) node(`${moved.id}-rig`)?.position(pos);
@@ -489,7 +490,7 @@ export function PlanCanvas(p: Props) {
       const [a, b] = ids.map((id) => all.find((x) => x.actorId === id)!);
       return { x: (at(a!).x + at(b!).x) / 2, y: (at(a!).y + at(b!).y) / 2 };
     };
-    const aimed = (f: Item, t: Item) => (f.kind === 'camera' && f.camera?.focusActorId ? frameAimDeg(f, t, all, at) : aimAt(at(f), at(t)));
+    const aimed = (f: Item, t: Item) => (f.kind === 'camera' && f.camera?.focusActorId ? frameAimDeg(f, t, all, (i) => livePos.current.get(i.id) ?? i.pos) : aimAt(at(f), at(t)));
     // Everything that faces the moved item (or a two shot it's in) turns as it goes…
     for (const f of all) {
       if (f.id === moved.id) continue;
@@ -568,6 +569,9 @@ export function PlanCanvas(p: Props) {
   /** The pole the light being dragged hangs on now, and whether it touched one in this drag. */
   const poleNow = useRef<NonNullable<Item['light']>['onPole']>(undefined);
   const poleSeen = useRef(false);
+  /** The same for someone being dragged, and the prop they're on (with how they're turned on it). */
+  const onNow = useRef<Pick<Item, 'onProp' | 'pose' | 'rotationDeg'> | null>(null);
+  const onSeen = useRef(false);
   /** Selected items that move with `item` (doors and windows follow their walls instead). */
   const groupOf = (item: Item) => {
     // The selection (when the item is part of it), and everything attached to any of them.
@@ -926,8 +930,17 @@ export function PlanCanvas(p: Props) {
       if (rigWhole.current || altCopy.current || groupDrag.current.length || !rigOf(from)) return null;
       return { light: { ...from.light, rig: armTo(from, standPos(from), pos) } };
     };
-    /** A light dragged by itself snaps onto a goal post's pole nearby, slides along it, or comes off it. */
+    /** A light dragged by itself snaps onto a goal post's pole nearby, slides along it, or comes off it; a person does the same on furniture. */
     const magnet = (pos: Vec2): Partial<Item> | null => {
+      if (item.kind === 'person') {
+        if (altCopy.current || groupDrag.current.length) return null;
+        const from = saved(item);
+        const patch = dragToProp({ ...from, ...onNow.current }, onNow.current?.pose ?? poseOf(from, actors), pos, all);
+        onNow.current = { onProp: patch?.onProp, pose: patch?.pose ?? from.pose, rotationDeg: patch?.rotationDeg ?? onNow.current?.rotationDeg ?? from.rotationDeg };
+        if (!patch?.onProp && !onSeen.current) return null;
+        onSeen.current = true;
+        return { rotationDeg: onNow.current.rotationDeg, onProp: undefined, ...patch };
+      }
       if (item.kind !== 'light' || rigWhole.current || altCopy.current || groupDrag.current.length) return null;
       const from = saved(item);
       const patch = dragToPole({ ...from, light: { ...from.light, onPole: poleNow.current } }, pos, all);
@@ -938,11 +951,19 @@ export function PlanCanvas(p: Props) {
     const dragStart = (whole = false) => {
       poleNow.current = saved(item).light?.onPole;
       poleSeen.current = false;
+      const was = saved(item);
+      onNow.current = was.onProp ? { onProp: was.onProp, pose: was.pose, rotationDeg: was.rotationDeg } : null;
+      onSeen.current = !!was.onProp;
       rigWhole.current = whole;
       gestureOn.current = true;
       pickRemove.current = null;
       setDragging(item.id);
       groupDrag.current = groupOf(item).map((o) => ({ id: o.id, item: o }));
+      // Someone with only their own things (a light meter) can get onto furniture: those follow by themselves.
+      if (item.kind === 'person' && altCopy.current !== item.id) {
+        const theirs = new Set(descendantsOf(item, all).map((o) => o.id));
+        if (groupDrag.current.every((g) => theirs.has(g.id))) groupDrag.current = [];
+      }
       if (altCopy.current === item.id) {
         // Alt + drag: the originals stay drawn where they were while the copy is dragged away.
         const moving = [item, ...groupDrag.current.map((g) => g.item)];
@@ -971,7 +992,12 @@ export function PlanCanvas(p: Props) {
       const hung = magnet(pos);
       if (hung?.pos) n.position(hung.pos);
       follow(item, hung?.pos ?? pos);
-      if (hung?.light?.onPole) reportLive(item.id, hung);
+      if (hung?.light?.onPole || item.kind === 'person') {
+        if (hung) {
+          if (hung.rotationDeg !== undefined && hung.onProp) n.rotation(hung.rotationDeg);
+          reportLive(item.id, hung);
+        }
+      }
       else {
         const arm = stretch(pos);
         if (arm || hung) reportLive(item.id, { ...hung, ...arm });
@@ -2181,11 +2207,46 @@ const ROTATE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><g fill="none" stroke-linecap="round"><path d="M22 14a8 8 0 1 1-2.3-5.6" stroke="#000" stroke-width="5"/><path d="M22 14a8 8 0 1 1-2.3-5.6" stroke="#fff" stroke-width="2.5"/></g><path d="M23.5 4.5l-.5 6.5-6.5-.5z" fill="#fff" stroke="#000" stroke-width="1"/></svg>',
 )}") 14 14, crosshair`;
 
+/** Someone lying down, from above, head up (-y): on their back, or on a side, propped on an elbow. */
+function LyingShape({ pose, fill, hair, long, edge }: { pose: Pose; fill: string; hair: string; long: boolean; edge: string }) {
+  const limb = (points: number[], width: number, color = fill) => (
+    <>
+      <Line points={points} stroke={edge} strokeWidth={width + 2.5} lineCap="round" lineJoin="round" />
+      <Line points={points} stroke={color} strokeWidth={width} lineCap="round" lineJoin="round" />
+    </>
+  );
+  const legs = shade(fill, 0.4);
+  if (pose === 'lying')
+    return (
+      <>
+        {limb([-9, 2, -10, 38, -12, 76], 14, legs)}
+        {limb([9, 2, 10, 38, 12, 76], 14, legs)}
+        {limb([-19, -49, -26, -26, -26, 0], 9)}
+        {limb([19, -49, 26, -26, 26, 0], 9)}
+        <Rect x={-19} y={-60} width={38} height={64} cornerRadius={[14, 14, 9, 9]} fill={fill} stroke={edge} strokeWidth={1.5} />
+        <Ellipse y={long ? -76 : -78} radiusX={long ? 12.5 : 10.5} radiusY={long ? 14 : 12} fill={hair} />
+        <Ellipse y={-74} radiusX={8.5} radiusY={10.5} fill={fill} stroke={edge} strokeWidth={1.5} />
+        <Line points={[-2.5, -72, 0, -76, 2.5, -72]} stroke={edge} strokeWidth={1.8} lineCap="round" lineJoin="round" />
+      </>
+    );
+  return (
+    <Group scaleX={pose === 'side-right' ? 1 : -1}>
+      {limb([0, -2, 9, 36, 0, 74, 8, 82], 13, legs)}
+      {limb([-2, -48, 3, -80], 9)}
+      <Rect x={-14} y={-58} width={27} height={64} cornerRadius={[12, 12, 11, 11]} fill={fill} stroke={edge} strokeWidth={1.5} />
+      {limb([1, -42, 15, -33, 27, -35], 8)}
+      <Ellipse x={long ? -3 : -1} y={-65} radiusX={long ? 13 : 11.5} radiusY={long ? 11.5 : 10.5} fill={hair} />
+      <Ellipse x={2.5} y={-64} radiusX={9.5} radiusY={9} fill={fill} stroke={edge} strokeWidth={1.5} />
+      <Line points={[13, -68, 20, -64, 13, -60]} closed fill={fill} />
+    </Group>
+  );
+}
+
 /** Rotate tool selection: a dashed ring with two curved arrows around the item. */
 function RotateRing({ item, scale, color }: { item: Item; scale: number; color: string }) {
   const { w, d, shape } = itemLook(item);
   const px = 1 / scale;
-  const r = (shape === 'person' ? 26 * ACTOR_SCALE : Math.max(w, d) / 2) + 14 * px;
+  const r = (shape === 'person' && !isLying(item) ? 26 * ACTOR_SCALE : Math.max(w, d) / 2) + 14 * px;
   const arc = (from: number, to: number) => {
     const pts: number[] = [];
     for (let i = 0; i <= 8; i++) {
@@ -2815,7 +2876,7 @@ function textWidth(text: string, font: string, size: number): number {
 }
 
 function labelOffset(item: Item): number {
-  if (itemLook(item).shape === 'person') return 18 * ACTOR_SCALE;
+  if (itemLook(item).shape === 'person' && !isLying(item)) return 18 * ACTOR_SCALE;
   // Just below the lowest point of the item as turned (a light's softbox included).
   return Math.max(18, Math.max(...turnedCorners(item).map((q) => q.y)) + 8);
 }
@@ -3090,6 +3151,7 @@ export function ItemShape({
       // Seen from above, facing up (-y). Female: narrower rounded shoulders and long hair
       // falling down the back; male: broad shoulders, short hair.
       const hair = shade(fill, 0.45);
+      if (isLying(item)) return <LyingShape pose={item.pose!} fill={fill} hair={hair} long={actor?.gender === 'female'} edge={c.canvas} />;
       return actor?.gender === 'female' ? (
         <Group scaleX={ACTOR_SCALE} scaleY={ACTOR_SCALE}>
           <Ellipse radiusX={21} radiusY={10.5} fill={fill} opacity={0.9} />

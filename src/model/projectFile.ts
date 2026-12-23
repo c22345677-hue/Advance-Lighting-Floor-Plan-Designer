@@ -64,6 +64,8 @@ function tidyItem(i: Item): Item | null {
   drop('label', isText(it.label));
   drop('sizeCm', isObject(it.sizeCm) && num(it.sizeCm.w) && num(it.sizeCm.d) && it.sizeCm.w > 0 && it.sizeCm.d > 0);
   drop('attachedTo', isObject(it.attachedTo) && isText(it.attachedTo.to) && isPoint(it.attachedTo.offset) && num(it.attachedTo.rotDeg));
+  drop('pose', ['standing', 'seated', 'lying', 'side-left', 'side-right'].includes(it.pose as string));
+  drop('onProp', isObject(it.onProp) && isText(it.onProp.to) && isPoint(it.onProp.at) && num(it.onProp.deg) && (it.onProp.side === undefined || [0, 1, 2, 3].includes(it.onProp.side)));
   drop('path', isObject(it.path) && listOf(it.path.points, isPoint));
   drop('blocking', isObject(it.blocking) && listOf(it.blocking.marks, isPoint) && num(it.blocking.at));
   drop('grip', isObject(it.grip));

@@ -54,11 +54,10 @@ describe('seated people', () => {
     expect(flipped.people.find((p) => p.id === 'I')!.seated).toBeUndefined();
     expect(flipped.people.find((p) => p.id === 'Q')!.seated).toBeDefined();
   });
-  it('a seated person on a sofa sits on it, and it is not drawn as a solid block', () => {
+  it('a seated person on a sofa sits on it, without a chair of their own', () => {
     const sofa: Item = { id: 'S', kind: 'prop', catalogId: 'generic.prop.sofa', pos: { x: 0, y: 0 }, rotationDeg: 180 };
     const s = buildScene3D(cam, [cam, { ...person, pose: 'seated' }, sofa], []);
-    expect(s.people[0]!.seated).toMatchObject({ kind: 'sofa', own: false });
-    expect(s.solids.some((x) => x.id === 'S')).toBe(false);
+    expect(s.people[0]!.seated).toMatchObject({ seatCm: 42, own: false });
   });
 });
 

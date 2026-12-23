@@ -21,7 +21,8 @@ import { openingOf, type Opening } from './openings';
 import { itemLook, itemModifiers } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
 import { lightSource, occluders, pointInPolygon } from './shadows';
-import { isSeated } from './project';
+import { poseOf } from './project';
+import { EYES_CM, facePos, holderOf, isLying, OWN_SEAT_CM, propUnder, restCm } from './poses';
 import type { Actor, Item, Vec2 } from './types';
 import { DEFAULT_WALL_COLOR } from './walls';
 
@@ -75,18 +76,17 @@ export interface Person3D {
   color: string;
   female?: boolean;
   /** Sitting: on the chair, sofa or stool from the plan they sit in, or on a chair of their own. */
-  seated?: { seatCm: number; kind: 'chair' | 'sofa' | 'stool'; own: boolean; model: string; w: number; d: number; rotationDeg: number; pos: Vec2 };
+  seated?: { seatCm: number; own: boolean; model: string;
+    /** Up on a hard edge: the thighs stay level and the feet hang. */
+    hang?: boolean };
+  /** Lying on their back, or on a side with their face to the right or left of their head. */
+  lying?: 'back' | 'right' | 'left';
+  /** What they stand or lie on, cm off the floor. */
+  baseCm: number;
+  /** Their face: where on the plan, and how high. */
+  face: Vec2;
+  eyesCm: number;
 }
-
-/** Seats in the prop library: their kind and seat height, cm. */
-const SEATS: Record<string, { kind: 'chair' | 'sofa' | 'stool'; seatCm: number }> = {
-  chair: { kind: 'chair', seatCm: 46 },
-  'office-chair': { kind: 'chair', seatCm: 48 },
-  armchair: { kind: 'sofa', seatCm: 42 },
-  sofa: { kind: 'sofa', seatCm: 42 },
-  stool: { kind: 'stool', seatCm: 65 },
-  bench: { kind: 'stool', seatCm: 45 },
-};
 
 export interface Light3D {
   id: string;
@@ -175,17 +175,18 @@ function subjectOf(cam: Item, items: readonly Item[], hfovDeg: number): Vec2 | n
   const c = cam.camera;
   const byActor = c?.focusActorId ? items.find((i) => i.actorId === c.focusActorId) : undefined;
   const target = byActor ?? items.find((i) => i.id === (c?.focusItemId ?? c?.twoShot?.[0]));
-  if (target) return target.pos;
+  if (target) return facePos(target);
   const f = dirOf(cam.rotationDeg);
   let best: { p: Vec2; off: number } | null = null;
   for (const i of items) {
     if (i.kind !== 'person' || i.hidden) continue;
-    const d = { x: i.pos.x - cam.pos.x, y: i.pos.y - cam.pos.y };
+    const p = facePos(i);
+    const d = { x: p.x - cam.pos.x, y: p.y - cam.pos.y };
     const along = d.x * f.x + d.y * f.y;
     if (along < 50) continue;
     const off = Math.abs(Math.atan2(d.x * -f.y + d.y * f.x, along)) * (180 / Math.PI);
     if (off > hfovDeg / 2) continue;
-    if (!best || off < best.off) best = { p: i.pos, off };
+    if (!best || off < best.off) best = { p, off };
   }
   return best?.p ?? null;
 }
@@ -354,10 +355,10 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   // Solids: everything that blocks light in the plan, given a sensible height.
   // Who sits, and on what: a seat from the plan under them, or a chair of their own.
   const people: Person3D[] = [];
-  const inFootprint = (p: Vec2, t: Item) => {
+  const inFootprint = (p: Vec2, t: Item, over = 0) => {
     const { w, d } = itemLook(t);
     const q = rotate({ x: p.x - t.pos.x, y: p.y - t.pos.y }, -t.rotationDeg);
-    return Math.abs(q.x) <= w / 2 && Math.abs(q.y) <= d / 2;
+    return Math.abs(q.x) <= w / 2 + over && Math.abs(q.y) <= d / 2 + over;
   };
   const cars = items.filter((i) => i.catalogId === 'generic.prop.car');
   const usedSeats = new Set<string>();
@@ -366,25 +367,24 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     const actor = actors.find((a) => a.id === i.actorId);
     const color = actor?.color ?? '#6f757c';
     const female = actor?.gender === 'female';
-    if (!isSeated(i, actors)) {
-      people.push({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color, female });
+    const pose = poseOf(i, actors);
+    const who = { id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color, female };
+    if (pose !== 'seated') {
+      const baseCm = restCm(i, pose, items) ?? 0;
+      people.push({ ...who, ...(isLying(i) ? { lying: pose === 'lying' ? 'back' : pose === 'side-right' ? 'right' : 'left' } : {}), baseCm, face: facePos(i), eyesCm: baseCm + EYES_CM[pose] });
       continue;
     }
-    const seat = items.find((o) => {
-      const lib = libraryItem(o.catalogId);
-      const k = lib?.id.replace('generic.prop.', '') ?? '';
-      if (!SEATS[k] || usedSeats.has(o.id)) return false;
-      const look = itemLook(o);
-      return Math.hypot(o.pos.x - i.pos.x, o.pos.y - i.pos.y) < Math.max(look.w, look.d) / 2 + 15;
-    });
-    if (seat) {
-      usedSeats.add(seat.id);
-      const k = libraryItem(seat.catalogId)!.id.replace('generic.prop.', '');
-      const look = itemLook(seat);
-      people.push({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color, female, seated: { ...SEATS[k]!, own: false, model: k, w: look.w, d: look.d, rotationDeg: seat.rotationDeg, pos: seat.pos } });
-    } else {
-      people.push({ id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, color, female, seated: { kind: 'chair', seatCm: 46, own: true, model: cars.some((c) => inFootprint(i.pos, c)) ? 'car-seat' : 'chair', w: 46, d: 46, rotationDeg: i.rotationDeg, pos: i.pos } });
-    }
+    // On the prop that holds them, else on a seat that's right there (one each; a sofa takes more).
+    const seat =
+      propUnder(i, items) ??
+      items.find((o) => {
+        const kind = holderOf(o)?.seat;
+        return !!kind && !usedSeats.has(o.id) && inFootprint(i.pos, o, 15);
+      });
+    const h = holderOf(seat);
+    if (seat && h?.seat && itemLook(seat).w < 120) usedSeats.add(seat.id);
+    const seated = h ? { seatCm: h.sit, own: false, model: '', ...(!h.seat && !h.soft ? { hang: true } : {}) } : { seatCm: OWN_SEAT_CM, own: true, model: cars.some((c) => inFootprint(i.pos, c)) ? 'car-seat' : 'chair' };
+    people.push({ ...who, seated, baseCm: 0, face: i.pos, eyesCm: seated.seatCm + EYES_CM.seated });
   }
 
   const tables = items.filter((i) => i.kind === 'prop' && ['table', 'round-table', 'desk', 'counter', 'cabinet'].includes(libraryItem(i.catalogId)?.style ?? ''));
@@ -392,7 +392,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   const props: Gear3D[] = [];
   for (const o of occluders(items)) {
     const item = items.find((i) => i.id === o.id.split('#')[0]);
-    if (!item || item.kind === 'person' || usedSeats.has(item.id)) continue;
+    if (!item || item.kind === 'person') continue;
     const look = itemLook(item);
     const lib = libraryItem(item.catalogId);
     let kind: SolidKind;
@@ -549,10 +549,10 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   // above the taller of the two).
   const dist = Math.hypot(subject.x - cam.pos.x, subject.y - cam.pos.y);
   const thing = solids.find((s) => s.id === cam.camera?.focusItemId);
-  const eyesOf = (q: Person3D | undefined) => (q?.seated ? q.seated.seatCm + 78 : 165);
-  const sitter = people.find((q) => Math.hypot(q.pos.x - subject.x, q.pos.y - subject.y) < 1);
+  const eyesOf = (q: Person3D | undefined) => q?.eyesCm ?? EYES_CM.standing;
+  const sitter = people.find((q) => Math.hypot(q.face.x - subject.x, q.face.y - subject.y) < 1);
   const eyes = sitter || !thing ? eyesOf(sitter) : (thing.h0 + thing.h1) / 2;
-  if (dist > 50 && items.some((i) => i.kind === 'person' && Math.hypot(i.pos.x - subject.x, i.pos.y - subject.y) < 1)) {
+  if (dist > 50 && sitter) {
     const pair = cam.camera?.twoShot?.map((a) => people.find((q) => q.id === items.find((i) => i.actorId === a)?.id));
     const tallest = pair ? Math.max(eyes, ...pair.map(eyesOf)) : eyes;
     camera.pitchDeg = headroomPitchDeg(camera.heightCm, tallest, dist, hfovDeg);
@@ -567,7 +567,8 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   const faceLight = (subject: Vec2, eyes: number) => {
     const toCam = unit({ x: cam.pos.x - subject.x, y: cam.pos.y - subject.y });
     // What's metered doesn't stand in its own light.
-    const self = new Set(items.filter((i) => Math.hypot(i.pos.x - subject.x, i.pos.y - subject.y) < 1).map((i) => i.id));
+    const self = new Set([...items.filter((i) => Math.hypot(i.pos.x - subject.x, i.pos.y - subject.y) < 1), ...people.filter((q) => Math.hypot(q.face.x - subject.x, q.face.y - subject.y) < 1)].map((i) => i.id));
+    const lying = people.find((q) => q.lying && self.has(q.id))?.lying;
     const out: { lux: number; seen: number }[] = [];
     for (const l of lit) {
       if (l.kind !== 'light') continue;
@@ -578,9 +579,10 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       const h = lights.find((x) => x.id === l.id)?.heightCm ?? eyes;
       const flat = Math.max(5, Math.hypot(l.pos.x - subject.x, l.pos.y - subject.y));
       const far = Math.hypot(flat, h - eyes);
-      const graze = Math.max(0.15, (flat / far) * ((flat * flat + (h - FACE_CM) ** 2) / (far * far)));
-      const lux = (luxFrom(l, subject, lit, self, [eyes])?.lux ?? 0) * graze;
-      out.push({ lux, seen: lux * facing });
+      // A face turned up takes what comes from above in full.
+      const graze = lying ? Math.max(0.15, (lying === 'back' ? h - eyes : flat) / far) : Math.max(0.15, (flat / far) * ((flat * flat + (h - FACE_CM) ** 2) / (far * far)));
+      const lux = (luxFrom(l, subject, lit, self, [eyes], lying && eyes)?.lux ?? 0) * graze;
+      out.push({ lux, seen: lux * (lying === 'back' ? Math.max(0.6, facing) : facing) });
     }
     return out;
   };
@@ -596,16 +598,16 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
   else {
     // Nobody in frame: the frame itself is metered. But the exposure stays within two stops of
     // the nearest person's, or a camera panning off them would open up until all is white.
-    const away = (q: Person3D) => Math.hypot(q.pos.x - cam.pos.x, q.pos.y - cam.pos.y);
+    const away = (q: Person3D) => Math.hypot(q.face.x - cam.pos.x, q.face.y - cam.pos.y);
     const near = people.length ? people.reduce((a, b) => (away(b) < away(a) ? b : a)) : undefined;
-    keyLux = Math.max(frameLux(camera, solids, lights), near ? keyAt(near.pos, near.seated ? near.seated.seatCm + 78 : 165) / 4 : 0);
+    keyLux = Math.max(frameLux(camera, solids, lights), near ? keyAt(near.face, near.eyesCm) / 4 : 0);
   }
   keyLux = lights.length ? Math.max(5, keyLux) : 20;
   const faces = () => {
     const f = dirOf(cam.rotationDeg);
     return people
       .map((q) => {
-        const d = { x: q.pos.x - cam.pos.x, y: q.pos.y - cam.pos.y };
+        const d = { x: q.face.x - cam.pos.x, y: q.face.y - cam.pos.y };
         const along = d.x * f.x + d.y * f.y;
         const across = d.x * -f.y + d.y * f.x;
         return { q, across, seen: along > 30 && (Math.abs(Math.atan2(across, along)) * 180) / Math.PI < hfovDeg / 2 };
@@ -613,7 +615,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       .filter((x) => x.seen)
       .sort((a, b) => a.across - b.across)
       .map(({ q }): FaceReading => {
-        const on = faceLight(q.pos, eyesOf(q)).map((l) => l.seen);
+        const on = faceLight(q.face, q.eyesCm).map((l) => l.seen);
         const lux = on.reduce((n, v) => n + v, 0);
         const fill = lux - Math.max(0, ...on);
         return { id: q.id, lux, ratio: fill > 0.5 ? lux / fill : null };

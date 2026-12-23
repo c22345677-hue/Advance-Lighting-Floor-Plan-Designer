@@ -101,6 +101,7 @@ function summary(item: Item, actors: Actor[], all: Item[] = []): { sub: string; 
   if (fabric) return { sub: FABRIC_KIND_LABEL[fabric.kind] };
   const lib = libraryItem(item.catalogId);
   const size = item.sizeCm ?? (lib ? { w: lib.sizeCm.w, d: lib.sizeCm.d } : null);
+  if (item.kind === 'person' && item.pose) return { sub: { standing: 'Standing', seated: 'Seated', lying: 'Lying down', 'side-left': 'On side, facing left', 'side-right': 'On side, facing right' }[item.pose] };
   return { sub: size ? footprint(size.w, size.d) : '' };
 }
 

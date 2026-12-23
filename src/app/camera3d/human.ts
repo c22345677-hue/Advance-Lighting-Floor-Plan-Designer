@@ -18,8 +18,12 @@ export interface Look {
   skin: RGB;
   hairColor: RGB;
   iris: RGB;
-  /** Height of the seat they sit on, cm; missing: standing. */
+  /** Height of the seat they sit on, cm; missing: standing (or lying). */
   seatCm?: number;
+  /** Sitting up on a hard edge: thighs level, feet off the floor. */
+  hang?: boolean;
+  /** Lying on their back, or on a side, propped on an elbow, facing right or left of their head. */
+  lie?: 'back' | 'right' | 'left';
   /** How large the triangles are: 1 for a close-up, up to 3 for someone far off. */
   grain: number;
 }
@@ -382,7 +386,8 @@ function eyeball(tone: RGB, side: number): Geometry {
 // Local: the wrist at the origin, fingers along −y, the palm facing −x (towards the body on
 // their left hand), the thumb on +z.
 
-function handSdf(flat: boolean) {
+/** `flat`: resting on something; `bent`: at an angle to the arm, so it ends at the wrist. */
+function handSdf(flat: boolean, bent = false) {
   const curl = flat ? 0.12 : 0.42;
   const fingers: [P3, P3, P3, P3, number][] = [];
   [
@@ -404,7 +409,7 @@ function handSdf(flat: boolean) {
     let palm = rbox(x + 0.1, y + 5.2, z - 0.1, 1.25, 4.4, 3.7 - Math.max(0, -y - 1) * 0 , 1.2);
     palm = smax(palm, Math.abs(z) - 2.7 - Math.min(9, Math.max(0, -y)) * 0.13, 1);
     // Wrist and the heel of the thumb.
-    let d = smin(palm, limb(x, y, z / 1.25, [0, 6, 0], [0, -1.5, 0], 2.35, 2.2), 2);
+    let d = smin(palm, limb(x, y, z / 1.25, [0, bent ? 0 : 6, 0], [0, -1.5, 0], 2.35, 2.2), 2);
     d = smin(d, limb(x, y, z, [-0.3, -2.4, 2.1], [-1.1, -5.6, 3.9], 1.25, 1.05), 1.1);
     d = smin(d, limb(x, y, z, [-1.1, -5.6, 3.9], [-1.5, -8.4, 4.7], 0.95, 0.88), 0.5);
     d = smin(d, limb(x, y, z, [-1.5, -8.4, 4.7], [-1.9, -10.7, 4.8], 0.86, 0.66), 0.35);
@@ -463,11 +468,106 @@ function elbow(s: P3, w: P3, upper: number, fore: number, pole: P3): P3 {
   return add(add(s, dir, a), side, h);
 }
 
+// ---- Lying down ------------------------------------------------------------------------------
+// Someone lying is worked out upright, with their arms and legs where they'd be, and laid down
+// after that: the middle of them over the origin, on the floor, head towards +z.
+
+/** The middle of the body, up from the soles, cm. */
+const MIDDLE = 87;
+/** On their side: how far the middle of the hips is off the floor. The side they lie on is -x. */
+const SIDE_CM = 17;
+/** On their back: the same, from the spine. */
+const BACK_CM = 12.4;
+
+/** Propped on an elbow, the back curves up off the floor: from `y0` over `l` cm, by `a` radians. */
+const BEND = { y0: 93, l: 36, a: 0.55 };
+const BEND_R = BEND.l / BEND.a;
+const SIN = Math.sin(BEND.a);
+const COS = Math.cos(BEND.a);
+/** A point of the upright body, bent. */
+const bent = ([x, y, z]: P3): P3 => {
+  const s = y - BEND.y0;
+  if (s <= 0) return [x, y, z];
+  const f = Math.min(s / BEND_R, BEND.a);
+  const rest = s - f * BEND_R;
+  return [BEND_R - (BEND_R - x) * Math.cos(f) + rest * Math.sin(f), BEND.y0 + (BEND_R - x) * Math.sin(f) + rest * Math.cos(f), z];
+};
+/** The other way: where a point of the bent body is on the upright one (x and y). */
+const unbent = (x: number, y: number): [number, number] => {
+  const dy = y - BEND.y0;
+  const dx = BEND_R - x;
+  if (dy <= 0) return [x, y];
+  const f = Math.atan2(dy, dx);
+  if (f <= BEND.a) return [BEND_R - Math.hypot(dx, dy), BEND.y0 + f * BEND_R];
+  const ox = x - (BEND_R - BEND_R * COS);
+  const oy = dy - BEND_R * SIN;
+  return [ox * COS - oy * SIN, BEND.y0 + BEND.l + ox * SIN + oy * COS];
+};
+
+type Axes = [P3, P3, P3];
+const UPRIGHT: Axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+/** How the upright body is laid down, and whether it's mirrored first (on the other side). */
+function laid(lie: NonNullable<Look['lie']>): { axes: Axes; at: P3; mirror: boolean } {
+  if (lie === 'back') return { axes: [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], at: [0, BACK_CM / 100, -MIDDLE / 100], mirror: false };
+  const at: P3 = [0, SIDE_CM / 100, -MIDDLE / 100];
+  return lie === 'right' ? { axes: [[0, 1, 0], [0, 0, 1], [1, 0, 0]], at, mirror: false } : { axes: [[0, -1, 0], [0, 0, 1], [-1, 0, 0]], at, mirror: true };
+}
+
+/** The head of someone on their side leans up further than their back, onto their hand, radians. */
+const HEAD_LEAN = 0.74;
+/** Middle of the head in the bent body, and its axes. */
+const sideHead = (): { at: P3; axes: Axes } => {
+  const s = Math.sin(HEAD_LEAN);
+  const c = Math.cos(HEAD_LEAN);
+  const neck = bent([0, 149, 0]);
+  return { at: [neck[0] + s * (HEAD_Y - 149), neck[1] + c * (HEAD_Y - 149), 2], axes: [[c, -s, 0], [s, c, 0], [0, 0, 1]] };
+};
+
 // ---- Body and clothes -----------------------------------------------------------------------
 
 function* bodyParts(o: Look): Generator<Part> {
+  if (!o.lie) return yield* uprightParts(o);
+  const { axes, at, mirror } = laid(o.lie);
+  for (const p of uprightParts(o)) yield { ...p, geometry: place(p.geometry, axes, at, mirror) };
+}
+
+interface Arm {
+  /** Their side: the arm is worked out as if it were on the +x side, and mirrored for -1. */
+  s: number;
+  shoulder: P3;
+  elbow: P3;
+  wrist: P3;
+  /** Where the fingers point, and which way the back of the hand faces. */
+  fingers: P3;
+  back: P3;
+}
+
+/** Arms of someone on their side: the lower one holds up the head, the other hand rests on the floor in front. */
+function sideArms(shoulder: P3): Arm[] {
+  const flip = (p: P3, s: number): P3 => [s * p[0], p[1], p[2]];
+  const head = sideHead();
+  const low = bent(flip(shoulder, -1));
+  // The palm lies against the cheek with the fingers up past the temple; the wrist is right below.
+  const cheek = add(add(add(head.at, head.axes[0], -8), head.axes[1], -3), head.axes[2], 0.5);
+  const hold = norm([1, 0.12, 0]);
+  const wrist = add(cheek, hold, -10);
+  // The elbow is on the floor, as far out as the forearm allows.
+  const down = 5.4 - SIDE_CM;
+  const reach = Math.sqrt(Math.max(1, 26 ** 2 - (wrist[0] - down) ** 2 - 9));
+  const el: P3 = [down, wrist[1] + reach, 3.5];
+  const up = bent(shoulder);
+  const rest: P3 = [3.4 - SIDE_CM, 119, 25];
+  return [
+    { s: -1, shoulder: low, elbow: el, wrist, fingers: hold, back: add([0, 0, 0], head.axes[0], -1) },
+    { s: 1, shoulder: up, elbow: elbow(up, rest, 28.5, 26, [0.1, -1, 0.5]), wrist: rest, fingers: norm([-0.06, 0.55, 0.85]), back: [1, 0, 0.1] as P3 },
+  ].map((a) => ({ s: a.s, shoulder: flip(a.shoulder, a.s), elbow: flip(a.elbow, a.s), wrist: flip(a.wrist, a.s), fingers: flip(a.fingers, a.s), back: flip(a.back, a.s) }));
+}
+
+function* uprightParts(o: Look): Generator<Part> {
   const F = o.female;
   const seated = o.seatCm !== undefined;
+  const flat = o.lie === 'back';
+  const side = !!o.lie && !flat;
   const hipY = seated ? o.seatCm! + 9.5 : 94;
   const up = seated ? o.seatCm! + 7 - 94 : 0;
   const cell = 0.88 * o.grain;
@@ -476,15 +576,36 @@ function* bodyParts(o: Look): Generator<Part> {
   // The skeleton (their left side; the right mirrors it, bar small differences in the arms).
   const shoulder: P3 = [F ? 13.9 : 16, 141 + up, -1.5];
   const wristAt = (s: number): P3 =>
-    seated ? [F ? 11.5 : 12.5, hipY + 10.2, 27 + (s > 0 ? 2 : -1)] : [F ? 21 : 23.5, 88.5 + up, s > 0 ? 4 : 2.5];
-  const arms = [-1, 1].map((s) => {
-    const w = wristAt(s);
-    return { s, wrist: w, elbow: elbow(shoulder, w, 28.5, 26, seated ? [0.75, 0, -0.6] : [0.35, 0, -1]) };
-  });
+    flat ? [F ? 25 : 27.5, s > 0 ? 91 : 92.5, -7.6] : seated ? [F ? 11.5 : 12.5, hipY + 8.8, 27 + (s > 0 ? 2 : -1)] : [F ? 21 : 23.5, 88.5 + up, s > 0 ? 4 : 2.5];
+  const arms: Arm[] = side
+    ? sideArms(shoulder)
+    : [-1, 1].map((s) => {
+        const w = wristAt(s);
+        const e = elbow(shoulder, w, 28.5, 26, flat ? [1, 0, -0.35] : seated ? [0.75, 0, -0.6] : [0.35, 0, -1]);
+        return {
+          s,
+          shoulder,
+          wrist: w,
+          elbow: e,
+          fingers: flat ? norm([0.02, -1, -0.03]) : seated ? norm([-0.12, -0.13, 1]) : norm(add(norm(sub(w, e)), [0, -1, 0.05], 0.6)),
+          // Up when it rests, outwards when it hangs.
+          back: flat ? [0.12, 0, 1] : seated ? [0.15, 1, 0.1] : [1, 0, 0.35],
+        };
+      });
   const hip: P3 = [F ? 9.2 : 9, hipY, -0.5];
-  const kneeY = seated ? Math.min(hipY - 0.5, 54) : 50.5;
+  const kneeY = seated ? (o.hang ? hipY - 0.5 : Math.min(hipY - 0.5, 54)) : 50.5;
   const knee: P3 = seated ? [12, kneeY, Math.sqrt(Math.max(100, 43 * 43 - (hipY - kneeY) ** 2))] : [10, 50.5, 1];
   const ankle: P3 = seated ? [12.5, Math.max(9.5, kneeY - 43), knee[2] + 1.5] : [10.8, 9.5, -2.2];
+  /** Each leg on its own side (like the arms), and how far its toes point down and out, radians. */
+  const legs2: { s: number; knee: P3; ankle: P3; point: number; out: number }[] = side
+    ? [
+        // The lower one straight along the floor, the other on top of it, a little in front.
+        { s: -1, knee: [10.4, 51.5, 6], ankle: [12.4, 9.5, -3], point: 0.5, out: -0.1 },
+        { s: 1, knee: [3.2, 52.5, 11], ankle: [-1.2, 11.5, 1], point: 0.55, out: -0.05 },
+      ]
+    : [-1, 1].map((s) =>
+        flat ? { s, knee: [11, 50.6, 0.5 + (s > 0 ? 1.6 : 0)] as P3, ankle: [s > 0 ? 14 : 13, 9.5, -5] as P3, point: 0.35, out: 0.42 } : { s, knee, ankle, point: 0, out: 0.14 },
+      );
 
   // Torso under the clothes.
   const neckR = F ? 4.4 : 5.4;
@@ -505,21 +626,14 @@ function* bodyParts(o: Look): Generator<Part> {
   const hem = (o.top === 'shirt' ? 90 : 91.5) + up;
   const collar = o.top === 'shirt' ? 0.2 : Math.min(1.8, 0.75 + 0.35 * o.grain);
 
-  const top = (sx: number, y: number, z: number): number => {
-    const x = Math.abs(sx);
-    const ty = y - up;
-    // Cloth hangs off the chest: looser towards the waist, with folds that run down and round.
-    const low = step(130, 100, ty);
-    const fold =
-      0.42 * low * noise(sx * 0.16, ty * 0.05, z * 0.16 + 9) + 0.3 * noise(sx * 0.3 + ty * 0.1, ty * 0.12, z * 0.3) + (seated ? 0.7 * step(112, 98, ty) * Math.sin(ty * 0.85 + noise(sx * 0.12, 1, z * 0.12) * 3) : 0);
-    let d = torso(x, ty, z) - loose - low * (F ? 0.7 : 1) - fold;
-    const arm = arms[sx < 0 ? 0 : 1]!;
+  const sleeveOf = (arm: Arm, x: number, y: number, z: number): number => {
+    const { shoulder } = arm;
     const e = arm.elbow;
     const w = arm.wrist;
     const bulk = F ? 0.85 : 1;
     // Sleeves: creases gather at the elbow and the cuff.
     const nearElbow = Math.exp(-(((y - e[1]) ** 2 + (z - e[2]) ** 2 + (x - e[0]) ** 2) / 60));
-    const crease = (0.28 + nearElbow * 0.75) * noise(sx * 0.2, y * 0.42 + z * 0.3, 3 + z * 0.12);
+    const crease = (0.28 + nearElbow * 0.75) * noise(arm.s * x * 0.2, y * 0.42 + z * 0.3, 3 + z * 0.12);
     let sleeve = limb(x, y, z, shoulder, e, 5.3 * bulk + loose * 0.55, 4.6 * bulk + loose * 0.8);
     if (long) sleeve = smin(sleeve, limb(x, y, z, e, w, 4.5 * bulk + loose * 0.75, 3 * bulk + loose * 0.55), 2);
     sleeve -= crease;
@@ -531,7 +645,18 @@ function* bodyParts(o: Look): Generator<Part> {
       const dir = norm(sub(e, shoulder));
       sleeve = smax(sleeve, dot(sub([x, y, z], shoulder), dir) - 20, 0.6);
     }
-    d = smin(d, sleeve, 4);
+    return sleeve;
+  };
+  const top = (px: number, py: number, z: number): number => {
+    const [sx, y] = side ? unbent(px, py) : [px, py];
+    const x = Math.abs(sx);
+    const ty = y - up;
+    // Cloth hangs off the chest: looser towards the waist, with folds that run down and round.
+    const low = step(130, 100, ty);
+    const fold =
+      0.42 * low * noise(sx * 0.16, ty * 0.05, z * 0.16 + 9) + 0.3 * noise(sx * 0.3 + ty * 0.1, ty * 0.12, z * 0.3) + (seated ? 0.7 * step(112, 98, ty) * Math.sin(ty * 0.85 + noise(sx * 0.12, 1, z * 0.12) * 3) : 0);
+    let d = torso(x, ty, z) - loose - low * (F ? 0.7 : 1) - fold;
+    if (!side) d = smin(d, sleeveOf(arms[sx < 0 ? 0 : 1]!, x, y, z), 4);
     // Sitting, the front rides up over the lap.
     d = smax(d, hem + (seated ? 13 * step(-10, 1, z) : 0) - y, 0.7);
     // Neck opening, with its band; a shirt's is open at the throat.
@@ -541,6 +666,8 @@ function* bodyParts(o: Look): Generator<Part> {
     d = smax(d, slope, 0.6);
     if (o.top === 'shirt') d = smax(d, -Math.max((x - (ty - 141.5) * 0.36) * 0.9, -z), 0.3);
     else d = smin(d, Math.hypot(ring - 0.35, (slope + 0.2) * 0.75) - collar, 0.9);
+    // Propped up, an arm reaches past the neck: it's put on after that is cut out.
+    if (side) for (const arm of arms) d = smin(d, sleeveOf(arm, arm.s * px, py, z), 3.5);
     return d;
   };
 
@@ -548,10 +675,13 @@ function* bodyParts(o: Look): Generator<Part> {
   const zMin = Math.min(-19, ...arms.map((a) => a.elbow[2] - 9));
   const topZ = Math.max(19, long ? Math.max(...arms.map((a) => a.wrist[2])) + 8 : 0, ...arms.map((a) => a.elbow[2] + 9));
   const buttons = o.top === 'shirt';
-  const topB: Bounds = [-armX, Math.min(hem, long ? Math.min(...arms.map((a) => a.wrist[1])) : hem) - 7, zMin, armX, 159 + up, topZ];
+  const topB: Bounds = side
+    ? [-SIDE_CM - 2, hem - 6, -20, bent([shoulder[0] + 9, 150, 0])[0] + 4, Math.max(...arms.map((a) => Math.max(a.elbow[1], a.wrist[1]))) + 9, 32]
+    : [-armX, Math.min(hem, long ? Math.min(...arms.map((a) => a.wrist[1])) : hem) - 7, zMin, armX, 159 + up, topZ];
   yield {
     kind: 'top',
-    geometry: sculpt(top, topB, cell, 0.01, (x, y, z, c) => {
+    geometry: sculpt(top, topB, cell, 0.01, (px, py, z, c) => {
+      const [x, y] = side ? unbent(px, py) : [px, py];
       // Knit bands and seams a touch darker; a placket down a shirt.
       const ty = y - up;
       let k = 1 + 0.05 * noise(x * 0.5, y * 0.5, z * 0.5);
@@ -562,13 +692,19 @@ function* bodyParts(o: Look): Generator<Part> {
   };
 
   if (buttons) {
+    // (All of this is above where the back bends.)
+    const onTorso = (g: Geometry): Geometry => {
+      if (!side) return g;
+      const o = bent([0, 140, 0]);
+      return place(g, [[COS, -SIN, 0], [SIN, COS, 0], [0, 0, 1]], [(o[0] - SIN * 140) / 100, (o[1] - COS * 140) / 100, 0], false);
+    };
     yield {
       kind: 'skin',
-      geometry: sculpt((x, y, z) => Math.max(torso(Math.abs(x), y - up, z) + 0.15, y - up - 151, 139 - y + up, Math.abs(x) - 3.6, 0.5 - z), [-7, 138 + up, -2, 7, 152 + up, 13], cell * 0.8, 0.01, (_x, _y, _z, c) => {
+      geometry: onTorso(sculpt((x, y, z) => Math.max(torso(Math.abs(x), y - up, z) + 0.15, y - up - 151, 139 - y + up, Math.abs(x) - 3.6, 0.5 - z), [-7, 138 + up, -2, 7, 152 + up, 13], cell * 0.8, 0.01, (_x, _y, _z, c) => {
         c[0] = o.skin[0];
         c[1] = o.skin[1];
         c[2] = o.skin[2];
-      }),
+      })),
     };
     // The collar: two stiff leaves round the neck, open at the throat.
     const leaf = (sx: number, y: number, z: number): number => {
@@ -582,12 +718,13 @@ function* bodyParts(o: Look): Generator<Part> {
       d = smax(d, smax(-s - 2.5, z > 0 ? 0.5 + (1.3 - s) * 0.42 - x : -9, 0.8), 0.3);
       return d * 0.8;
     };
-    yield { kind: 'top', geometry: sculpt(leaf, [-11, 140 + up, -13, 11, 158 + up, 10], Math.min(0.36, cell * 0.36), 0.01) };
+    yield { kind: 'top', geometry: onTorso(sculpt(leaf, [-11, 140 + up, -13, 11, 158 + up, 10], Math.min(0.36, cell * 0.36), 0.01)) };
   }
 
   // Bare arms under short sleeves.
   if (!long) {
     for (const a of arms) {
+      const { shoulder } = a;
       const m = (x: number, y: number, z: number): number => {
         const b = F ? 0.82 : 1;
         const mid = add(a.elbow, sub(a.wrist, a.elbow), 0.28);
@@ -606,8 +743,8 @@ function* bodyParts(o: Look): Generator<Part> {
     }
   }
 
-  // Hands, in line with the forearm (resting flat on the thigh when seated).
-  const hand = sculpt(handSdf(seated), [-6, -18.5, -5.2, 3.4, 4.5, 6.8], fine, F ? 0.0088 : 0.0098, (x, y, z, c) => {
+  // Hands, in line with the forearm (resting flat when they sit or lie).
+  const hand = sculpt(handSdf(seated || !!o.lie, side), [-6, -18.5, -5.2, 3.4, 4.5, 6.8], fine, F ? 0.0088 : 0.0098, (x, y, z, c) => {
     const knuckle = Math.exp(-(((y + 8.9) / 0.8) ** 2)) * step(0, 1, x);
     c[0] = o.skin[0] * (1 - knuckle * 0.06);
     c[1] = o.skin[1] * (1 - knuckle * 0.18);
@@ -615,10 +752,8 @@ function* bodyParts(o: Look): Generator<Part> {
     void z;
   });
   for (const a of arms) {
-    const down: P3 = seated ? norm([-0.12, -0.13, 1]) : norm(add(norm(sub(a.wrist, a.elbow)), [0, -1, 0.05], 0.6));
+    const { fingers: down, back } = a;
     const y: P3 = [-down[0], -down[1], -down[2]];
-    // Which way the back of the hand faces: up when it rests, outwards when it hangs.
-    const back: P3 = seated ? [0.15, 1, 0.1] : [1, 0, 0.35];
     const x = norm(add(back, y, -dot(back, y)));
     const z = cross(x, y);
     const at = add(a.wrist, down, -0.5);
@@ -635,21 +770,30 @@ function* bodyParts(o: Look): Generator<Part> {
     d = ell(x, ty - 95, z + 0.8, F ? 16.7 : 15.7, 10.5, F ? 11 : 10.8);
     d = smin(d, ell(x - 7.5, ty - 91, z + 5.6, 8, 8, 6.6), 4);
     const t = F ? 0.94 : 1;
-    const bend = Math.exp(-((y - knee[1]) ** 2 + (z - knee[2]) ** 2) / 90);
-    const cuff = step(ankle[1] + 14, ankle[1], y);
-    const crease = (0.25 + bend * 0.25 + cuff * 0.8) * noise(sx * 0.16 + 5, y * 0.34 + (seated ? z * 0.2 : 0), z * 0.17);
-    let leg = limb(x, y, z, hip, knee, 9.3 * t, 6.9 * t);
-    leg = smin(leg, limb(x, y, z, knee, ankle, 6.6 * t, F ? 5 : 5.6), seated ? 5 : 2);
-    leg = smin(leg, limb(x, y, z, add(knee, [0, -7, -2]), add(knee, [0, -20, -2.4]), 5.6 * t, 5 * t), 3);
-    d = smin(d, leg - crease, 3.5);
+    for (const l of legs2) {
+      // (Side by side, only the leg on this side matters.)
+      if (!side && l.s < 0 !== sx < 0) continue;
+      const { knee, ankle } = l;
+      const lx = side ? l.s * sx : x;
+      const bend = Math.exp(-((y - knee[1]) ** 2 + (z - knee[2]) ** 2) / 90);
+      const cuff = step(ankle[1] + 14, ankle[1], y);
+      const crease = (0.25 + bend * 0.25 + cuff * 0.8) * noise(sx * 0.16 + 5, y * 0.34 + (seated ? z * 0.2 : 0), z * 0.17);
+      let leg = limb(lx, y, z, hip, knee, 9.3 * t, 6.9 * t);
+      leg = smin(leg, limb(lx, y, z, knee, ankle, 6.6 * t, F ? 5 : 5.6), seated ? 5 : 2);
+      leg = smin(leg, limb(lx, y, z, add(knee, [0, -7, -2]), add(knee, [0, -20, -2.4]), 5.6 * t, 5 * t), 3);
+      leg -= crease;
+      // Two cut to length on their own.
+      if (side) leg = smax(leg, ankle[1] - 3.6 - y, 0.5);
+      d = smin(d, leg, side ? 1.6 : 3.5);
+    }
     // Front crease of the lap.
     if (seated) d += 0.5 * Math.exp(-(((z - 9) / 1.6) ** 2)) * step(hipY + 2, hipY + 8, y);
-    d = smax(d, ankle[1] - 3.6 - y, 0.5);
+    if (!side) d = smax(d, ankle[1] - 3.6 - y, 0.5);
     // Tucked in under the top.
     d += 1.6 * step(88, 95, ty);
     return smax(d, ty - 100, 0.8);
   };
-  const legZ = Math.max(17, knee[2] + 12);
+  const legZ = Math.max(17, ...legs2.map((l) => l.knee[2] + 12));
   yield {
     kind: 'trousers',
     geometry: sculpt(legs, [-23, ankle[1] - 6, -20, 23, 105 + up, legZ], cell, 0.01, (x, y, z, c) => {
@@ -670,16 +814,21 @@ function* bodyParts(o: Look): Generator<Part> {
     const sole = Math.max(limb(x / (w * 1.04), y * 0.4, z, [0, 0.4, -4.4], [0.3, 0.4, 14.8], 3.9, 3.45), Math.abs(y - 1.3) - 1.3);
     return smin(d, sole, 0.25);
   };
-  const lift = ankle[1] - 9.5;
   const g = sculpt(shoe, [-6, -0.8, -10, 6, 11.6, 20], fine * 1.5, 0.01, (_x, y, _z, c) => {
     const k = y < 2.5 ? 2.6 : 1;
     c[0] = c[1] = c[2] = k;
   });
-  const turnOut = 0.14;
-  const ax: [P3, P3, P3] = [[Math.cos(turnOut), 0, -Math.sin(turnOut)], [0, 1, 0], [Math.sin(turnOut), 0, Math.cos(turnOut)]];
-  const left = place(g, ax, [ankle[0] / 100, lift / 100, (ankle[2] + 2.4) / 100], false);
-  yield { kind: 'shoes', geometry: left };
-  yield { kind: 'shoes', geometry: place(left, [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0, 0, 0], true) };
+  for (const l of legs2) {
+    // Turned out a little; lying down, the toes point away as well.
+    const so = Math.sin(l.out);
+    const co = Math.cos(l.out);
+    const sp = Math.sin(l.point);
+    const cp = Math.cos(l.point);
+    const ax: Axes = [[co, 0, -so], [so * sp, cp, co * sp], [so * cp, -sp, co * cp]];
+    const at = add(l.ankle, ax[1], -9.5);
+    const shoe = place(g, ax, [at[0] / 100, at[1] / 100, (at[2] + 2.4) / 100], false);
+    yield { kind: 'shoes', geometry: l.s < 0 ? place(shoe, UPRIGHT, [0, 0, 0], true) : shoe };
+  }
 }
 
 // ---- A whole person -------------------------------------------------------------------------
@@ -737,13 +886,29 @@ export const whenSculpted = (f: () => void): (() => void) => {
   return () => waiting.delete(f);
 };
 
-/** Where the head's middle (between the eyes) is, cm: the pose moves it, not reshapes it. */
-export const headAt = (seatCm: number | undefined): P3 => [0, seatCm === undefined ? HEAD_Y : seatCm + 7 - 94 + HEAD_Y, 1.5];
+/** Where the head's middle (between the eyes) is, cm, and how it's turned: the pose moves it, not reshapes it. */
+export function headAt({ seatCm, lie }: Pick<Look, 'seatCm' | 'lie'>): { at: P3; axes: Axes } {
+  if (!lie) return { at: [0, seatCm === undefined ? HEAD_Y : seatCm + 7 - 94 + HEAD_Y, 1.5], axes: UPRIGHT };
+  const h = lie === 'back' ? { at: [0, HEAD_Y, 0.4] as P3, axes: UPRIGHT } : sideHead();
+  const { axes, at, mirror } = laid(lie);
+  const turn = (p: P3): P3 => [0, 1, 2].map((k) => axes[0][k]! * (mirror ? -p[0] : p[0]) + axes[1][k]! * p[1] + axes[2][k]! * p[2]) as unknown as P3;
+  const y = turn(h.axes[1]);
+  const z = turn(h.axes[2]);
+  return { at: add(turn(h.at), at, 100), axes: [cross(y, z), y, z] };
+}
+/** The head's shapes, moved to where the head is. */
+export const onNeck = (g: Geometry, pose: Pick<Look, 'seatCm' | 'lie'>): Geometry => {
+  const { at, axes } = headAt(pose);
+  return place(g, axes, [at[0] / 100, at[1] / 100, at[2] / 100], false);
+};
+
+/** The pose, as a name for it. */
+export const poseKey = ({ seatCm, hang, lie }: Pick<Look, 'seatCm' | 'hang' | 'lie'>): string => `${seatCm ?? ''}${hang ? 'h' : ''}${lie ?? ''}`;
 
 /** What each shape depends on, as a name for it. */
 function shapeKeys(o: Look): [string, string] {
-  const { seatCm, top, hair, iris, beard, hairColor, skin, female, grain } = o;
-  return [`head ${JSON.stringify([hair, iris, beard, hairColor, skin, female, grain])}`, `body ${JSON.stringify([seatCm ?? null, top, skin, female, grain])}`];
+  const { top, hair, iris, beard, hairColor, skin, female, grain } = o;
+  return [`head ${JSON.stringify([hair, iris, beard, hairColor, skin, female, grain])}`, `body ${JSON.stringify([poseKey(o), top, skin, female, grain])}`];
 }
 
 /** A person's shapes, the head's relative to `headAt`; null while they're still being made (see `whenSculpted`). */
@@ -768,7 +933,7 @@ const HAIR = ['#1a1412', '#3a261a', '#5e3f28', '#8c6b45', '#241c19', '#6e3a22'].
 const IRIS = ['#4a2f1c', '#5a3d22', '#5f7d92', '#5e7050', '#3a2416'].map(lin);
 
 /** A lasting look for each person: the same id always gives the same face, hair and cut. */
-export function lookOf(id: string, female: boolean, seatCm: number | undefined, grain: number): Look {
+export function lookOf(id: string, female: boolean, pose: Pick<Look, 'seatCm' | 'hang' | 'lie'>, grain: number): Look {
   const h = [...id].reduce((a, ch) => (Math.imul(a, 31) + ch.charCodeAt(0)) >>> 0, 7);
   const pick = <T>(list: readonly T[], shift: number): T => list[(Math.imul(h ^ (h >>> 15), 2654435761) >>> shift) % list.length]!;
   const skinAt = (Math.imul(h ^ (h >>> 15), 2654435761) >>> 3) % SKIN.length;
@@ -781,7 +946,7 @@ export function lookOf(id: string, female: boolean, seatCm: number | undefined, 
     skin: SKIN[skinAt]!,
     hairColor: dark ? HAIR[0]! : pick(HAIR, 13),
     iris: dark ? IRIS[0]! : pick(IRIS, 19),
-    seatCm,
+    ...pose,
     grain,
   };
 }

@@ -151,6 +151,7 @@ export function itemLook(item: Item): { shape: Shape; w: number; d: number } {
     return { shape, w: small, d: big };
   }
   const lib = libraryItem(item.catalogId);
+  if (item.kind === 'person' && (item.pose === 'lying' || item.pose === 'side-left' || item.pose === 'side-right')) return { shape: 'person', w: item.pose === 'lying' ? 62 : 56, d: 178 };
   if (lib) {
     const cloth = item.grip && blackCloth(item);
     const w = (cloth ? clothSpan(cloth).across : item.sizeCm?.w) ?? lib.sizeCm.w;

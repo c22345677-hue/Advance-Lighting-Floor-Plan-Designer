@@ -342,6 +342,23 @@ select {
   font-weight: 600;
 }
 
+.segmented.poses {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.segmented.poses button {
+  border-left: 0;
+}
+
+.segmented.poses button:nth-child(even) {
+  border-left: 1px solid var(--line);
+}
+
+.segmented.poses button:nth-child(n + 3) {
+  border-top: 1px solid var(--line);
+}
+
 .segmented.wide {
   display: flex;
 }

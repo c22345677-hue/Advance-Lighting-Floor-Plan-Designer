@@ -5,7 +5,7 @@ import { humanPartsNow, lookOf } from './human';
 describe('hair', () => {
   const styles: HairStyle[] = ['short', 'side', 'curly', 'bob', 'long', 'bun', 'buzz'];
   it.each(styles)('%s: strands lie on the hair without a tear', (hair) => {
-    const { geometry: g } = humanPartsNow({ ...lookOf('someone', false, undefined, 3), hair }).head.find((p) => p.kind === 'hair')!;
+    const { geometry: g } = humanPartsNow({ ...lookOf('someone', false, {}, 3), hair }).head.find((p) => p.kind === 'hair')!;
     const count = g.positions.length / 3;
     expect(g.uvs!.length).toBe(count * 2);
     expect(g.colors!.length).toBe(count * 4);

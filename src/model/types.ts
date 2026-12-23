@@ -69,6 +69,9 @@ export type ItemKind =
 
 export type PathStyle = 'dolly' | 'steadicam' | 'crane' | 'blocking';
 
+/** People: lying is on their back; on their side, `left` and `right` are where they face, seen with their head up. */
+export type Pose = 'standing' | 'seated' | 'lying' | 'side-left' | 'side-right';
+
 export interface Item {
   id: string;
   catalogId?: string;
@@ -95,8 +98,11 @@ export interface Item {
     floppy?: boolean };
   /** People placed as cast: points at the project's actor list (name, colour, gender live there). */
   actorId?: string;
-  /** People: standing or seated (unset: interviewees sit, everyone else stands). */
-  pose?: 'standing' | 'seated';
+  /** People: how they stand, sit or lie (unset: interviewees sit, everyone else stands). */
+  pose?: Pose;
+  /** People: the prop they're on (see poses.ts): where on it, in its own frame; which way it was
+   *  turned; and the edge they sit on. */
+  onProp?: { to: string; at: Vec2; deg: number; side?: number };
   /** Notes on the plan: text, an arrow or a marked area (size in sizeCm; arrow length is d). */
   note?: {
     text: string;

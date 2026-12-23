@@ -1,5 +1,6 @@
 import { releaseChildren, settleAttachments } from '../model/attach';
 import { regrip } from '../model/goalPost';
+import { restep } from '../model/poses';
 import { normDeg } from '../model/geometry';
 import { focusScene, newScene, type Project, type SceneDoc } from '../model/project';
 import type { Actor, CameraExposure, Item, Vec2 } from '../model/types';
@@ -102,7 +103,7 @@ function editScene(s: SceneDoc, a: SceneAction): SceneDoc {
   const moved = movedBy(a);
   // A joined drawing has a new middle: it, and what hangs on it, stay where they are.
   if (a.type === 'merge') for (const i of [...s.setItems, ...s.items]) if (i.id === a.id || i.attachedTo?.to === a.id) moved.add(i.id);
-  return settleAttachments(regrip(s, applyEdit(s, a), moved), moved);
+  return settleAttachments(restep(s, regrip(s, applyEdit(s, a), moved), moved), moved);
 }
 
 function applyEdit(s: SceneDoc, a: SceneAction): SceneDoc {
@@ -296,5 +297,5 @@ export function liveScene(s: SceneDoc, live: ReadonlyMap<string, Partial<Item>>)
   if (!live.size) return s;
   const patch = (list: Item[]) => list.map((i) => (live.has(i.id) ? { ...i, ...live.get(i.id) } : i));
   const moved = new Set(live.keys());
-  return focusScene(settleAttachments(regrip(s, { ...s, setItems: patch(s.setItems), items: patch(s.items) }, moved), moved));
+  return focusScene(settleAttachments(restep(s, regrip(s, { ...s, setItems: patch(s.setItems), items: patch(s.items) }, moved), moved), moved));
 }

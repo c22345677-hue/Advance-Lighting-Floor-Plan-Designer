@@ -2,10 +2,11 @@
 import { libraryItem } from '../library/items';
 import { frameAimDeg } from './framing';
 import { plantStand } from './rig';
-import { aimAt } from './geometry';
+
 import { attachOpenings } from './walls';
 import { aimsItself as aimsAt, settleAttachments } from './attach';
 import { settlePoles } from './goalPost';
+import { aimAtFace, facePos, isLying, settlePeople } from './poses';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
 import { fitTwoShot, twoShotFovDeg } from './twoShot';
 import type { Look } from './looks';
@@ -13,7 +14,7 @@ import type { SceneShot } from './shots';
 import type { Trace } from './trace';
 import type { Sun } from './sun';
 import type { EquipmentState } from './equipment';
-import type { Actor, CastRole, Gender, Item, Vec2 } from './types';
+import type { Actor, CastRole, Gender, Item, Pose, Vec2 } from './types';
 
 export interface SceneDoc {
   id: string;
@@ -98,11 +99,11 @@ export const KIND_ROLES: Record<ProjectKind, CastRole[]> = {
 
 export const roleOf = (a: Actor): CastRole => a.role ?? 'actor';
 
-/** Whether a person sits: as set, else interviewees sit and everyone else stands. */
-export function isSeated(person: Item, actors: readonly Actor[]): boolean {
-  if (person.pose) return person.pose === 'seated';
+/** How a person stands, sits or lies: as set, else interviewees sit and everyone else stands. */
+export function poseOf(person: Item, actors: readonly Actor[]): Pose {
+  if (person.pose) return person.pose;
   const a = actors.find((x) => x.id === person.actorId);
-  return !!a && roleOf(a) === 'interviewee';
+  return a && roleOf(a) === 'interviewee' ? 'seated' : 'standing';
 }
 
 /** What the cast list is called: "Actors" for narrative, "People" for doc. */
@@ -173,7 +174,8 @@ export function modeOf(item: Item): Category {
 export function followsActorId(i: Item): string | undefined {
   if (i.kind === 'camera') return i.camera?.focusActorId;
   if (i.kind === 'light') return i.light?.aimActorId;
-  if (i.kind === 'person' && i.lookAtActorId !== i.actorId) return i.lookAtActorId;
+  // (Lying down, or with their legs over the edge of something, they don't turn to anyone.)
+  if (i.kind === 'person' && i.lookAtActorId !== i.actorId && !isLying(i) && i.onProp?.side === undefined) return i.lookAtActorId;
   return undefined;
 }
 
@@ -183,7 +185,7 @@ export function twoShotTargets(i: Item, all: readonly Item[]): [Vec2, Vec2] | nu
   if (!ids) return null;
   const a = all.find((x) => x.actorId === ids[0]);
   const b = all.find((x) => x.actorId === ids[1]);
-  return a && b && a !== b ? [a.pos, b.pos] : null;
+  return a && b && a !== b ? [facePos(a), facePos(b)] : null;
 }
 
 export function applyCameraFocus(items: Item[], all: readonly Item[] = items): Item[] {
@@ -205,7 +207,7 @@ export function applyCameraFocus(items: Item[], all: readonly Item[] = items): I
     const aimItem = !who ? (i.kind === 'light' ? i.light?.aimItemId : i.kind === 'camera' ? i.camera?.focusItemId : undefined) : undefined;
     const target = who ? all.find((a) => a.actorId === who) : aimItem ? all.find((a) => a.id === aimItem && a.id !== i.id) : undefined;
     if (!target) return i;
-    const rotationDeg = i.kind === 'camera' && who ? frameAimDeg(i, target, all) : aimAt(i.pos, target.pos);
+    const rotationDeg = i.kind === 'camera' && who ? frameAimDeg(i, target, all) : aimAtFace(i.pos, target);
     if (Math.abs(rotationDeg - i.rotationDeg) < 1e-6) return i;
     changed = true;
     return { ...i, rotationDeg };
@@ -218,7 +220,8 @@ export function focusScene(s: SceneDoc): SceneDoc {
   // lights turn to their people (and whatever hangs on those follows again).
   const settle = (d: SceneDoc): SceneDoc => {
     const hung = settleAttachments(d);
-    const poles = settlePoles(hung, (i) => aimsAt(i, sceneItems(hung)));
+    const aims = (i: Item) => aimsAt(i, sceneItems(hung));
+    const poles = settlePeople(settlePoles(hung, aims), aims);
     return poles === hung ? hung : settleAttachments(poles);
   };
   let cur = settle(s);

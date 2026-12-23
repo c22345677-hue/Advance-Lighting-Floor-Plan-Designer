@@ -11,6 +11,7 @@ import { doorPass, doorsOf, lightStyle, skirtPass, tiltOf } from './emitter';
 import { aimAt } from './geometry';
 import { measuredBare, measuredCandela } from './photometrics';
 import { lightSource, occluders, overlapsLight, pointInPolygon, shadowDarkness, shadowPolygon } from './shadows';
+import { eyesCm, facePos, isLying } from './poses';
 import { daylightLux, windowLights, type Sun } from './sun';
 import { assemblyOf, isMeter } from './attach';
 import type { Item, MeterSettings, Vec2 } from './types';
@@ -28,6 +29,12 @@ export const DEFAULT_CAMERA: CameraSettings = { iso: 800, fps: 24, shutterDeg: 1
 /** Face height used for distances, cm. */
 const FACE_CM = 160;
 const SEATED_FACE_CM = 122;
+/** How high their face is for the meter: standing or sitting on the floor's level, or as they lie or are up on a prop. */
+const facesOf = (who: Item, all: readonly Item[]): number[] => {
+  if (who.onProp || isLying(who)) return [eyesCm(who, who.pose ?? 'standing', all) - 3];
+  // Someone whose pose isn't set may be sitting: a beam tilted onto either face counts.
+  return who.pose === 'standing' ? [FACE_CM] : who.pose === 'seated' ? [SEATED_FACE_CM] : [FACE_CM, SEATED_FACE_CM];
+};
 /** Incident-meter calibration constant (lux). */
 const METER_C = 250;
 
@@ -120,7 +127,7 @@ export interface Reading {
 }
 
 /** Light falling on a point at face height, from one light (`exclude`: things that can't block it, e.g. the person holding the meter). */
-export function luxFrom(light: Item, at: Vec2, all: readonly Item[], exclude: ReadonlySet<string> | string = new Set(), faces: readonly number[] = [FACE_CM]): Contribution | null {
+export function luxFrom(light: Item, at: Vec2, all: readonly Item[], exclude: ReadonlySet<string> | string = new Set(), faces: readonly number[] = [FACE_CM], heightCm = FACE_CM): Contribution | null {
   const skip = typeof exclude === 'string' ? new Set([exclude]) : exclude;
   const src = lightSource(light, all);
   if (!src) return null;
@@ -129,7 +136,7 @@ export function luxFrom(light: Item, at: Vec2, all: readonly Item[], exclude: Re
   // Right under a light only one tilted down reaches them.
   const under = horiz < 5;
   if (under && tilt == null) return null;
-  const d = Math.max(0.3, Math.hypot(horiz, src.heightCm - FACE_CM) / 100); // m
+  const d = Math.max(0.3, Math.hypot(horiz, src.heightCm - heightCm) / 100); // m
   const coneDeg = src.coneDeg ?? src.beamDeg;
   const { lumens } = lightLumens(light);
   let pass = Math.min(1, Math.max(0, (light.light?.intensityPct ?? 100) / 100));
@@ -171,7 +178,7 @@ export function luxFrom(light: Item, at: Vec2, all: readonly Item[], exclude: Re
     const scatter = src.scatter ?? 0.7;
     const onFabric = intensityCd / Math.max(0.01, ((src.frameDistCm ?? src.minDistCm) / 100) ** 2); // lux on the fabric
     const r = (src.litCm ?? src.sizeCm) / 200; // m
-    const fromFrame = Math.hypot(Math.hypot(at.x - src.pos.x, at.y - src.pos.y), src.heightCm - FACE_CM) / 100;
+    const fromFrame = Math.hypot(Math.hypot(at.x - src.pos.x, at.y - src.pos.y), src.heightCm - heightCm) / 100;
     const glow = (onFabric * fabricPass * r * r) / (r * r + fromFrame * fromFrame);
     lux = scatter * glow + (1 - scatter) * lux * fabricPass;
   }
@@ -256,11 +263,11 @@ export function meterReadings(scene: readonly Item[], cam: CameraSettings = DEFA
       // A meter attached to something reads the light on that thing (where the meter sits is
       // just where its reading is shown); what it hangs on doesn't shade it.
       const on = p.attachedTo ? items.find((i) => i.id === p.attachedTo!.to) : undefined;
-      const at = on?.pos ?? p.pos;
+      const at = on ? facePos(on) : p.pos;
       const own = new Set(assemblyOf(p, items).map((i) => i.id));
-      // Someone whose pose isn't set may be sitting: a beam tilted onto either face counts.
-      const faces = on?.kind !== 'person' || on.pose === 'standing' ? [FACE_CM] : on.pose === 'seated' ? [SEATED_FACE_CM] : [FACE_CM, SEATED_FACE_CM];
-      const contributions = lights.map((l) => luxFrom(l, at, items, own, faces)).filter((c): c is Contribution => !!c && c.lux > 0.5);
+      const faces = on?.kind === 'person' ? facesOf(on, items) : [FACE_CM];
+      const lying = on && isLying(on) ? faces[0] : undefined;
+      const contributions = lights.map((l) => luxFrom(l, at, items, own, faces, lying)).filter((c): c is Contribution => !!c && c.lux > 0.5);
       // Daylight from the windows; direct sun is cut by anything standing in its way.
       const shaded = (wl: (typeof windows)[number]) =>
         occ.some((o) => {
