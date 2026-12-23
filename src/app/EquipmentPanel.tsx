@@ -1,4 +1,5 @@
 import { safeName } from './exportImage';
+import { download } from './download';
 import { useMemo, useState } from 'react';
 import {
   buildEquipment,
@@ -127,12 +128,7 @@ export function EquipmentPanel({ project, scene, volts, gearList, onChange }: Pr
 
   const fileName = `${safeName(project.name) || 'equipment'}${scope === 'scene' ? ` - ${safeName(scene.name)}` : ''}.csv`;
   const downloadCsv = () => {
-    const url = URL.createObjectURL(new Blob(['﻿' + equipmentCsv(lines, exportOpts)], { type: 'text/csv' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    void download(new Blob(['﻿' + equipmentCsv(lines, exportOpts)], { type: 'text/csv' }), fileName);
   };
   const copyText = async () => {
     const t = equipmentText(lines, exportOpts);

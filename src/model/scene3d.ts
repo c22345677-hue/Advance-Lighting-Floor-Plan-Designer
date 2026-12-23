@@ -4,7 +4,7 @@
 // tested without a 3D engine; the renderer turns it into meshes and lights.
 import { libraryItem } from '../library/items';
 import { lightColor, type RGB } from './color';
-import { GENERIC } from '../catalog/generic';
+import { GENERIC, hasPrompter } from '../catalog/generic';
 import { rotate } from './geometry';
 import { headroomPitchDeg } from './framing';
 import { rigOf, RIGS, standPos } from './rig';
@@ -65,6 +65,8 @@ export interface Gear3D {
   fabric?: FabricKind;
   /** A net: a double one. */
   double?: boolean;
+  /** Cameras: behind a teleprompter. */
+  prompter?: boolean;
   /** A C-stand with its arm swung out. */
   armOut?: boolean;
   /** Flags: the cloth, and how it's turned. */
@@ -562,7 +564,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       // On a dolly its tripod stands on the deck.
       const under = items.find((o) => o.id === i.attachedTo?.to);
       const h1 = Math.round((i.camera?.heightCm ?? EYE_HEIGHT_CM) / 5) * 5;
-      props.push({ ...at, model: 'camera', h0: under && isDolly(under) ? Math.min(DOLLY_DECK_CM, Math.max(0, h1 - 45)) : 0, h1 });
+      props.push({ ...at, model: 'camera', h0: under && isDolly(under) ? Math.min(DOLLY_DECK_CM, Math.max(0, h1 - (hasPrompter(i) ? 65 : 45))) : 0, h1, ...(hasPrompter(i) ? { prompter: true } : {}) });
     } else if (isDolly(i)) props.push({ ...at, model: i.catalogId!.endsWith('western') ? 'dolly-western' : 'dolly', h0: 0, h1: 100 });
     else if (i.kind !== 'grip') continue;
     else if (flagCloth(i)) {

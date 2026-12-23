@@ -3,40 +3,38 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { horizontalFovDeg } from '../model/lens';
 import { buildScene3D } from '../model/scene3d';
-import type { Actor, CameraExposure, Item } from '../model/types';
-import { walkStart, WALK_LENSES_MM } from '../model/walkStart';
-import { ExposureControls, FlyPad, saveView } from './CameraView';
-import { Camera3DSettings, useCamera3D, View3D } from './camera3d/View3D';
+import type { Actor, Item } from '../model/types';
+import { walkStart, WALK_LENS_MM } from '../model/walkStart';
+import { FlyPad, saveView } from './CameraView';
+import { View3D } from './camera3d/View3D';
 import type { CameraViewer } from './camera3d/viewer';
 import { useFly, type Pose } from './flyCamera';
 import { IconClose, IconExport } from './icons';
 
 const ID = 'walk';
-const walker = (p: Pose, focalMm: number, exposure?: CameraExposure): Item => ({
+const HFOV = horizontalFovDeg(WALK_LENS_MM);
+const walker = (p: Pose): Item => ({
   id: ID,
   kind: 'camera',
   catalogId: 'generic.camera',
   pos: p.pos,
   rotationDeg: p.rotationDeg,
-  camera: { focalMm, heightCm: p.heightCm, pitchDeg: p.pitchDeg, exposure },
+  camera: { focalMm: WALK_LENS_MM, heightCm: p.heightCm, pitchDeg: p.pitchDeg },
 });
 
 export function WalkView({ items, actors, onClose, onFail }: { items: Item[]; actors: Actor[]; onClose: () => void; onFail: () => void }) {
-  const app = useCamera3D();
-  const [lens, setLens] = useState<number>(WALK_LENSES_MM[0]);
-  const [exposure, setExposure] = useState<CameraExposure>();
   const begin = () => {
     const shown = items.filter((i) => !i.hidden);
     const at = { pos: { x: 0, y: 0 }, rotationDeg: 0, heightCm: 165, pitchDeg: 0 };
-    return walkStart(shown, buildScene3D(walker(at, lens), shown, actors).solids, horizontalFovDeg(lens));
+    return walkStart(shown, buildScene3D(walker(at), shown, actors).solids, HFOV);
   };
   const [pose, setPose] = useState<Pose>(begin);
-  const me = useMemo(() => walker(pose, lens, exposure), [pose, lens, exposure]);
+  const me = useMemo(() => walker(pose), [pose]);
   const viewer = useRef<CameraViewer | null>(null);
   const picture = useRef<HTMLDivElement>(null);
   const walk = useFly(picture, {
     pose: () => pose,
-    hfovDeg: horizontalFovDeg(lens),
+    hfovDeg: HFOV,
     move: (p) => viewer.current?.fly(p),
     keep: setPose,
     every: 250,
@@ -58,20 +56,29 @@ export function WalkView({ items, actors, onClose, onFail }: { items: Item[]; ac
     return () => window.removeEventListener('keydown', key);
   }, [on, setOn, onClose]);
 
-  const own = useMemo(() => ({ ...app, setExposure: (_: string, e: CameraExposure) => setExposure(e), slideEnd: () => {} }), [app]);
+  // P (or the button) saves what's on screen, walking or not.
+  const [saved, setSaved] = useState(0);
+  const shoot = async () => {
+    // Asked to confirm first? Then the mouse is needed.
+    const asked = setTimeout(() => setOn(false), 500);
+    const ok = await saveView(viewer.current, 'Walk around');
+    clearTimeout(asked);
+    if (ok) setSaved((n) => n + 1);
+  };
+  const shootNow = useRef(shoot);
+  shootNow.current = shoot;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'p' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) void shootNow.current();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+
   return (
-    <Camera3DSettings.Provider value={own}>
       <div className={`walk ${on ? 'fly-on' : ''}`} role="dialog" aria-modal="true" aria-label="Walk around the set">
         <div className="walk-head">
           <h2>Walk around</h2>
-          <div className="walk-lens" role="radiogroup" aria-label="Lens">
-            {WALK_LENSES_MM.map((mm) => (
-              <button key={mm} className={`btn ${lens === mm ? 'on' : ''}`} role="radio" aria-checked={lens === mm} onClick={() => setLens(mm)}>
-                {mm} mm
-              </button>
-            ))}
-          </div>
-          <ExposureControls cam={me} items={items} actors={actors} />
           <button
             className="btn"
             onClick={() => {
@@ -83,14 +90,19 @@ export function WalkView({ items, actors, onClose, onFail }: { items: Item[]; ac
           >
             Back to start
           </button>
-          <button className="icon-btn" onClick={() => saveView(viewer.current, 'Walk around')} aria-label="Save this view as an image" title="Save view">
-            <IconExport />
+          <button className="btn" onClick={() => void shoot()} title="Save what you see as an image (P)">
+            <IconExport /> Screenshot{mouse && <kbd>P</kbd>}
           </button>
           <button className="icon-btn" onClick={onClose} aria-label="Close the walk" title="Close">
             <IconClose />
           </button>
         </div>
         <div ref={picture} className="walk-picture" onClick={() => !on && setOn(true)}>
+          {saved > 0 && (
+            <span key={saved} className="walk-flash" role="status">
+              Screenshot saved
+            </span>
+          )}
           <View3D cam={me} items={items} actors={actors} onFail={onFail} viewerRef={(v) => (viewer.current = v)} />
         </div>
         <p className="walk-help">
@@ -98,7 +110,7 @@ export function WalkView({ items, actors, onClose, onFail }: { items: Item[]; ac
             'Drag the picture to look around. Hold the buttons to walk.'
           ) : on ? (
             <>
-              <kbd>W A S D</kbd> walk · mouse to look · <kbd>Q</kbd> <kbd>E</kbd> lower, higher · <kbd>Shift</kbd> faster · <kbd>Esc</kbd> frees the mouse
+              <kbd>W A S D</kbd> walk · mouse to look · <kbd>Q</kbd> <kbd>E</kbd> lower, higher · <kbd>Shift</kbd> faster · <kbd>P</kbd> screenshot · <kbd>Esc</kbd> frees the mouse
             </>
           ) : (
             <>
@@ -108,6 +120,5 @@ export function WalkView({ items, actors, onClose, onFail }: { items: Item[]; ac
         </p>
         <FlyPad hold={walk.hold} lower="Lower" higher="Higher" />
       </div>
-    </Camera3DSettings.Provider>
   );
 }

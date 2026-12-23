@@ -7,6 +7,7 @@ import { modifiersFor } from '../catalog/modifiers';
 import { standInModifiers } from '../catalog/standIns';
 import { COB_HEADS, isCobStandIn, doorsOnLens, isMainModifier, withAccessory, withCobHead, withMainModifier } from '../model/standInModifiers';
 import { MODIFIERS } from '../catalog/data';
+import { GENERIC, hasPrompter } from '../catalog/generic';
 import type { Fixture, Modifier, ModifierType } from '../catalog/schema';
 import { FABRIC_KIND_LABEL, FABRICS, takesFabric, type FabricKind } from '../library/fabrics';
 import { isOpening, libraryItem } from '../library/items';
@@ -586,6 +587,12 @@ function CameraSection({ item, sceneItems, actors, onUpdate }: Pick<Props, 'item
         <CameraView cam={item} items={sceneItems} actors={actors} />
       </Section>
       <LensSection item={item} sceneItems={sceneItems} onUpdate={onUpdate} />
+      <Section title="Teleprompter">
+        <label className="field toggle">
+          <span className="field-label">Teleprompter on this camera</span>
+          <input type="checkbox" checked={hasPrompter(item)} onChange={(e) => onUpdate({ catalogId: e.target.checked ? GENERIC.prompterCamera : GENERIC.camera })} />
+        </label>
+      </Section>
       <Section title="Framing">
         <div className="segmented" role="radiogroup" aria-label="Framing">
           <button role="radio" aria-checked={framing === 'none'} onClick={() => choose('none')}>

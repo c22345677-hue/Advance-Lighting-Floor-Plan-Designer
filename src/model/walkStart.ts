@@ -13,8 +13,8 @@ import { pointInPolygon } from './shadows';
 import type { Item, Vec2 } from './types';
 
 export const WALK_EYES_CM = 165;
-/** Lenses for walking about, mm: the wide one first. */
-export const WALK_LENSES_MM = [28, 35] as const;
+/** The lens for walking about, mm. */
+export const WALK_LENS_MM = 27;
 const NEAR = 250;
 const FAR = 1400;
 const ASIDE = 25;

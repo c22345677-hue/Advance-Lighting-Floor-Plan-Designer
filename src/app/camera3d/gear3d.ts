@@ -1,5 +1,5 @@
 // Models of the lighting gear for the camera views: each kind of fixture with its modifiers,
-// yoke and stand, grip arms and the camera on its tripod. A fixture's origin is where it sits on
+// yoke and stand, and grip arms (the camera: cameraGear.ts). A fixture's origin is where it sits on
 // the plan at its rigged height; it faces +z.
 import { barStands } from '../../model/backdrops';
 import type { StandKind } from '../../model/stands';
@@ -949,52 +949,6 @@ export function sandbag(): Model {
   const k = new Kit();
   for (const s of [-1, 1]) k.ball('blue', [s * 7.5, -9, 0], [6.5, 10, 5], 16);
   k.box('black', [0, 1, 0], [9, 0.8, 4], 0.3);
-  return k.done();
-}
-
-/** A cinema camera on its tripod, the lens at `h` cm. */
-export function cameraModel(h: number): Model {
-  const k = new Kit();
-  k.group([0, h, 0], [0, 0, 0], () => {
-    k.box('shell', [0, 0, -4], [13, 15, 24], 1.2);
-    k.box('black', [7, 1, -5], [1.4, 10, 16], 0.4);
-    k.box('screen', [7.8, 2.5, -7], [0.2, 4, 7], 0);
-    k.box('black', [0, 0, -20], [11, 13, 8], 1); // battery
-    // Lens with its focus and iris rings, then the matte box and its top flag.
-    k.turned('black', [0, 0, 0], [[4.6, 7], [5.2, 8], [5.2, 12], [5.6, 12.2], [5.6, 14], [5.2, 14.2], [5.2, 17], [5.6, 17.2], [5.6, 19], [5.8, 19.2], [5.8, 23], [4.9, 23], [4.9, 21]], 28);
-    k.turned('glass', [0, 0, 0], [[4.9, 21], [3, 21.9], [0, 22.3]], 24);
-    for (const s of [-1, 1]) {
-      k.box('black', [0, s * 6.8, 25], [18, 0.5, 9], 0.1);
-      k.box('black', [s * 8.8, 0, 25], [0.5, 13.6, 9], 0.1);
-      k.rod('steel', [s * 3, -9.6, -14], [s * 3, -9.6, 24], 1.5);
-    }
-    k.group([0, 7, 29], [-28, 0, 0], () => k.box('black', [0, 0, 5], [18, 0.3, 11], 0));
-    // Handle, viewfinder and monitor on top.
-    k.path('black', [[0, 7, -12], [0, 13, -11], [0, 13, 5], [0, 7, 6]], 2.4);
-    k.group([-9, 15, 3], [0, 0, 0], () => {
-      k.box('shell', [0, 0, 0], [15, 9.5, 2], 0.6);
-      k.box('screen', [0, 0, -1.05], [13.4, 7.8, 0.2], 0);
-    });
-    k.rod('black', [-4, 13, 2], [-8, 14, 3], 1.4);
-    // Fluid head and pan bar.
-    k.box('black', [0, -12, -2], [9, 2, 20], 0.5);
-    k.rod('shell', [-6.5, -17, -2], [6.5, -17, -2], 9);
-    k.rod('shell', [0, -26, -2], [0, -18, -2], 11, 9);
-    k.rod('metal', [5, -17, -6], [13, -28, -48], 1.8);
-    k.rod('rubber', [11.4, -26, -40], [13.2, -28.4, -50], 3.2);
-  });
-  const top = h - 26;
-  for (const a of [90, 210, 330]) {
-    const x = Math.cos((a * Math.PI) / 180);
-    const z = Math.sin((a * Math.PI) / 180);
-    const p = (t: number, side: number): P3 => [x * (5 + 45 * t) - z * side, top * (1 - t) + 2 * t, -2 + z * (5 + 45 * t) + x * side];
-    for (const s of [-2.6, 2.6]) k.rod('metal', p(0, s), p(0.55, s), 2.4);
-    k.rod('black', p(0.45, 0), p(1, 0), 2.8);
-    k.box('black', p(0.52, 0), [7, 5, 7], 1);
-    k.rod('metal', p(0.72, 0), [0, top * 0.24, -2], 1.4);
-    k.ball('rubber', p(1, 0), [2.4, 2, 2.4], 10);
-  }
-  k.rod('shell', [0, top - 4, -2], [0, top + 1, -2], 15);
   return k.done();
 }
 

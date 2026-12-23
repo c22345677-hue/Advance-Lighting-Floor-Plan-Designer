@@ -1,4 +1,5 @@
 import { getImage } from './images';
+import { hasPrompter } from '../catalog/generic';
 import type { Trace } from '../model/trace';
 import { dist, roomSize, scaleLabel, scaleSteps, units, type Units } from './units';
 import Konva from 'konva';
@@ -3129,6 +3130,14 @@ export function ItemShape({
               </Group>
             );
           })()}
+          {/* The prompter: its monitor in front, the hood from the glass back to the lens. */}
+          {hasPrompter(item) && (
+            <>
+              <Rect x={-22} y={-70} width={44} height={38} cornerRadius={2} fill={c.canvas} stroke={c.camera} strokeWidth={2.5} />
+              <Line points={[-14, -58, 14, -58, 9, -50, -9, -50]} stroke={c.camera} strokeWidth={2} opacity={0.6} />
+              <Line closed points={[-22, -42, 22, -42, 9, -22, -9, -22]} fill={c.camera} opacity={0.75} />
+            </>
+          )}
           <Rect x={-13} y={-14} width={26} height={34} cornerRadius={3} fill={c.camera} />
           <Rect x={-8} y={-26} width={16} height={13} cornerRadius={2} fill={c.camera} />
           <Rect x={-9} y={-6} width={18} height={14} cornerRadius={2} fill={c.canvas} opacity={0.35} />

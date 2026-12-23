@@ -19,16 +19,17 @@ test('a walk around the set moves nothing on the plan', async ({ page }, info) =
   } else await page.locator('#walk-set').click();
   const walk = page.getByRole('dialog', { name: 'Walk around the set' });
   await expect(walk).toHaveClass(/fly-on/);
-  await expect(walk.getByRole('radio', { name: '28 mm' })).toBeChecked();
   await expect(walk.locator('.view3d-loading')).toHaveCount(0, { timeout: 30_000 });
   await expect(walk.getByRole('button', { name: 'Close the walk' })).toBeInViewport({ ratio: 1 });
   if (info.project.name === 'phone') await expect(walk.getByRole('button', { name: 'Forward' })).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('w');
   await page.waitForTimeout(800);
+  // One key saves what's on screen, also mid-walk.
+  const file = page.waitForEvent('download');
+  await page.keyboard.press('p');
+  expect((await file).suggestedFilename()).toBe('Walk around view.png');
   await page.keyboard.press('Escape');
   await expect(walk).not.toHaveClass(/fly-on/);
-  await walk.getByRole('radio', { name: '35 mm' }).click();
-  await expect(walk.getByRole('radio', { name: '35 mm' })).toBeChecked();
   // A walking key carries on (and isn't the Move tool).
   await page.keyboard.press('d');
   await expect(walk).toHaveClass(/fly-on/);

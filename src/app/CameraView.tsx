@@ -2,6 +2,7 @@
 // 3D turned off or not available, a flat sketch (see model/cameraView.ts) with gear in shot
 // outlined in red. Either way, gear that's in shot is listed.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { blobOf, download } from './download';
 import { IRIS, ISO, luxOf, ND, nearest, settingsFor, settingsLabel, SHUTTER, STOPS_MAX, STOPS_MIN, stopsOf, type Settings } from '../model/cameraExposure';
 import { cameraFrame, type FrameShape } from '../model/cameraView';
 import { lightColor, rgbCss } from '../model/color';
@@ -199,11 +200,7 @@ export function ExposureControls({ cam, items, actors, full }: { cam: Item; item
 
 export function saveView(v: CameraViewer | null, name: string) {
   const url = v?.snapshot();
-  if (!url) return;
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${safeName(name) || 'Camera'} view.png`;
-  a.click();
+  return url ? download(blobOf(url), `${safeName(name) || 'Camera'} view.png`) : Promise.resolve(false);
 }
 
 /**

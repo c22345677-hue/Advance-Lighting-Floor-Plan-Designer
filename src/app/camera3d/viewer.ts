@@ -59,7 +59,8 @@ import { hairMaterial } from './hairMaterial';
 import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
-import { backdropFrame, boardStand, cameraModel, cStand, fixtureModel, dollyModel, flagStand, frameModel, goalPost, gripHead, pipeClamp, sandbag, standModel } from './gear3d';
+import { backdropFrame, boardStand, cStand, fixtureModel, dollyModel, flagStand, frameModel, goalPost, gripHead, pipeClamp, sandbag, standModel } from './gear3d';
+import { cameraModel } from './cameraGear';
 import { propModel } from './furniture3d';
 import { openingModel } from './openings3d';
 import { luxOf } from '../../model/cameraExposure';
@@ -1054,10 +1055,10 @@ export class CameraViewer {
   /** Cameras, stands, frames. */
   private gear(p: Gear3D, root: TransformNode, solid: (m: Mesh) => void, loose: (m: Mesh) => void) {
     const [w, h0, h1] = [p.w, p.h0, p.h1].map(Math.round) as [number, number, number];
-    const key = `${p.model} ${w} ${h0} ${h1} ${p.fabric ?? ''}${p.double ? 2 : ''} ${p.stands ?? ''}${p.armOut ? 'out' : ''} ${p.cloth ? JSON.stringify(p.cloth) : ''} ${p.opening ? JSON.stringify(p.opening) : ''}`;
+    const key = `${p.model} ${w} ${h0} ${h1} ${p.fabric ?? ''}${p.double ? 2 : ''} ${p.stands ?? ''}${p.armOut ? 'out' : ''}${p.prompter ? 'prompter' : ''} ${p.cloth ? JSON.stringify(p.cloth) : ''} ${p.opening ? JSON.stringify(p.opening) : ''}`;
     const fabric: Stuff | null = p.fabric === 'diffusion' ? 'diffusion' : p.fabric === 'black' ? 'fabric' : p.fabric === 'bounce' ? 'white' : p.fabric === 'green' ? 'green' : p.fabric === 'blue' ? 'chroma' : p.fabric === 'net' ? (p.double ? 'net2' : 'net') : p.fabric === 'cookie' ? 'paleWood' : null;
     const make = {
-      camera: () => cameraModel(h1 - h0),
+      camera: () => cameraModel(h1 - h0, p.prompter),
       dolly: () => dollyModel(false),
       'dolly-western': () => dollyModel(true),
       'c-stand': () => cStand(h1, p.armOut),
@@ -1100,7 +1101,7 @@ export class CameraViewer {
       own.diffusion = cloth;
     }
     // Cloth that stops light and the camera itself are solid; pipes and stands aren't worth the shadow.
-    this.place(p.id, key, this.model(key, make), node, (m) => (p.model === 'camera' || (p.opening && (m.material?.alpha ?? 1) === 1) || (fabric && p.fabric !== 'diffusion' && p.fabric !== 'net') ? solid(m) : loose(m)), own);
+    this.place(p.id, key, this.model(key, make), node, (m) => (((p.model === 'camera' || p.opening) && (m.material?.alpha ?? 1) === 1) || (fabric && p.fabric !== 'diffusion' && p.fabric !== 'net') ? solid(m) : loose(m)), own);
   }
 
   private depthMaterial(name: string) {

@@ -2,6 +2,7 @@
 export const GENERIC = {
   person: 'generic.person',
   camera: 'generic.camera',
+  prompterCamera: 'generic.camera.teleprompter',
   ledPanel: 'generic.light.led-panel',
   cob: 'generic.light.cob',
   tube: 'generic.light.tube',
@@ -10,3 +11,6 @@ export const GENERIC = {
   greenScreen: 'generic.set.green-screen',
   chair: 'generic.prop.chair',
 } as const;
+
+/** A camera with a teleprompter in front of it (the same camera otherwise). */
+export const hasPrompter = (i: { catalogId?: string }): boolean => i.catalogId === GENERIC.prompterCamera;

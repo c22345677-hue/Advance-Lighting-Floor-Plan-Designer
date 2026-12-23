@@ -11,6 +11,7 @@ import { itemFixture, modifierById, standById } from './gear';
 import { backdropName, backdropOf, BAR_PAST_CM, isBackdrop } from './backdrops';
 import { isGoalPost } from './goalPost';
 import { gripStands, needsStand, STAND_NAME, standPlan, standInKg } from './stands';
+import { GENERIC, hasPrompter } from '../catalog/generic';
 import type { GearKind, GearList } from './gearList';
 import { flagKg, flagName } from './blacks';
 import { countedAs, lightWatts } from './power';
@@ -265,6 +266,7 @@ export function sceneCounts(scene: SceneDoc, rules = true): Counts {
     }
 
     if (lib?.category === 'camera') {
+      if (hasPrompter(item)) bump(c, { key: `lib:${GENERIC.camera}`, dept: 'camera', name: 'Camera', unitKg: null });
       bump(c, { key: `lib:${lib.id}`, dept: 'camera', name: lib.name, unitKg: null });
       continue;
     }

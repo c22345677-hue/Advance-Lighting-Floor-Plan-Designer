@@ -1,4 +1,5 @@
 import { adoptImages, imageIds, imagesOf, putImage, sweepImages, toJpeg } from './images';
+import { download } from './download';
 import { askToKeep, backupDue, backupLabel, backupOf, forgetBackup, noteChange, noteSaved, putOff, type Backup } from './backup';
 import type { PdfPages } from './pdf';
 import { sceneFor } from './camera3d/View3D';
@@ -989,13 +990,7 @@ export function App() {
   /** Download the project (with its gear list) as a file. */
   const saveFile = async () => {
     const blob = new Blob([toProjectFile(project, gearLists, await imagesOf(project))], { type: 'application/json' });
-    if (!viewOnly) setBackup(noteSaved(project.id));
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = projectFileName(project);
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if ((await download(blob, projectFileName(project))) && !viewOnly) setBackup(noteSaved(project.id));
   };
 
   /** Open a project file as a new project on this device (its gear list comes along). */
@@ -1199,6 +1194,8 @@ export function App() {
           k: pr,
         });
         const r = await saveImage(blob, fileBase(project.name, s.name), imageExt(exportOpts));
+        // They said no.
+        if (!r) break;
         saved.push(r.name);
         folder = r.folder;
       }

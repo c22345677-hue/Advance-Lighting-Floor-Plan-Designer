@@ -6,13 +6,13 @@ import { horizontalFovDeg } from './lens';
 import { buildScene3D } from './scene3d';
 import { pointInPolygon } from './shadows';
 import type { Item, Vec2 } from './types';
-import { walkStart } from './walkStart';
+import { walkStart, WALK_LENS_MM } from './walkStart';
 import { wallPoints } from './walls';
 
 const at = (id: string, kind: Item['kind'], x: number, y: number, extra: Partial<Item> = {}): Item => ({ id, kind, pos: { x, y }, rotationDeg: 0, ...extra });
 const start = (items: Item[]) => {
   const solids = buildScene3D(at('walk', 'camera', 0, 0), items, []).solids;
-  return { ...walkStart(items, solids, horizontalFovDeg(28)), solids };
+  return { ...walkStart(items, solids, horizontalFovDeg(WALK_LENS_MM)), solids };
 };
 const off = (s: { pos: Vec2; rotationDeg: number }, p: Vec2) => Math.abs(((aimAt(s.pos, p) - s.rotationDeg + 540) % 360) - 180);
 const room = (half: number) => at('room', 'set', 0, 0, { wall: { points: [{ x: -half, y: -half }, { x: half, y: -half }, { x: half, y: half }, { x: -half, y: half }], closed: true } });

@@ -147,6 +147,8 @@ export const LIBRARY: LibraryItem[] = [
   { ...I('grip', 'grip', 'grip.roller-stand', 'Roller stand', 'stand', 130, 130), unlisted: true },
   { ...I('grip', 'grip', 'grip.sandbag', 'Sandbag', 'sandbag', 40, 20), noQuick: true },
   I('camera', 'camera', 'camera', 'Camera', 'camera', 26, 34),
+  // The same camera behind the glass of a prompter.
+  I('camera', 'camera', 'camera.teleprompter', 'Teleprompter', 'camera', 46, 120),
   // Both to the Matthews catalogue's sizes, over the wheels.
   I('camera', 'set', 'camera.dolly', 'Doorway dolly', 'dolly', 72, 130),
   I('camera', 'set', 'camera.dolly-western', 'Western dolly', 'dolly', 132, 193),

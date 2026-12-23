@@ -1,4 +1,5 @@
 import { scaleLabel, scaleSteps } from './units';
+import { download } from './download';
 // Image export (PNG or JPEG): file names, the title strip, and saving into a chosen folder (where the browser
 // lets a page pick one) or the Downloads folder.
 
@@ -231,7 +232,7 @@ const rememberName = (name: string) => {
  * Save the image as `base - NN.<ext>`, NN the next free number: into the chosen folder when there
  * is one (and it's still allowed), else to Downloads. Returns where it went.
  */
-export async function saveImage(blob: Blob, base: string, ext = 'png'): Promise<{ name: string; folder: string | null }> {
+export async function saveImage(blob: Blob, base: string, ext = 'png'): Promise<{ name: string; folder: string | null } | null> {
   const dir = await exportFolder();
   if (dir) {
     let perm: PermissionState = (await dir.queryPermission?.({ mode: 'readwrite' })) ?? 'granted';
@@ -252,12 +253,7 @@ export async function saveImage(blob: Blob, base: string, ext = 'png'): Promise<
     }
   }
   const name = fileName(base, nextNumber(base, savedNames()), ext);
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  if (!(await download(blob, name))) return null;
   rememberName(name);
   return { name, folder: null };
 }
