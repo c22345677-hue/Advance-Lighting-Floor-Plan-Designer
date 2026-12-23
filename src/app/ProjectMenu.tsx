@@ -273,7 +273,7 @@ export function ProjectMenu(props: Props) {
             </section>
           )}
 
-          <p className="hint-text">Projects are kept on this device automatically. Google Drive sync comes later.</p>
+          <p className="hint-text">Projects are kept on this device automatically. To move one to another device, save it to a file and open it there.</p>
         </div>
       )}
     </div>

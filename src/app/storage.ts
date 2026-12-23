@@ -1,4 +1,4 @@
-// Local persistence (this device only). Google Drive sync replaces this in Phase 5.
+// Local persistence (this device only). Projects move between devices as files (see model/projectFile.ts).
 import type { GearList } from '../model/gearList';
 import { newProject, newScene, type Project } from '../model/project';
 import type { Item } from '../model/types';
