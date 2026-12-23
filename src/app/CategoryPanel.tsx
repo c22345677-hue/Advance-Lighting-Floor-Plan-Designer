@@ -460,11 +460,11 @@ export function CategoryPanel(props: Props) {
           <Section title="Windows">
             <AddGrid category="windows" onPlace={onPlace} disabled={!props.hasWalls} />
           </Section>
-          <Section title="Props">
-            <AddGrid category="props" onPlace={onPlace} />
-          </Section>
           <Section title="Set & props in this scene" count={others.length}>
             {list('Nothing yet.', others)}
+          </Section>
+          <Section title="Props">
+            <AddGrid category="props" onPlace={onPlace} />
           </Section>
         </>
       );

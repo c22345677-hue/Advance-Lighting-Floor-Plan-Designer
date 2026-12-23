@@ -437,7 +437,16 @@ function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: 
         <button className="icon-btn" onClick={() => saveView(shown.current, name)} aria-label="Save this view as an image" title="Save view">
           <IconExport />
         </button>
-        <button className="icon-btn" onClick={() => setFull((f) => !f)} aria-label={full ? 'Smaller' : 'Full screen'} title={full ? 'Smaller' : 'Full screen'}>
+        <button
+          className="icon-btn"
+          onClick={(e) => {
+            // Full screen is for flying: manual control comes with it, and goes with it.
+            e.currentTarget.blur();
+            setFull(!full);
+            if (!cam.locked) manual.setOn(!full);
+          }}
+          aria-label={full ? 'Smaller' : 'Full screen'} title={full ? 'Smaller' : cam.locked ? 'Full screen' : 'Full screen, with manual control'}
+        >
           <IconFit />
         </button>
         <button className="icon-btn" onClick={() => undock(cam.id)} aria-label={`Close ${name}'s view`} title="Close">

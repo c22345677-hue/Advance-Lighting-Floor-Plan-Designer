@@ -139,7 +139,10 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
     };
     const mouse = (e: MouseEvent) => {
       // Catching the mouse can report a jump to the middle of the picture: not a turn of the camera.
-      if (locked && performance.now() - caught > 150) look(e.movementX, e.movementY);
+      // (On a busy device it can come late: so also by when it was made, and big leaps early on.)
+      if (!locked || e.timeStamp - caught < 150) return;
+      if (e.timeStamp - caught < 1500 && Math.hypot(e.movementX, e.movementY) > 120) return;
+      look(e.movementX, e.movementY);
     };
     // Without the mouse captured (touch, or not allowed here): drag on the picture.
     let drag: { id: number; x: number; y: number } | null = null;
