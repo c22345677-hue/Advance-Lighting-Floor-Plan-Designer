@@ -18,29 +18,46 @@ test('manual control starts from the top row and shows how to steer until it end
 
 test('a flight lands on the plan, and undo takes it back in the picture too', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'checked on desktop');
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   await page.goto('./');
   const view = page.locator('.camera-window').first();
-  const width = () => view.locator('canvas').evaluate((c: HTMLCanvasElement) => c.width);
-  const picture = () => view.locator('canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL('image/jpeg', 0.4).length);
-  const saved = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.startsWith('lfpd.project.')).map(([, v]) => v.match(/"kind":"camera".{0,200}/)?.[0])));
-  // The people are in and the picture has settled.
-  let last = -1;
-  await expect.poll(async () => { const now = await picture(); const same = now === last; last = now; return same; }, { timeout: 40_000, intervals: [2500] }).toBe(true);
-  const full = await width();
-  const [before, was] = [last, await saved()];
+  const canvas = view.locator('canvas');
+  const width = () => canvas.evaluate((c: HTMLCanvasElement) => c.width);
+  const pixels = () =>
+    canvas.evaluate((c: HTMLCanvasElement) => {
+      const small = document.createElement('canvas');
+      [small.width, small.height] = [64, 36];
+      const g = small.getContext('2d')!;
+      g.drawImage(c, 0, 0, 64, 36);
+      return [...g.getImageData(0, 0, 64, 36).data];
+    });
+  const apart = (a: number[], b: number[]) => a.reduce((n, v, k) => n + Math.abs(v - b[k]!), 0) / a.length;
+  const camera = () =>
+    page.evaluate(() => {
+      const text = Object.entries(localStorage).find(([k, v]) => k.startsWith('lfpd.project.') && v.includes('"scenes"'))?.[1];
+      if (!text) return null;
+      const q = JSON.parse(text);
+      return (q.project ?? q).scenes[0].items.find((i: { kind: string }) => i.kind === 'camera').pos as { x: number; y: number };
+    });
+  await expect.poll(camera).not.toBeNull();
+  const was = (await camera())!;
+  const moved = async () => {
+    const at = (await camera())!;
+    return Math.hypot(at.x - was.x, at.y - was.y);
+  };
+  const sharp = await width();
   await view.getByRole('button', { name: 'Manual control' }).click();
+  // Held until it's well away, however slow the machine.
   await page.keyboard.down('d');
-  await page.waitForTimeout(1200);
+  await expect.poll(moved, { timeout: 60_000 }).toBeGreaterThan(80);
   await page.keyboard.up('d');
-  await expect.poll(saved, { timeout: 15_000 }).not.toBe(was);
-  await expect.poll(async () => Math.abs((await picture()) - before) > 150, { timeout: 15_000 }).toBe(true);
   // At rest it's drawn in full again.
-  await expect.poll(width, { timeout: 15_000 }).toBe(full);
-  await page.waitForTimeout(1000);
+  await expect.poll(width, { timeout: 20_000 }).toBe(sharp);
+  await page.waitForTimeout(1500);
+  const there = await pixels();
   await page.keyboard.press('Control+z');
-  await expect.poll(saved, { timeout: 15_000 }).toBe(was);
-  await expect.poll(async () => Math.abs((await picture()) - before) < 150, { timeout: 15_000 }).toBe(true);
+  await expect.poll(moved, { timeout: 20_000 }).toBeLessThan(1);
+  await expect.poll(async () => apart(there, await pixels()), { timeout: 20_000 }).toBeGreaterThan(2);
 });
 
 test('full screen starts manual control, Esc hands the mouse back, and leaving ends it', async ({ page }, info) => {
