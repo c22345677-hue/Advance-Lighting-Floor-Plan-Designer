@@ -19,15 +19,26 @@ export const lightSpread = (sizeCm: number, coneRad: number) => sizeCm / 100 / (
 const SEARCH = 'lightSizeUV*shadowMapSizeInverse*PoissonSamplers32[i].xy';
 const RADIUS = 'float filterRadius=penumbraRatio*lightSizeUV*shadowMapSizeInverse;';
 const metres = (depth: string) => `(${depth}*${(SHADOW_NEAR + SHADOW_FAR).toFixed(2)}+${SHADOW_NEAR.toFixed(2)})`;
-const NEW_SEARCH = `(float(i)/float(searchTapCount))*min(0.06,lightSizeUV*shadowMapSizeInverse/${metres('depthMetric')})*PoissonSamplers32[i].xy`;
-const NEW_RADIUS = `float filterRadius=clamp(lightSizeUV*shadowMapSizeInverse*(1.0/${metres('avgBlockerDepth')}-1.0/${metres('depthMetric')}),1.2*shadowMapSizeInverse,0.04);`;
+/** How far round the search for what's in the way goes. */
+const REACH = `min(0.06,1.6*lightSizeUV*shadowMapSizeInverse/${metres('depthMetric')})`;
+const NEW_SEARCH = `(float(i)/float(searchTapCount))*reach*(turnBy*PoissonSamplers32[i].xy)`;
+// Never blurred wider than was searched: where the two disagree the shadow would end in a hard,
+// jagged step. (For the same reason the search is turned at random, like the blur's own points.)
+const NEW_RADIUS = `float filterRadius=clamp(lightSizeUV*shadowMapSizeInverse*(1.0/${metres('avgBlockerDepth')}-1.0/${metres('depthMetric')}),1.2*shadowMapSizeInverse,min(0.04,0.9*reach));`;
+const START = 'float blockerDepth=0.0;';
+const NEW_START = `float reach=max(${REACH},2.0*shadowMapSizeInverse);float turn=getRand(vPositionFromLight.xy)*6.2831853;mat2 turnBy=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));${START}`;
+/** Lets light into the middle of a shadow, the more the further away what casts it is. */
+const LEAK = 'shadow=mix(shadow,1.,depthMetric-avgBlockerDepth);';
 
 export function trueSoftShadows(): boolean {
   const store = ShaderStore.IncludesShadersStore;
   const src = store.shadowsFragmentFunctions ?? '';
   if (src.includes(NEW_SEARCH) && src.includes(NEW_RADIUS)) return true;
-  store.shadowsFragmentFunctions = src.replace(SEARCH, NEW_SEARCH).replace(RADIUS, NEW_RADIUS);
-  return src.includes(SEARCH) && src.includes(RADIUS);
+  // The plain version, not the one for cascades.
+  const at = src.indexOf('float computeShadowWithPCSS(');
+  const its = src.slice(at);
+  store.shadowsFragmentFunctions = src.slice(0, at) + its.replace(START, NEW_START).replace(SEARCH, NEW_SEARCH).replace(RADIUS, NEW_RADIUS).replace(LEAK, '');
+  return at > 0 && [START, SEARCH, RADIUS, LEAK].every((x) => its.includes(x));
 }
 
 const SLIDE = 'info.diffuse*=computeProjectionTextureDiffuseLighting(projectionLightTexture{X},textureProjectionMatrix{X},vPositionW);';

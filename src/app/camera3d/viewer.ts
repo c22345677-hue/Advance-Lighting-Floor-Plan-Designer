@@ -74,7 +74,7 @@ export interface Quality {
   shadowMap: number;
   /** How many lights cast shadows. */
   shadowLights: number;
-  /** Soft (contact-hardening) shadows from big sources. */
+  /** Finer soft shadows, and shadows from bulbs that shine all round. */
   softShadows: boolean;
   /** Most lights shaded at once. */
   maxLights: number;
@@ -1549,14 +1549,13 @@ export class CameraViewer {
         // Hard light: crisp shadow edges.
         shadow.usePercentageCloserFiltering = true;
         shadow.filteringQuality = ShadowGenerator.QUALITY_HIGH;
-      } else if (spot && this.q.softShadows) {
+      } else if (spot) {
         // Big sources: the shadow is sharp where it touches and softens with distance (PCSS),
         // more so the bigger the source.
         shadow.useContactHardeningShadow = true;
-        shadow.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
+        shadow.filteringQuality = this.q.softShadows ? ShadowGenerator.QUALITY_MEDIUM : ShadowGenerator.QUALITY_LOW;
       } else {
-        // Phones: a blurred shadow map, wider for softer light. (The "close" kind: with the plain one
-        // a surface shades itself, and everything a soft light falls on comes out far too dark.)
+        // All round (a bulb): a blurred shadow map, wider for softer light.
         shadow.useBlurCloseExponentialShadowMap = true;
         shadow.blurKernel = Math.round(5 + soft * 17);
         shadow.depthScale = 300;
