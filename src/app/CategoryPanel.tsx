@@ -3,7 +3,7 @@
 import { dist, footprint } from './units';
 import type { Fixture } from '../catalog/schema';
 import { FABRIC_KIND_LABEL, fabricById } from '../library/fabrics';
-import { NOTE_COLORS, PEN_WIDTHS } from '../model/notes';
+import { arrowWords, NOTE_COLORS, PEN_WIDTHS } from '../model/notes';
 import { LIBRARY, libraryItem, type LibraryCategory, type LibraryItem } from '../library/items';
 import { itemFixture, itemRigWeightKg, standCheck } from '../model/gear';
 import { CATEGORIES, KIND_ROLES, modeOf, ROLE_LABEL, roleOf, type Category, type EditMode, type ProjectKind } from '../model/project';
@@ -16,7 +16,7 @@ import { isMeter } from '../model/attach';
 import { useCamera3D } from './camera3d/View3D';
 import { HazeSlider } from './CameraView';
 import { ItemThumb } from './ItemThumb';
-import { IconTemplates } from './icons';
+import { IconTemplates, IconTrash } from './icons';
 import { useCanvasColors } from './theme';
 import { limitingList, type GearScope } from './gearScope';
 import { displayLabel, itemName, meterName } from './PlanCanvas';
@@ -33,6 +33,7 @@ interface Props {
   kind: ProjectKind;
   gear: GearScope;
   onSelect: (id: string) => void;
+  onDelete: (id: string) => void;
   onPlace: (req: PlaceRequest) => void;
   onPlaceActor: (id: string) => void;
   onNewPerson: (role: CastRole) => void;
@@ -66,7 +67,13 @@ const unitNo = (i: Item) => Number(/\d+/.exec(i.light?.unitId ?? '')?.[0] ?? 1e9
 
 /** One-line summary under an item's name in the scene list. */
 function summary(item: Item, actors: Actor[], all: Item[] = []): { sub: string; warn?: string } {
-  if (item.note) return { sub: item.note.text || (item.note.points || item.note.strokes ? `${(item.note.strokes ?? [0]).length} stroke${(item.note.strokes ?? [0]).length > 1 ? 's' : ''}` : '(no text)') };
+  if (item.note) {
+    const { text, points, strokes, arrow } = item.note;
+    const shape = libraryItem(item.catalogId)?.shape;
+    if (shape === 'note-arrow') return { sub: `${arrowWords(arrow)}${text ? ` · Text: ${text}` : ''}` };
+    if (points || strokes) return { sub: `${(strokes ?? [0]).length} stroke${(strokes ?? [0]).length > 1 ? 's' : ''}` };
+    return { sub: shape === 'note-text' ? '' : text }; // a text note's own words are its title
+  }
   if (item.wall) {
     const n = item.wall.closed ? item.wall.points.length : item.wall.points.length - 1;
     return { sub: `${n} wall${n > 1 ? 's' : ''} · ${dist(wallLength(item))}${item.wall.closed ? ' · closed room' : ''}` };
@@ -92,6 +99,12 @@ function summary(item: Item, actors: Actor[], all: Item[] = []): { sub: string; 
   return { sub: size ? footprint(size.w, size.d) : '' };
 }
 
+/** An item's name in the scene list. */
+const listName = (i: Item, all: Item[], actors: Actor[]) => {
+  if (libraryItem(i.catalogId)?.shape === 'note-text') return `Text: ${i.note?.text.trim() || '(empty)'}`;
+  return isMeter(i) ? meterName(i, all, actors) : displayLabel(i, actors) || itemName(i);
+};
+
 function Section({ title, children, count }: { title: string; children: React.ReactNode; count?: number }) {
   return (
     <section className="section">
@@ -104,26 +117,33 @@ function Section({ title, children, count }: { title: string; children: React.Re
   );
 }
 
-function SceneList({ items, all, actors, empty, onSelect }: { items: Item[]; all: Item[]; actors: Actor[]; empty: string; onSelect: (id: string) => void }) {
+function SceneList({ items, all, actors, empty, onSelect, onDelete }: { items: Item[]; all: Item[]; actors: Actor[]; empty: string; onSelect: (id: string) => void; onDelete: (id: string) => void }) {
   if (items.length === 0) return <p className="hint-text">{empty}</p>;
   return (
     <ul className="row-list">
       {items.map((i) => {
         const s = summary(i, actors, all);
         return (
-          <li key={i.id}>
-            <button className="row" onClick={() => onSelect(i.id)}>
+          <li key={i.id} className={i.kind === 'note' ? 'note-row' : undefined}>
+            <button className="row" onClick={() => onSelect(i.id)} title="Show it on the plan, with its settings">
               <span className="row-main">
                 <span className="row-title">
-                  {isMeter(i) ? meterName(i, all, actors) : displayLabel(i, actors) || itemName(i)}
+                  {listName(i, all, actors)}
                 </span>
-                <span className="row-sub">
-                  {s.sub}
-                  {s.warn && <span className="warn-text"> · {s.warn}</span>}
-                </span>
+                {(s.sub || s.warn) && (
+                  <span className="row-sub">
+                    {s.sub}
+                    {s.warn && <span className="warn-text"> · {s.warn}</span>}
+                  </span>
+                )}
               </span>
               {i.locked && <span className="row-meta muted">Locked</span>}
             </button>
+            {i.kind === 'note' && !i.locked && (
+              <button className="icon-btn danger" onClick={() => onDelete(i.id)} aria-label={`Delete ${listName(i, all, actors)}`} title="Delete (undo brings it back)">
+                <IconTrash />
+              </button>
+            )}
           </li>
         );
       })}
@@ -217,7 +237,7 @@ function AddGrid({ category, onPlace, disabled }: { category: LibraryCategory; o
 export function CategoryPanel(props: Props) {
   const { mode, items, actors, kind, gear, onSelect, onPlace, onPlaceActor, onNewPerson } = props;
   const mine = items.filter((i) => modeOf(i) === mode);
-  const list = (empty: string, rows = mine) => <SceneList items={rows} all={items} actors={actors} empty={empty} onSelect={onSelect} />;
+  const list = (empty: string, rows = mine) => <SceneList items={rows} all={items} actors={actors} empty={empty} onSelect={onSelect} onDelete={props.onDelete} />;
 
   switch (mode) {
     case 'all':
@@ -344,7 +364,7 @@ export function CategoryPanel(props: Props) {
                 ))}
               </div>
             </div>
-            <p className="hint-text">Draw with a pen or finger on a tablet or phone, or a mouse or drawing tablet on a computer. Strokes that touch join into one shape until you press Finish drawing; then move it (W), turn it (R) or scale it like anything else. Two fingers still zoom and pan.</p>
+            <p className="hint-text">Draw with a pen or finger on a tablet or phone, or a mouse or drawing tablet on a computer. Each stroke is a figure of its own; one that crosses a drawing already there joins it. Press Finish drawing, then move them (W), turn them (R) or scale them like anything else. Two fingers still zoom and pan.</p>
           </Section>
         </>
       );

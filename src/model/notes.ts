@@ -6,6 +6,9 @@ import type { Item, Vec2 } from './types';
 export const NOTE_COLORS = ['#3e8ef7', '#f0a23b', '#ffffff', '#1d1f22', '#e5484d', '#2fae55', '#f5d90a', '#a855f7'];
 export const NOTE_DEFAULT_COLOR = NOTE_COLORS[0]!;
 
+/** Drawing on the plan starts in orange. */
+export const PEN_DEFAULT_COLOR = '#f0a23b';
+
 export const noteColor = (item: Item) => item.note?.color ?? NOTE_DEFAULT_COLOR;
 
 /** Room round the text inside a text note's box, cm. */
@@ -57,6 +60,17 @@ export const ARROW_STYLES: { id: ArrowStyle; label: string }[] = [
   { id: 'curve-left', label: 'Curve left' },
   { id: 'double', label: 'Double-headed' },
 ];
+
+export const arrowLabel = (style: ArrowStyle | undefined) => ARROW_STYLES.find((a) => a.id === (style ?? 'straight'))?.label ?? 'Straight';
+
+/** What an arrow does, in words, for lists. */
+export function arrowWords(style: ArrowStyle | undefined): string {
+  const bend = /^bend(\d+)-(left|right)$/.exec(style ?? '');
+  if (bend) return `Turns ${bend[1]}° to the ${bend[2]}`;
+  const curve = /^curve-(left|right)$/.exec(style ?? '');
+  if (curve) return `Curves out to the ${curve[1]}`;
+  return style === 'double' ? 'A head at both ends' : 'Straight ahead';
+}
 
 /**
  * The arrow's line in its own frame (tail at the bottom, pointing up), `d` long: a straight

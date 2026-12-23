@@ -3649,3 +3649,26 @@ kbd {
     display: none;
   }
 }
+
+/* Notes in the lists: their words, and a bin beside each. */
+.note-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+}
+.note-row .row {
+  flex: 1;
+  min-width: 0;
+}
+.note-row .icon-btn {
+  flex: none;
+}
+.note-row .row-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

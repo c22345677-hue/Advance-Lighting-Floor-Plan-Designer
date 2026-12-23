@@ -47,7 +47,7 @@ import { clampInto, clearOf, placeBar, type Box } from './barPlacement';
 import { rigOf, standPos } from '../model/rig';
 import { itemLocalBox, turnedCorners } from './fixtureShapes';
 import { isScalable, scaleItem } from '../model/scale';
-import { type ArrowStyle, drawingFromStrokes, drawingNote, drawingStrokes, NOTE_DEFAULT_COLOR, noteColor, PEN_WIDTHS, strokesTouch } from '../model/notes';
+import { type ArrowStyle, drawingFromStrokes, drawingNote, drawingStrokes, NOTE_DEFAULT_COLOR, noteColor, PEN_DEFAULT_COLOR, PEN_WIDTHS, strokesTouch } from '../model/notes';
 import { parseProjectFile, projectFileName, toProjectFile } from '../model/projectFile';
 import { extendWall, insertWallCorner, nearestWall, seatOpening, wallFromChain, wallPoints } from '../model/walls';
 import { HelpPanel } from './HelpPanel';
@@ -687,7 +687,7 @@ export function App() {
   const [wallTool, setWallToolState] = useState(false);
   /** Drawing on the plan (Notes): on or off, and the pen. */
   const [drawing, setDrawingState] = useState(false);
-  const [pen, setPen] = useState<{ color: string; width: (typeof PEN_WIDTHS)[number]['id'] }>({ color: NOTE_DEFAULT_COLOR, width: 'medium' });
+  const [pen, setPen] = useState<{ color: string; width: (typeof PEN_WIDTHS)[number]['id'] }>({ color: PEN_DEFAULT_COLOR, width: 'medium' });
   /** Groups (Ctrl + number), with only the members still in the scene. */
   const groups = (scene.groups ?? []).map((g) => ({ ...g, ids: groupMembers(g, items) })).filter((g) => g.ids.length);
   const pickGroup = (slot: number) => {
@@ -698,7 +698,7 @@ export function App() {
     }
   };
   const activeGroup = groups.find((g) => g.ids.length === selection.length && g.ids.every((id) => selection.includes(id)))?.slot ?? null;
-  /** Drawings made since Draw was pressed: a stroke touching one of them joins it into one shape. */
+  /** Drawings made since Draw was pressed, the latest last. */
   const drawSession = useRef<string[]>([]);
   const setDrawing = (on: boolean) => {
     setDrawingState(on);
@@ -707,26 +707,27 @@ export function App() {
       setSelected(null);
       setPickMode(false);
     } else {
-      // Finished: the shapes just drawn are picked, ready to move (W), turn (R) or scale.
-      const made = drawSession.current.filter((id) => items.some((i) => i.id === id));
-      if (made.length) setSelection(made);
+      // Finished: the last figure drawn is picked, ready to move (W), turn (R) or scale on its own.
+      const last = drawSession.current.filter((id) => items.some((i) => i.id === id)).at(-1);
+      if (last) setSelected(last);
     }
     drawSession.current = [];
   };
   const drawStroke = (points: Vec2[], strokeCm: number) => {
-    const tol = Math.max(strokeCm, 6 / (view?.scale ?? 1));
-    const touching = items.filter((i) => drawSession.current.includes(i.id) && drawingStrokes(i).some((st) => strokesTouch(st, points, tol + (i.note?.strokeCm ?? 0) / 2)));
+    // Each stroke is its own figure, unless its line meets one already on the plan (not just near it).
+    const notesOff = prefs.layers?.notes?.hidden || prefs.layers?.notes?.locked;
+    const touching = items.filter((i) => i.kind === 'note' && !i.hidden && !i.locked && !notesOff && drawingStrokes(i).some((st) => strokesTouch(st, points, (strokeCm + (i.note?.strokeCm ?? 4)) / 2)));
     if (!touching.length) {
       const id = uid();
       drawSession.current.push(id);
       sd({ type: 'add', setItems: [], items: [{ id, kind: 'note', catalogId: 'generic.note.draw', ...drawingNote(points, pen.color, strokeCm) }] });
       return;
     }
-    // Joined into one shape with everything it touches (in the first one's colour and width).
+    // Joined into one figure with everything it crosses (in the first one's colour and width).
     const [keep, ...rest] = touching;
     const strokes = [...touching.flatMap(drawingStrokes), points];
     sd({ type: 'merge', id: keep!.id, patch: drawingFromStrokes(strokes, noteColor(keep!), keep!.note?.strokeCm ?? strokeCm), remove: rest.map((i) => i.id) });
-    drawSession.current = drawSession.current.filter((id) => !rest.some((r) => r.id === id));
+    drawSession.current = [...drawSession.current.filter((id) => !touching.some((t) => t.id === id)), keep!.id];
   };
   const [wallDraft, setWallDraft] = useState<Vec2[]>([]);
   const [wallExtend, setWallExtend] = useState<WallExtend | null>(null);
@@ -1360,6 +1361,25 @@ export function App() {
       if (k < 1) glide.current = requestAnimationFrame(step);
     };
     glide.current = requestAnimationFrame(step);
+  };
+  /** Brings an item to the middle of what's free of the plan (zooming out only if it wouldn't fit). */
+  const showItem = (id: string) => {
+    const item = items.find((i) => i.id === id);
+    if (!item || !view) return;
+    // Phones: its settings open in a sheet over the lower part.
+    const panel = document.querySelector<HTMLElement>('.panel');
+    const sheet = panel && getComputedStyle(panel).position === 'absolute' ? panel : null;
+    const covered = sheet && sheet.offsetWidth > size.width * 0.9 ? sheet.offsetHeight : 0;
+    let area = freeArea(size.width, size.height);
+    if (covered) {
+      const bottom = Math.min(area.y + area.h, size.height - covered);
+      // With no room left between the cameras and the sheet, the space above the sheet will do.
+      area = bottom - area.y > 80 ? { ...area, h: bottom - area.y } : { x: 0, y: 0, w: size.width, h: size.height - covered };
+    }
+    const fit = fitView([item], area.w, area.h);
+    const at = { x: (area.w / 2 - fit.x) / fit.scale, y: (area.h / 2 - fit.y) / fit.scale };
+    const scale = Math.min(view.scale, fit.scale);
+    animateView({ scale, x: area.x + area.w / 2 - at.x * scale, y: area.y + area.h / 2 - at.y * scale });
   };
   const zoomBy = (f: number) => view && animateView(zoomAt(view, f, { x: size.width / 2, y: size.height / 2 }));
   const power = circuitLoads(items, prefs.volts, prefs.breakerA ?? defaultBreakerA(prefs.volts));
@@ -2001,7 +2021,14 @@ export function App() {
                 actors={project.actors}
                 kind={kind}
                 gear={gear}
-                onSelect={(id) => configure(id)}
+                onSelect={(id) => {
+                  configure(id);
+                  showItem(id);
+                }}
+                onDelete={(id) => {
+                  sd({ type: 'delete', ids: [id] });
+                  setSelection(selection.filter((s) => s !== id));
+                }}
                 onPlace={place}
                 onPlaceActor={placeActor}
                 onNewPerson={newPerson}

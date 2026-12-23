@@ -16,7 +16,7 @@ import { assemblyOf, canAttach, isMeter, rootOf } from '../model/attach';
 import { LightLayer, type LivePatch, type ShadowLive } from './LightLayer';
 import { fontsReady } from './exportImage';
 import { FixtureShape, itemLocalBox, ModifierShapes, RigShape, modifierFront, turnedCorners } from './fixtureShapes';
-import { arrowPoints, NOTE_PAD_CM, noteColor } from '../model/notes';
+import { arrowLabel, arrowPoints, NOTE_PAD_CM, noteColor } from '../model/notes';
 import { scaleItem } from '../model/scale';
 import { beamAlpha, beamDegOf } from './beams';
 import type { KonvaEventObject } from 'konva/lib/Node';
@@ -120,6 +120,8 @@ export function meterName(meter: Item, all: readonly Item[], actors: readonly Ac
 /** What an item is called when it has no label: "Room"/"Walls" for wall chains, else its library name. */
 export function itemName(item: Item): string {
   if (item.wall) return item.wall.closed ? 'Room' : 'Walls';
+  // An arrow by the shape it has now, not the one it was added as.
+  if (libraryItem(item.catalogId)?.shape === 'note-arrow') return item.note?.arrow && item.note.arrow !== 'straight' ? `Arrow · ${arrowLabel(item.note.arrow)}` : 'Arrow';
   return itemFixture(item)?.model ?? standById(item.grip?.standId)?.model ?? libraryItem(item.catalogId)?.name ?? item.kind;
 }
 
