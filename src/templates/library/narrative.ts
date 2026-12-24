@@ -125,11 +125,11 @@ export const carInterior: TemplateDefinition = {
   },
 };
 
-/** A camera on a dolly (attached to it from the start), the dolly underneath facing the same way. */
-function dollyCam(pos: Vec2, target: Vec2, name: string, cam: NonNullable<DraftItem['camera']>): DraftItem[] {
-  const rotationDeg = aimAt(pos, target);
+/** A camera on a dolly (attached to it from the start), the dolly underneath facing the same way; or side by side with another dolly, linked to it, so they move as one. */
+function dollyCam(pos: Vec2, target: Vec2, name: string, cam: NonNullable<DraftItem['camera']>, beside?: { dolly: string; pos: Vec2 }): DraftItem[] {
+  const rotationDeg = aimAt(beside?.pos ?? pos, target);
   return [
-    { kind: 'set', catalogId: 'generic.camera.dolly', pos, rotationDeg, label: `Dolly ${name}` },
+    { kind: 'set', catalogId: 'generic.camera.dolly', pos, rotationDeg, label: `Dolly ${name}`, ...(beside ? { attachedTo: { to: `#Dolly ${beside.dolly}`, offset: { x: pos.x - beside.pos.x, y: pos.y - beside.pos.y }, rotDeg: 0 } } : {}) },
     { ...camera(pos, target, `Cam ${name}`), camera: cam, attachedTo: { to: `#Dolly ${name}`, offset: { x: 0, y: 0 }, rotDeg: 0 } },
   ];
 }
@@ -137,11 +137,13 @@ function dollyCam(pos: Vec2, target: Vec2, name: string, cam: NonNullable<DraftI
 export const walkAndTalk: TemplateDefinition = {
   id: 'walk-and-talk',
   name: 'Walk and talk',
-  description: 'Two actors walking towards leading cameras (a two shot and crossing singles), with blocking marks.',
+  description: 'Two actors walking towards leading cameras (a two shot from the front and from either side, on parallel dollies), with blocking marks.',
   kinds: ['narrative'],
   options: [{ type: 'number', key: 'distance', label: 'Walk length', default: 600, min: 200, max: 2000, step: 50, unit: 'cm' }, lightsOption],
   build: (o) => {
     const len = o.number('distance');
+    const between: Vec2 = { x: 0, y: len / 2 };
+    const front: Vec2 = { x: 0, y: len / 2 - 230 };
     const walker = (x: number, label: string): DraftItem => {
       const start: Vec2 = { x, y: len / 2 };
       const end: Vec2 = { x, y: -len / 2 };
@@ -154,11 +156,11 @@ export const walkAndTalk: TemplateDefinition = {
           items: [
             walker(-35, 'Actor 1'),
             walker(35, 'Actor 2'),
-            // Leading cameras, each riding its own dolly: a two shot on 24 mm, and 50 mm singles crossing
-            // (each from the other actor's side).
-            ...dollyCam({ x: 0, y: len / 2 - 280 }, { x: 0, y: len / 2 }, 'A', { focalMm: 24, twoShot: ['@0', '@1'] }),
-            ...dollyCam({ x: 160, y: len / 2 - 260 }, { x: -35, y: len / 2 }, 'B', { focalMm: 50, focusActorId: '@0' }),
-            ...dollyCam({ x: -160, y: len / 2 - 260 }, { x: 35, y: len / 2 }, 'C', { focalMm: 50, focusActorId: '@1' }),
+            // Leading cameras, all two shots, each riding its own dolly: A in the middle, B and C to
+            // either side of it, their dollies parallel to A's and moving along with it.
+            ...dollyCam(front, between, 'A', { focalMm: 30, twoShot: ['@0', '@1'] }),
+            ...dollyCam({ x: 160, y: front.y }, between, 'B', { focalMm: 35, twoShot: ['@0', '@1'] }, { dolly: 'A', pos: front }),
+            ...dollyCam({ x: -160, y: front.y }, between, 'C', { focalMm: 35, twoShot: ['@0', '@1'] }, { dolly: 'A', pos: front }),
             // At the first mark: a big soft key beside the cameras and a high backlight from the side.
             ...(o.boolean('lights')
               ? [

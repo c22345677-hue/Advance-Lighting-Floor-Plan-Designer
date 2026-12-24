@@ -1,3 +1,5 @@
+import { fitTwoShot } from '../model/twoShot';
+import type { Vec2 } from '../model/types';
 import { CHROMA_GREEN } from '../model/backdrops';
 import { describe, expect, it } from 'vitest';
 import { aimAt } from '../model/geometry';
@@ -98,6 +100,20 @@ describe('template library', () => {
       expect(() => applyTemplate(t, max, { origin: { x: 0, y: 0 } })).not.toThrow();
     },
   );
+
+  it('leads the walk and talk with three two shots on parallel dollies, B and C linked to A', () => {
+    const items = applyTemplate(getTemplate('walk-and-talk')!, {}, { origin: { x: 100, y: 50 }, rotationDeg: 30 }).shots[0]!.items;
+    const named = (n: string) => items.find((i) => i.label === n)!;
+    const [a, b] = items.filter((i) => i.kind === 'person').map((i) => i.pos) as [Vec2, Vec2];
+    for (const n of ['A', 'B', 'C']) {
+      const cam = named(`Cam ${n}`);
+      expect(cam.camera!.twoShot).toEqual(['@0', '@1']);
+      // Both fit from where it rides: it isn't pushed off its dolly.
+      expect(fitTwoShot(cam.pos, a, b, { focalMm: cam.camera!.focalMm! }).movedBack).toBe(false);
+      expect(named(`Dolly ${n}`).rotationDeg).toBeCloseTo(named('Dolly A').rotationDeg);
+      if (n !== 'A') expect(named(`Dolly ${n}`).attachedTo?.to).toBe('#Dolly A');
+    }
+  });
 
   it('lights the car from in front of it, each panel following the person on the other side', () => {
     const items = applyTemplate(getTemplate('car-interior')!, {}, { origin: { x: 0, y: 0 } }).shots[0]!.items;
