@@ -506,10 +506,12 @@ export class CameraViewer {
       if (!this.inSight && since < 400) return;
       this.drawn = performance.now();
       this.glided = false;
+      // Shadow maps drawn while something was still loading may lack it, even if it's there by the end.
+      const whole = !this.stale || this.scene.isReady();
       this.scene.render();
       this.ready = this.scene.isReady();
-      this.dirty = !this.ready;
-      if (this.ready) this.staleShadows(false);
+      this.dirty = !this.ready || !whole;
+      if (!this.dirty) this.staleShadows(false);
       if (this.gone.length && (this.ready || this.gone.length > 60)) this.clear();
     });
   }
@@ -1337,8 +1339,11 @@ export class CameraViewer {
     return !!this.desc?.people.some((p) => this.lastLook.get(p.id)?.look.grain !== this.grain(p));
   }
 
+  /** Some of the shadow maps have to be drawn again. */
+  private stale = true;
   /** All the lights' shadow maps have to be drawn again, or are up to date and kept as they are. */
   private staleShadows(stale: boolean) {
+    this.stale = stale;
     for (const e of this.lights.values()) {
       const map = e.shadow?.getShadowMap();
       if (map) redraw(map, stale);
@@ -1540,7 +1545,7 @@ export class CameraViewer {
       if (!map) continue;
       const now = `${casts}|${JSON.stringify([l.pos, l.heightCm, l.dir, l.coneDeg])}`;
       if (e.drawn !== now) map.renderList = [...solids];
-      if (e.drawn !== now || !this.ready) redraw(map, true);
+      if (e.drawn !== now || !this.ready) this.stale = redraw(map, true);
       e.drawn = now;
     }
     // From the camera people have to be exactly as seen, or the haze would leave an outline.
@@ -1677,7 +1682,7 @@ export class CameraViewer {
         b.rtt.renderList = [...solids];
         for (const m of solids) b.rtt.setMaterialForRendering(m, b.mat);
       }
-      if (b.drawn !== now || !this.ready) redraw(b.rtt, true);
+      if (b.drawn !== now || !this.ready) this.stale = redraw(b.rtt, true);
       Object.assign(b, { vp, light: l, pos, dir, drawn: now });
     });
   }
@@ -1812,9 +1817,10 @@ export class CameraViewer {
 
 const stale = new WeakMap<RenderTargetTexture, boolean>();
 /** Draws a map anew with every picture, or keeps it. (Babylon's own way to keep one draws it once more first.) */
-function redraw(map: RenderTargetTexture, again: boolean) {
+function redraw(map: RenderTargetTexture, again: boolean): boolean {
   if (!stale.has(map)) map._shouldRender = () => stale.get(map)!;
   stale.set(map, again);
+  return again;
 }
 
 /** How soft a light is, 0 (a bare bulb, a fresnel) to 1 (a big softbox, a bounce off a 4×4). */
