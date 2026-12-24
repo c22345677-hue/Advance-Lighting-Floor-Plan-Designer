@@ -53,7 +53,8 @@ import { backdropPicture, REPEAT_CM, ROLL_CM } from '../../model/backdrops';
 import { rugPicture } from '../../model/rugs';
 import { WALL_COLORS } from '../../model/walls';
 import { FLOOR, type Backdrop3D, type Camera3D, type Gear3D, type Light3D, type Person3D, type Rug3D, type Scene3D, type Solid } from '../../model/scene3d';
-import { headAt, humanParts, lookOf, onNeck, partKey, poseKey, whenSculpted, type Look, type Part } from './human';
+import { headAt, lookOf, onNeck, partKey, poseKey, type Look, type Part } from './human';
+import { humanParts, sculptAhead, sculpted, whenSculpted } from './people';
 import type { HairStyle } from './hair';
 import { cutShine, lightSpread, SHADOW_FAR, SHADOW_NEAR, skipShadows, trueSoftShadows } from './softShadows';
 import { isWaiting, leave, takeTurn } from './pace';
@@ -118,6 +119,11 @@ const METER_S = 0.35;
 const AIR = [0.39, 0.395, 0.405];
 /** The largest triangles people are sculpted with (see `Look.grain`). */
 const ROUGH = 3;
+/** The finest, and from how many pixels per cm on they're shown: early enough that nobody sees them change. */
+const FINE = 1.25;
+const GRAINS: [from: number, grain: number][] = [[3.2, FINE], [1.3, 1.7], [0, ROUGH]];
+/** For how many people the finest shapes are made ahead of time, the nearest first. */
+const AHEAD = 8;
 
 /** How each material looks: colour, roughness, metal. */
 const STUFF: Record<Stuff, [string, number, number?]> = {
@@ -467,8 +473,14 @@ export class CameraViewer {
     // Depth of the scene from the camera (for the haze), at the haze's resolution.
     this.camDepthMat = this.depthMaterial('camDepth');
     this.camDepth = this.depthTarget('camDepthRT', this.hazeSize());
-    // Only what the camera can see.
-    this.camDepth.getCustomRenderList = (_, all) => (all as Mesh[] | null)?.filter((m) => m.isEnabled() && m.isInFrustum(this.camSees)) ?? null;
+    // Only what the camera can see. (This comes before the engine works out where things are now: what was
+    // just made or moved would be looked for in the wrong place, and flash up grey without its haze.)
+    this.camDepth.getCustomRenderList = (_, all) =>
+      (all as Mesh[] | null)?.filter((m) => {
+        if (!m.isEnabled()) return false;
+        m.computeWorldMatrix();
+        return m.isInFrustum(this.camSees);
+      }) ?? null;
     const pass = new PassPostProcess('scene', 1, this.camera);
     pass.samples = Math.min(q.samples, this.engine.getCaps().maxMSAASamples ?? 1);
     Effect.ShadersStore.lfpdHazeFragmentShader = hazeShader();
@@ -649,6 +661,13 @@ export class CameraViewer {
     this.movedAt = performance.now();
     this.placeCamera(this.desc);
     this.dirty = true;
+    // Coming closer to someone, whose finer shapes are there by now.
+    if (this.desc.people.some((p) => this.finer(p))) takeTurn(this, () => this.desc && this.update(this.desc));
+  }
+  private finer(p: Person3D): boolean {
+    const had = this.lastLook.get(p.id)?.look.grain;
+    const best = this.grain(p);
+    return !!had && best < had && !!sculpted(this.lookAt(p, best));
   }
 
   /** The last picture had everything in it. */
@@ -880,22 +899,27 @@ export class CameraViewer {
 
   /** How finely to sculpt someone: by how many pixels they take up in the picture. */
   private grain(p: Person3D): number {
-    const c = this.desc!.camera;
-    const dist = Math.max(40, Math.hypot(p.pos.x - c.pos.x, p.pos.y - c.pos.y));
     // (As drawn at rest: moving never makes anyone coarser.)
-    const pxPerCm = this.engine.getRenderWidth() / this.sharp / (2 * dist * Math.tan(rad(c.hfovDeg) / 2));
-    return pxPerCm > 6 ? 1.25 : pxPerCm > 2.4 ? 1.7 : ROUGH;
+    const pxPerCm = this.engine.getRenderWidth() / this.sharp / (2 * this.away(p) * Math.tan(rad(this.desc!.camera.hfovDeg) / 2));
+    // Once fine they stay so until well further off, instead of changing to and fro at the limit.
+    const had = this.lastLook.get(p.id)?.look.grain ?? ROUGH;
+    return GRAINS.find(([from, grain]) => pxPerCm > (grain >= had ? from * 0.6 : from))?.[1] ?? ROUGH;
   }
+  /** How far someone is from the camera, cm. */
+  private away(p: Person3D): number {
+    const c = this.desc!.camera;
+    return Math.max(40, Math.hypot(p.pos.x - c.pos.x, p.pos.y - c.pos.y));
+  }
+  private lookAt = (p: Person3D, grain: number): Look => lookOf(p.id, !!p.female, { seatCm: p.seated?.seatCm, hang: p.seated?.hang, lie: p.lying }, grain);
 
   /** A person, sculpted (see human.ts): parts under one node, copied from shared shapes. */
   private person(p: Person3D, add: (m: Mesh, receive: boolean, solid: boolean) => void, root: TransformNode) {
-    const as = (grain: number) => lookOf(p.id, !!p.female, { seatCm: p.seated?.seatCm, hang: p.seated?.hang, lie: p.lying }, grain);
-    const look = as(this.grain(p));
+    const look = this.lookAt(p, this.grain(p));
     // Still being sculpted: what they last looked like stands in, or a rough one (quick to make).
     const made = humanParts(look);
     const last = this.lastLook.get(p.id);
     let shown = made ? { look, ...made } : last && poseKey(last.look) === poseKey(look) ? last : undefined;
-    const rough = as(ROUGH);
+    const rough = this.lookAt(p, ROUGH);
     const parts = humanParts(rough);
     if (!shown && parts) shown = { look: rough, ...parts };
     if (!made || !parts) this.pending = true;
@@ -939,10 +963,11 @@ export class CameraViewer {
     if (parts) {
       // Shadows and haze are drawn from many sides, so they use one rough shape for the whole
       // person, slightly slimmer than what's seen (or it would shade its own skin).
-      // Close up it's the head as seen, or the light would find its way round the features.
-      const close = !this.q.coarse && shown.look.grain < 1.5;
-      const key = `cast ${JSON.stringify([rough, close])}`;
-      const cast = this.copy(`${p.id}-cast`, key, this.model(key, () => caster([...parts.body, ...(close ? head : parts.head).map((q) => ({ ...q, geometry: onNeck(q.geometry, rough) }))])));
+      // The head is the finest there is, however far off they are: the light finds its way round the
+      // features of a rougher one, and a face would change when that's replaced.
+      const fine = this.q.coarse ? null : sculpted(this.lookAt(p, FINE));
+      const key = `cast ${JSON.stringify([rough, !!fine])}`;
+      const cast = this.copy(`${p.id}-cast`, key, this.model(key, () => caster([...parts.body, ...(fine ?? parts).head.map((q) => ({ ...q, geometry: onNeck(q.geometry, rough) }))])));
       cast.layerMask = 0;
       cast.material = this.mat('#ffffff', 0.9);
       add(cast, false, true);
@@ -1468,9 +1493,11 @@ export class CameraViewer {
       const look = all3d.get(name)!.key;
       const had = this.pieces.get(name);
       const best = this.grain(p);
-      const grain = had?.key && had.look === look && had.grain && moving ? had.grain : best;
+      const there = !!sculpted(this.lookAt(p, best));
+      const grain = had?.key && had.look === look && had.grain && moving && !(there && best < had.grain) ? had.grain : best;
       unfinished ||= grain !== best;
-      keep(name, (root) => this.person(p, add, root), `${look} ${grain}`).grain = grain;
+      const cast = !this.q.coarse && !!sculpted(this.lookAt(p, FINE));
+      keep(name, (root) => this.person(p, add, root), `${look} ${grain} ${cast}`).grain = grain;
       if (st?.own)
         keep(`seat ${p.id}`, (root) => {
           // A chair of their own, set back so they sit on it.
@@ -1492,7 +1519,9 @@ export class CameraViewer {
     }
 
     this.stopWaiting?.();
-    this.stopWaiting = this.pending ? whenSculpted(() => this.desc && this.update(this.desc)) : null;
+    const near = [...d.people].sort((a, b) => this.away(a) - this.away(b)).slice(0, AHEAD);
+    const more = sculptAhead(near.map((p) => this.lookAt(p, FINE)));
+    this.stopWaiting = this.pending || more ? whenSculpted(() => this.desc && this.update(this.desc)) : null;
 
     // Lights: the strongest ones (as seen from the subject's side) get shaded, the strongest of those cast shadows.
     const ranked = [...d.lights].sort((a, b) => b.candela - a.candela).slice(0, this.q.maxLights - 1);

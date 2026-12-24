@@ -28,9 +28,18 @@ const contentSecurityPolicy = (): Plugin => ({
   transformIndexHtml: (html) => html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />\n    <meta name="referrer" content="no-referrer" />`),
 });
 
+/** Workers go into the single file with the rest. */
+const inlineWorkers = (): Plugin => ({
+  name: 'inline-workers',
+  enforce: 'pre',
+  resolveId(id, from) {
+    return id.endsWith('?worker') ? this.resolve(`${id}&inline`, from, { skipSelf: true }) : null;
+  },
+});
+
 export default defineConfig({
   base: './',
-  plugins: [react(), ...(process.env.SINGLE_FILE ? [viteSingleFile()] : [contentSecurityPolicy()])],
+  plugins: [react(), ...(process.env.SINGLE_FILE ? [inlineWorkers(), viteSingleFile()] : [contentSecurityPolicy()])],
   define: { __SINGLE_FILE__: JSON.stringify(!!process.env.SINGLE_FILE) },
   test: { include: ['src/**/*.test.ts'] },
 });

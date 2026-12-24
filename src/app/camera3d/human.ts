@@ -262,7 +262,7 @@ function trueMouth(face: Geometry, f: (x: number, y: number, z: number) => numbe
   }
 }
 
-function* headParts(o: Look): Generator<Part> {
+export function* headParts(o: Look): Generator<Part> {
   const cell = 0.27 * o.grain;
   const f = headSdf(o.female, o.hair !== 'long' && o.hair !== 'bob');
   const blush: RGB = [o.skin[0] * 1.02, o.skin[1] * 0.72, o.skin[2] * 0.66];
@@ -525,7 +525,7 @@ const sideHead = (): { at: P3; axes: Axes } => {
 
 // ---- Body and clothes -----------------------------------------------------------------------
 
-function* bodyParts(o: Look): Generator<Part> {
+export function* bodyParts(o: Look): Generator<Part> {
   if (!o.lie) return yield* uprightParts(o);
   const { axes, at, mirror } = laid(o.lie);
   for (const p of uprightParts(o)) yield { ...p, geometry: place(p.geometry, axes, at, mirror) };
@@ -837,59 +837,6 @@ function* uprightParts(o: Look): Generator<Part> {
 
 // ---- A whole person -------------------------------------------------------------------------
 
-const cache = new Map<string, Part[]>();
-/** Sculpting takes a moment, so it's done a part at a time between frames. */
-const queue = new Map<string, { parts: Part[]; work: Generator<Part>; grain: number }>();
-const waiting = new Set<() => void>();
-let ticking = false;
-let told = 0;
-function tick() {
-  // The roughest first: they're quick, and stand in until the fine ones are done.
-  const next = [...queue].sort((a, b) => b[1].grain - a[1].grain)[0];
-  // Whoever is waiting is told once a batch of one roughness is through, and at the end.
-  if (told && next?.[1].grain !== told) {
-    const tell = [...waiting];
-    waiting.clear();
-    for (const f of tell) f();
-  }
-  told = next?.[1].grain ?? 0;
-  if (!next) {
-    // The ones told may have asked for more.
-    ticking = queue.size > 0;
-    if (ticking) setTimeout(tick, 0);
-    return;
-  }
-  const [key, job] = next;
-  const step = job.work.next();
-  if (step.done) {
-    queue.delete(key);
-    cache.set(key, job.parts);
-    // Plenty for a crowd; the oldest go first.
-    if (cache.size > 60) cache.delete(cache.keys().next().value!);
-  } else job.parts.push(step.value);
-  setTimeout(tick, 0);
-}
-const ready = (key: string, grain: number, make: () => Generator<Part>): Part[] | null => {
-  const have = cache.get(key);
-  if (have) {
-    // Used again: last in line to be let go of.
-    cache.delete(key);
-    cache.set(key, have);
-    return have;
-  }
-  if (!queue.has(key)) queue.set(key, { parts: [], work: make(), grain });
-  if (!ticking) {
-    ticking = true;
-    setTimeout(tick, 0);
-  }
-  return null;
-};
-/** Calls back once, when more of what was asked for is sculpted. */
-export const whenSculpted = (f: () => void): (() => void) => {
-  waiting.add(f);
-  return () => waiting.delete(f);
-};
-
 /** Where the head's middle (between the eyes) is, cm, and how it's turned: the pose moves it, not reshapes it. */
 export function headAt({ seatCm, lie }: Pick<Look, 'seatCm' | 'lie'>): { at: P3; axes: Axes } {
   if (!lie) return { at: [0, seatCm === undefined ? HEAD_Y : seatCm + 7 - 94 + HEAD_Y, 1.5], axes: UPRIGHT };
@@ -910,20 +857,12 @@ export const onNeck = (g: Geometry, pose: Pick<Look, 'seatCm' | 'lie'>): Geometr
 export const poseKey = ({ seatCm, hang, lie }: Pick<Look, 'seatCm' | 'hang' | 'lie'>): string => `${seatCm ?? ''}${hang ? 'h' : ''}${lie ?? ''}`;
 
 /** What each shape depends on, as a name for it. */
-function shapeKeys(o: Look): [string, string] {
+export function shapeKeys(o: Look): [string, string] {
   const { top, hair, iris, beard, hairColor, skin, female, grain } = o;
   return [`head ${JSON.stringify([hair, iris, beard, hairColor, skin, female, grain])}`, `body ${JSON.stringify([poseKey(o), top, skin, female, grain])}`];
 }
 
-/** A person's shapes, the head's relative to `headAt`; null while they're still being made (see `whenSculpted`). */
-export function humanParts(o: Look): { head: Part[]; body: Part[] } | null {
-  const [h, b] = shapeKeys(o);
-  const head = ready(h, o.grain, () => headParts(o));
-  const body = ready(b, o.grain, () => bodyParts(o));
-  return head && body ? { head, body } : null;
-}
-
-/** The same, made on the spot. */
+/** A person's shapes, the head's relative to `headAt`, made on the spot (see people.ts for the ones that are shown). */
 export const humanPartsNow = (o: Look): { head: Part[]; body: Part[] } => ({ head: [...headParts(o)], body: [...bodyParts(o)] });
 
 // ---- Who looks like what --------------------------------------------------------------------
