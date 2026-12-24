@@ -152,3 +152,36 @@ describe('doors and windows', () => {
     expect(m.some((p) => p.stuff === 'pane')).toBe(glass);
   });
 });
+
+describe('a shirt from behind', () => {
+  /** What someone behind them sees, looking level at (x, y), metres. */
+  const seen = (parts: { kind: string; geometry: { positions: ArrayLike<number>; indices: ArrayLike<number> } }[], x: number, y: number): string => {
+    let near = Infinity;
+    let kind = 'nothing';
+    for (const { kind: k, geometry: { positions: p, indices } } of parts)
+      for (let t = 0; t < indices.length; t += 3) {
+        const [a, b, c] = [indices[t]! * 3, indices[t + 1]! * 3, indices[t + 2]! * 3];
+        const d = (p[b]! - p[a]!) * (p[c + 1]! - p[a + 1]!) - (p[b + 1]! - p[a + 1]!) * (p[c]! - p[a]!);
+        if (!d) continue;
+        const u = ((x - p[a]!) * (p[c + 1]! - p[a + 1]!) - (y - p[a + 1]!) * (p[c]! - p[a]!)) / d;
+        const v = ((p[b]! - p[a]!) * (y - p[a + 1]!) - (p[b + 1]! - p[a + 1]!) * (x - p[a]!)) / d;
+        if (u < 0 || v < 0 || u + v > 1) continue;
+        const z = p[a + 2]! + u * (p[b + 2]! - p[a + 2]!) + v * (p[c + 2]! - p[a + 2]!);
+        if (z < near) [near, kind] = [z, k];
+      }
+    return kind;
+  };
+
+  it.each([
+    [false, 1.25],
+    [false, 1.7],
+    [true, 3],
+  ])('has no gap under its collar (woman: %s, grain %s)', (female, grain) => {
+    const look = { ...lookOf('someone', female, {}, grain), top: 'shirt' as const };
+    const { head, body } = humanPartsNow(look);
+    const parts = [...body, ...head.filter((p) => p.kind === 'skin').map((p) => ({ ...p, geometry: onNeck(p.geometry, look) }))];
+    const gaps: string[] = [];
+    for (let x = -5.1; x < 5.2; x += 0.6) for (let y = 142.05; y < 153; y += 0.4) if (seen(parts, x / 100, y / 100) !== 'top') gaps.push(`${x.toFixed(1)}, ${y.toFixed(1)}`);
+    expect(gaps).toEqual([]);
+  });
+});

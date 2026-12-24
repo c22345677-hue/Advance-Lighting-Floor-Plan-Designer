@@ -660,8 +660,12 @@ function* uprightParts(o: Look): Generator<Part> {
     // Sitting, the front rides up over the lap.
     d = smax(d, hem + (seated ? 13 * step(-10, 1, z) : 0) - y, 0.7);
     // Neck opening, with its band; a shirt's is open at the throat.
-    const ring = Math.hypot(x, z + 2.4) - neckR - 0.75;
-    const slope = ty - 149.2 + (z + 2.4) * 0.3;
+    // Round the back a shirt goes on up under its collar, close to the neck: any thinner there and
+    // it would have holes that show the skin.
+    const nape = o.top === 'shirt' ? step(2, -3, z) : 0;
+    const off = Math.hypot(x, z + 2.4) - neckR;
+    const ring = off - 0.75 + 2.4 * nape;
+    const slope = ty - 149.2 + (z + 2.4) * 0.3 - 1.6 * nape * step(2.6, 1, off);
     d = smax(d, -Math.max(ring, -slope - 4), 0.4);
     d = smax(d, slope, 0.6);
     if (o.top === 'shirt') d = smax(d, -Math.max((x - (ty - 141.5) * 0.36) * 0.9, -z), 0.3);
