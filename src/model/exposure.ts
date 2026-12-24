@@ -150,9 +150,9 @@ export function luxFrom(light: Item, at: Vec2, all: readonly Item[], exclude: Re
   if (!src) return null;
   const horiz = Math.hypot(at.x - light.pos.x, at.y - light.pos.y);
   const tilt = tiltOf(light);
-  // Right under a light only one tilted down reaches them.
+  // Right under a light only one tilted down, or shining all round, reaches them.
   const under = horiz < 5;
-  if (under && tilt == null) return null;
+  if (under && tilt == null && (src.coneDeg ?? src.beamDeg) < 300) return null;
   const d = Math.max(0.3, Math.hypot(horiz, src.heightCm - heightCm) / 100); // m
   const coneDeg = src.coneDeg ?? src.beamDeg;
   const { lumens } = lightLumens(light);

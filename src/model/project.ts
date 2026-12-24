@@ -279,6 +279,8 @@ export function linkInterview(items: Item[], actors: readonly Actor[]): Item[] {
   return items.map((i) => {
     if (i.kind === 'camera') {
       const target = camTargets[cam++];
+      // One the template already points at someone stays on them.
+      if (i.camera?.focusActorId || i.camera?.twoShot) return i;
       // Lens unless the template set one: tight singles (85 mm on interviewees, 50 mm on
       // interviewers), wides on 35 mm, or 24 mm when 35 can't hold both from where it stands.
       const lens = (mm: number) => ({ focalMm: i.camera?.focalMm ?? mm });

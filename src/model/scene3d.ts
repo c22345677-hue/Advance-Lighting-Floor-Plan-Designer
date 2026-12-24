@@ -625,8 +625,8 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
       const h = lights.find((x) => x.id === l.id)?.heightCm ?? eyes;
       const flat = Math.max(5, Math.hypot(l.pos.x - subject.x, l.pos.y - subject.y));
       const far = Math.hypot(flat, h - eyes);
-      // A face turned up takes what comes from above in full.
-      const graze = lying ? Math.max(0.15, (lying === 'back' ? h - eyes : flat) / far) : Math.max(0.15, (flat / far) * ((flat * flat + (h - FACE_CM) ** 2) / (far * far)));
+      // A face turned up takes what comes from above in full, and so does a thing the camera is on.
+      const graze = thing && !sitter && subject === aimed ? Math.max(flat, h - eyes) / far : lying ? Math.max(0.15, (lying === 'back' ? h - eyes : flat) / far) : Math.max(0.15, (flat / far) * ((flat * flat + (h - FACE_CM) ** 2) / (far * far)));
       const lux = (luxFrom(l, subject, lit, self, [eyes], lying && eyes)?.lux ?? 0) * graze;
       out.push({ lux, seen: lux * (lying === 'back' ? Math.max(0.6, facing) : facing) });
     }

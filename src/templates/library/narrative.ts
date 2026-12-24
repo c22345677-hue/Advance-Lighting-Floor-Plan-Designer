@@ -28,9 +28,9 @@ export const dialogue: TemplateDefinition = {
     if (o.boolean('lights'))
       items.push(
         // The back light hangs from a menace arm, its stand out of every camera's frame.
-        light('generic.light.mat', { x: 0, y: -220 }, C, { heightCm: 220, rig: { type: 'menace', side: 'left' } }),
-        light('generic.light.fresnel', { x: -g - 150, y: -150 }, b, { heightCm: 230 }),
-        light('generic.light.fresnel', { x: g + 150, y: -150 }, a, { heightCm: 230 }),
+        light('generic.light.mat', { x: 0, y: -220 }, C, { heightCm: 220, aimActorId: '@0', rig: { type: 'menace', angleDeg: 90 } }),
+        light('generic.light.fresnel', { x: -g - 150, y: -150 }, b, { heightCm: 230, aimActorId: '@1' }),
+        light('generic.light.fresnel', { x: g + 150, y: -150 }, a, { heightCm: 230, aimActorId: '@0' }),
       );
     return { shots: [{ name: 'Dialogue', items }] };
   },
@@ -70,14 +70,14 @@ export const dinnerTable: TemplateDefinition = {
   build: (o) => {
     const n = o.number('actors');
     const seats = arc(C, n, 95, n > 1 ? 360 - 360 / n : 0, 0);
-    const items: DraftItem[] = [prop('round-table', C)];
+    const items: DraftItem[] = [{ ...prop('round-table', C), label: 'Table' }];
     seats.forEach((p, i) => {
       // Each actor sits on their chair (the 3D view seats them on it).
       items.push({ ...person(p, aimAt(p, C), `Actor ${i + 1}`), pose: 'seated' }, prop('chair', p, aimAt(p, C)));
     });
     // Cam A is the wide master; the others are 50 mm singles, each on whoever it sees best past
     // the backs of the people nearer to it.
-    items.push({ ...camera({ x: 0, y: 420 }, C, 'Cam A'), camera: { focalMm: 28 } });
+    items.push({ ...camera({ x: 0, y: 420 }, C, 'Cam A'), camera: { focalMm: 28, focusItemId: '#Table' } });
     const taken = [{ x: 0, y: 420 }];
     const used = new Set<number>();
     for (let k = 1; k < o.number('cameras'); k++) {
@@ -88,7 +88,7 @@ export const dinnerTable: TemplateDefinition = {
     }
     // The lantern hangs over the table from a menace arm, its stand out of the master.
     if (o.boolean('lights'))
-      items.push({ ...light('generic.light.spacelight', C, { x: 0, y: 1 }, { heightCm: 230, rig: { type: 'menace', side: 'left', reachCm: 380 } }), rotationDeg: 180 });
+      items.push({ ...light('generic.light.spacelight', C, { x: 0, y: 1 }, { heightCm: 230, aimItemId: '#Table', rig: { type: 'menace', side: 'left', reachCm: 380 } }), rotationDeg: 180 });
     return { shots: [{ name: 'Dinner', items }] };
   },
 };
@@ -159,13 +159,13 @@ export const walkAndTalk: TemplateDefinition = {
             // Leading cameras, all two shots, each riding its own dolly: A in the middle, B and C to
             // either side and further back on longer lenses, their dollies parallel to A's and moving along with it.
             ...dollyCam(front, between, 'A', { focalMm: 30, twoShot: ['@0', '@1'] }),
-            ...dollyCam({ x: 185, y: front.y - 100 }, between, 'B', { focalMm: 65, twoShot: ['@0', '@1'] }, { dolly: 'A', pos: front }),
-            ...dollyCam({ x: -185, y: front.y - 100 }, between, 'C', { focalMm: 65, twoShot: ['@0', '@1'] }, { dolly: 'A', pos: front }),
+            ...dollyCam({ x: 205, y: front.y - 135 }, between, 'B', { focalMm: 100, twoShot: ['@0', '@1'] }, { dolly: 'A', pos: front }),
+            ...dollyCam({ x: -205, y: front.y - 135 }, between, 'C', { focalMm: 100, twoShot: ['@0', '@1'] }, { dolly: 'A', pos: front }),
             // At the first mark: a big soft key beside the cameras and a high backlight from the side.
             ...(o.boolean('lights')
               ? [
-                  light('generic.light.soft-panel-large', { x: -320, y: len / 2 - 150 }, { x: 0, y: len / 2 }, { heightCm: 220 }),
-                  light('generic.light.hmi-par', { x: 450, y: len / 2 + 80 }, { x: 0, y: len / 2 }, { heightCm: 320, intensityPct: 40 }),
+                  light('generic.light.soft-panel-large', { x: -320, y: len / 2 - 150 }, { x: 0, y: len / 2 }, { heightCm: 220, aimActorId: '@0' }),
+                  light('generic.light.hmi-par', { x: 450, y: len / 2 + 80 }, { x: 0, y: len / 2 }, { heightCm: 320, intensityPct: 40, aimActorId: '@1' }),
                 ]
               : []),
           ],

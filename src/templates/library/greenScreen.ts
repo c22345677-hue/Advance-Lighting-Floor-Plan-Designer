@@ -13,7 +13,7 @@ export const greenScreen: TemplateDefinition = {
   id: 'green-screen',
   name: 'Green screen',
   description:
-    'Subjects in front of a chroma green backdrop, lit evenly by a 2×1 panel each side; cameras on 50 mm, locked on the subjects.',
+    'Subjects in front of a chroma green backdrop, well away from it, with a hair light right behind them; the backdrop lit evenly by a 2×1 panel each side; cameras on 50 mm, locked on the subjects.',
   kinds: ['doc', 'narrative'],
   placeholder: true,
   options: [
@@ -34,17 +34,19 @@ export const greenScreen: TemplateDefinition = {
   ],
   build: (o) => {
     const width = Number(o.select('screenWidth'));
-    const screen = { x: 0, y: -250 };
     const subjects = o.number('subjects');
+    const cameras = o.number('cameras');
+    // Well behind the subjects, so no green spills on them (a 3 m screen a bit closer, to still fill the frame).
+    const screen = { x: 0, y: width <= 300 ? -330 : -450 };
     const people = subjectsFacingCameras(
       'Subject',
       subjects,
-      Array.from({ length: o.number('cameras') }, () => 'medium'),
+      Array.from({ length: cameras }, () => 'medium'),
       30,
     );
     // Each camera on 50 mm, locked on a subject ('@k': the template's k-th person).
     const items = lockCameras(people, subjects, 50);
-    if (o.boolean('lights')) items.push(...presenterLights(subjects, 0.3));
+    if (o.boolean('lights')) items.push(...presenterLights(subjects, cameras, 0.3));
     // A 2×1 LED panel each side of the screen, pointed at its centre, lighting it evenly.
     for (const side of [-1, 1]) {
       items.push(

@@ -45,6 +45,7 @@ export function applyTemplate(
     const item: Item = structuredClone({ ...d, id: newId() });
     item.pos = pt(d.pos);
     item.rotationDeg = normDeg(d.rotationDeg + deg);
+    if (item.light?.rig?.angleDeg !== undefined) item.light.rig.angleDeg = normDeg(item.light.rig.angleDeg + deg);
     if (item.path) item.path.points = item.path.points.map(pt);
     if (item.blocking) item.blocking.marks = item.blocking.marks.map(pt);
     return item;

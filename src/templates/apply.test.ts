@@ -1,10 +1,12 @@
+import { buildScene3D } from '../model/scene3d';
 import { horizontalFovDeg } from '../model/lens';
-import type { Vec2 } from '../model/types';
+import type { Item, Vec2 } from '../model/types';
 import { CHROMA_GREEN } from '../model/backdrops';
 import { describe, expect, it } from 'vitest';
 import { aimAt } from '../model/geometry';
 import { rigOf, standPos } from '../model/rig';
 import { applyTemplate } from './apply';
+import { castTemplateItems } from './cast';
 import { getTemplate, listTemplates } from './registry';
 import type { TemplateDefinition } from './types';
 
@@ -87,7 +89,7 @@ describe('applyTemplate', () => {
 
 describe('template library', () => {
   it('registers the starter templates', () => {
-    expect(listTemplates().map((t) => t.id)).toEqual(['interview', 'teleprompter', 'dialogue', 'dinner-table', 'car-interior', 'walk-and-talk', 'green-screen', 'tabletop']);
+    expect(listTemplates().map((t) => t.id)).toEqual(['interviewee-only', 'interview', 'teleprompter', 'dialogue', 'dinner-table', 'car-interior', 'walk-and-talk', 'green-screen', 'tabletop']);
   });
 
   it.each(listTemplates().map((t) => [t.id, t] as const))(
@@ -108,17 +110,17 @@ describe('template library', () => {
     for (const n of ['A', 'B', 'C']) {
       const cam = named(`Cam ${n}`);
       expect(cam.camera!.twoShot).toEqual(['@0', '@1']);
-      // Both are in frame from shoulder to shoulder.
+      // Both faces are well in frame.
       const mid = aimAt(cam.pos, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
       for (const p of [a, b]) {
         const off = Math.abs(((aimAt(cam.pos, p) - mid + 540) % 360) - 180);
-        const shoulder = (Math.atan(28 / Math.hypot(p.x - cam.pos.x, p.y - cam.pos.y)) * 180) / Math.PI;
-        expect(off + shoulder).toBeLessThan(horizontalFovDeg(cam.camera!.focalMm!) / 2);
+        const face = (Math.atan(18 / Math.hypot(p.x - cam.pos.x, p.y - cam.pos.y)) * 180) / Math.PI;
+        expect(off + face).toBeLessThan(horizontalFovDeg(cam.camera!.focalMm!) / 2);
       }
       expect(named(`Dolly ${n}`).rotationDeg).toBeCloseTo(named('Dolly A').rotationDeg);
       if (n === 'A') continue;
       expect(named(`Dolly ${n}`).attachedTo?.to).toBe('#Dolly A');
-      expect(cam.camera!.focalMm).toBe(65);
+      expect(cam.camera!.focalMm).toBe(100);
     }
   });
 
@@ -151,6 +153,66 @@ describe('template library', () => {
       // Half of what a Super 35 frame sees across.
       expect(off).toBeGreaterThan((Math.atan(24.9 / 2 / c.camera!.focalMm!) * 180) / Math.PI);
     }
+  });
+
+  /** How far a spot is outside a camera's frame, degrees (negative: in it). */
+  const outside = (c: Item, spot: Vec2) => Math.abs(((aimAt(c.pos, spot) - c.rotationDeg + 540) % 360) - 180) - horizontalFovDeg(c.camera!.focalMm!) / 2;
+
+  it('interview: a two shot on Cam C, back lights behind both, stands and other cameras out of every frame', () => {
+    const items = applyTemplate(getTemplate('interview')!, {}, { origin: { x: 40, y: 0 }, rotationDeg: 30 }).shots[0]!.items;
+    const [ee, er] = items.filter((i) => i.kind === 'person') as [Item, Item];
+    const cams = items.filter((i) => i.kind === 'camera').map((c, k) => ({ ...c, camera: { focalMm: [85, 50, 24][k]! } }));
+    expect(cams.map((c) => c.label)).toEqual(['Cam A', 'Cam B', 'Cam C']);
+    const lights = items.filter((i) => i.kind === 'light');
+    for (const [p, ref] of [[ee, '@0'], [er, '@1']] as const) {
+      const mine = lights.filter((l) => l.light!.aimActorId === ref);
+      expect(mine.map((l) => l.catalogId)).toEqual(['generic.light.cob-softbox', 'generic.light.fresnel']);
+      expect(rigOf(mine[0]!)?.type).toBe('menace');
+      // The fresnel is straight behind them.
+      expect(Math.abs(((aimAt(mine[1]!.pos, p.pos) - p.rotationDeg + 540) % 360) - 180)).toBeLessThan(1);
+    }
+    for (const c of cams) {
+      for (const l of lights) expect(outside(c, standPos(l)), `${c.label}: stand of ${l.catalogId}`).toBeGreaterThan(3);
+      for (const o of cams) if (o !== c) expect(outside(c, o.pos), `${c.label} sees ${o.label}`).toBeGreaterThan(3);
+    }
+    for (const p of [ee, er]) expect(outside(cams[2]!, p.pos)).toBeLessThan(-5);
+  });
+
+  it('interviewee only: both cameras and both lights on the interviewee, nothing else in frame', () => {
+    const items = applyTemplate(getTemplate('interviewee-only')!, {}, { origin: { x: 0, y: 0 } }).shots[0]!.items;
+    const [soft, back] = items.filter((i) => i.kind === 'light') as [Item, Item];
+    expect([soft, back].map((l) => l.light!.aimActorId)).toEqual(['@0', '@0']);
+    const cams = items.filter((i) => i.kind === 'camera');
+    expect(cams.map((c) => [c.camera!.focalMm, c.camera!.focusActorId])).toEqual([[50, '@0'], [100, '@0']]);
+    const asker = items.find((i) => i.castRole === 'interviewer')!;
+    for (const c of cams) for (const spot of [soft.pos, asker.pos, standPos(back)]) expect(outside(c, spot)).toBeGreaterThan(5);
+  });
+
+  it('dinner table: the wide camera on the table meters the lantern right over it', () => {
+    const r = applyTemplate(getTemplate('dinner-table')!, {}, { origin: { x: 0, y: 0 } });
+    const { items, added } = castTemplateItems(r.shots[0]!.items, [], [], 'narrative');
+    const lux = (n: string) => buildScene3D(items.find((i) => i.label === n)!, items, added).keyLux;
+    // Within a stop or two of the single on an actor at that table.
+    expect(lux('Cam A') / lux('Cam B')).toBeGreaterThan(0.5);
+    expect(lux('Cam A') / lux('Cam B')).toBeLessThan(4);
+  });
+
+  it('every light and camera of every template points at someone or something', () => {
+    for (const t of listTemplates())
+      for (const size of ['default', 'max'] as const) {
+        const values = size === 'max' ? Object.fromEntries(t.options.flatMap((o) => (o.type === 'number' ? [[o.key, o.max]] : []))) : {};
+        const r = applyTemplate(t, values, { origin: { x: 0, y: 0 } });
+        const items = r.shots.flatMap((s) => s.items);
+        const people = items.filter((i) => i.kind === 'person');
+        const cast = castTemplateItems(items, [], [], t.kinds[0]!, r.setItems);
+        const ids = new Set([...cast.items, ...r.setItems].flatMap((i) => [i.id, i.actorId]));
+        expect(people.length + r.setItems.length).toBeGreaterThan(0);
+        for (const i of cast.items) {
+          if (i.kind !== 'light' && i.kind !== 'camera') continue;
+          const at = i.kind === 'light' ? [i.light?.aimActorId ?? i.light?.aimItemId] : (i.camera?.twoShot ?? [i.camera?.focusActorId ?? i.camera?.focusItemId]);
+          for (const id of at) expect(id && ids.has(id), `${t.id} ${size}: ${i.label ?? i.catalogId}`).toBe(true);
+        }
+      }
   });
 
   it('interview creates the requested people and cameras, cameras aimed at the subject', () => {
@@ -197,6 +259,24 @@ describe('template library', () => {
             }
           }
         }
+  });
+
+  it.each([['green-screen', 'subjects', 4, 2], ['teleprompter', 'presenters', 3, 3]] as const)('%s: a hair light right behind them, its stand out of every frame, well clear of the backdrop', (id, key, most, cams) => {
+    for (let n = 1; n <= most; n++)
+      for (let cameras = 1; cameras <= cams; cameras++) {
+        const r = applyTemplate(getTemplate(id)!, { [key]: n, cameras }, { origin: { x: 0, y: 0 } });
+        const items = r.shots[0]!.items;
+        const people = items.filter((i) => i.kind === 'person');
+        const hair = items.find((i) => i.light?.rig)!;
+        const who = people[Number(hair.light!.aimActorId!.slice(1))]!;
+        expect(hair.pos.x).toBeCloseTo(who.pos.x);
+        expect(hair.pos.y).toBeLessThan(who.pos.y);
+        expect(who.pos.y - r.setItems[0]!.pos.y).toBeGreaterThanOrEqual(330);
+        for (const c of items.filter((i) => i.kind === 'camera')) {
+          const on = people[Number(c.camera!.focusActorId!.slice(1))]!;
+          expect(outside({ ...c, rotationDeg: aimAt(c.pos, on.pos) }, standPos(hair)), `${n}/${cameras} ${c.label}`).toBeGreaterThan(2);
+        }
+      }
   });
 
   it('green screen puts the screen on the set layer at the chosen width', () => {

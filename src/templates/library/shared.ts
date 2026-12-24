@@ -94,6 +94,8 @@ export function interviewLayout(interviewees: number, interviewers: number, came
     return add(from, { x: d.x * dist, y: d.y * dist });
   };
   const targets = interviewCameraTargets(ees.map((_, i) => `e${i}`), ers.map((_, i) => `r${i}`));
+  // One on one with a two shot: the singles sit a little closer to the eyeline, out of its frame.
+  const pair = interviewees === 1 && interviewers === 1 && cameras >= 3;
   const cams = Array.from({ length: cameras }, (_, k) => {
     const t = targets[k];
     let pos: Vec2;
@@ -101,39 +103,48 @@ export function interviewLayout(interviewees: number, interviewers: number, came
     if (typeof t === 'string') {
       // A single, from beside whoever they're talking to.
       aim = at[t]!;
-      pos = out(aim, t.startsWith('e') ? erMid : eeMid, 40, 250);
+      pos = out(aim, t.startsWith('e') ? erMid : eeMid, pair ? 25 : 40, pair ? 300 : 250);
     } else if (t) {
       const [a, b] = [at[t[0]]!, at[t[1]]!];
       aim = mean([a, b]);
       // Two interviewees: from the interviewer's side; interviewee and interviewer: side on.
-      pos = t[1].startsWith('e') ? out(aim, erMid, 60, 300) : out(aim, b, 90, 300);
+      pos = t[1].startsWith('e') ? out(aim, erMid, 60, 300) : out(aim, b, 90, 350);
     } else {
       aim = mean([eeMid, erMid]);
-      pos = out(aim, erMid, 90, 400);
+      pos = pair ? out(aim, erMid, 60, 460) : out(aim, erMid, 90, 400);
     }
-    return camera(pos, aim, `Cam ${String.fromCharCode(65 + k)}`);
+    const cam = camera(pos, aim, `Cam ${String.fromCharCode(65 + k)}`);
+    // One more than there are people and pairs: another two shot.
+    return t ? cam : { ...cam, camera: { focalMm: 35, twoShot: ['@0', '@1'] as [string, string] } };
   });
   return [...people, ...cams];
 }
 
+/** A light at `pos` aimed at `target`, out on an arm with its stand at `stand` (as far as the arm reaches). */
+export const armLight = (catalogId: string, pos: Vec2, target: Vec2, type: 'boom' | 'menace', stand: Vec2, extra: Partial<DraftItem['light']> = {}): DraftItem =>
+  light(catalogId, pos, target, { ...extra, rig: { type, angleDeg: aimAt(pos, stand), reachCm: Math.round(Math.hypot(stand.x - pos.x, stand.y - pos.y)) } });
+
 /**
  * Starter lights for an interview: a softbox key for each side, from across the eyeline (so the
- * shadow side faces the cameras), and a hair light behind the interviewees on a boom, its stand
- * kept out of the singles.
+ * shadow side faces the cameras), high on a menace arm; and a fresnel behind each side, on a
+ * boom. Every stand is out past the people, clear of the singles and of the two shot.
  */
 export function interviewLights(items: readonly DraftItem[]): DraftItem[] {
-  const middle = (role: CastRole) => {
-    const ps = items.filter((i) => i.castRole === role).map((i) => i.pos);
-    return { x: ps.reduce((t, p) => t + p.x, 0) / ps.length, y: ps.reduce((t, p) => t + p.y, 0) / ps.length };
-  };
-  const ee = middle('interviewee');
-  const er = middle('interviewer');
-  const top = Math.min(...items.filter((i) => i.kind === 'person').map((i) => i.pos.y));
-  return [
-    light('generic.light.cob-softbox', { x: 75, y: top - 200 }, ee, { heightCm: 190 }),
-    light('generic.light.cob-softbox', { x: -75, y: top - 200 }, er, { heightCm: 190, intensityPct: 70 }),
-    light('generic.light.fresnel', { x: ee.x - 80, y: top - 170 }, ee, { heightCm: 250, intensityPct: 40, rig: { type: 'boom', side: 'behind', reachCm: 180 } }),
-  ];
+  const people = items.filter((i) => i.kind === 'person');
+  const top = Math.min(...people.map((i) => i.pos.y));
+  return (['interviewee', 'interviewer'] as const).flatMap((role) => {
+    const ps = people.filter((i) => i.castRole === role);
+    // The one in the middle: the lights stay on them wherever they go.
+    const who = ps[(ps.length - 1) >> 1]!;
+    const at = who.pos;
+    // Which way is behind them on the plan: interviewees are on the left.
+    const out = Math.sign(at.x);
+    const on = { aimActorId: `@${people.indexOf(who)}` };
+    return [
+      armLight('generic.light.cob-softbox', { x: -75 * out, y: top - 200 }, at, 'menace', { x: -300 * out, y: 110 }, { ...on, heightCm: 290, intensityPct: role === 'interviewee' ? 100 : 70 }),
+      armLight('generic.light.fresnel', { x: at.x + 180 * out, y: at.y }, at, 'boom', { x: at.x + 330 * out, y: at.y + 90 }, { ...on, heightCm: 250, intensityPct: 40 }),
+    ];
+  });
 }
 
 /** Every camera locked on one of the first `subjects` people in turn, centred, on `focalMm`. */
@@ -142,14 +153,25 @@ export function lockCameras(items: DraftItem[], subjects: number, focalMm: numbe
   return items.map((i) => (i.kind === 'camera' ? { ...i, camera: { focalMm, centered: true, focusActorId: `@${k++ % subjects}` } } : i));
 }
 
-/** Starter lights for people in a row facing the cameras: soft key, weaker fill, hair light on an arm. */
-export function presenterLights(count: number, level = 1): DraftItem[] {
+/**
+ * Starter lights for people in a row facing the cameras: soft key, weaker fill, and a hair light
+ * right behind them, above the frame, on an arm long enough to keep its stand out of every frame.
+ * All follow the person in the middle.
+ */
+export function presenterLights(count: number, cameras: number, level = 1): DraftItem[] {
   const half = (count - 1) * 60;
-  const mid = { x: 0, y: 0 };
+  const middle = (count - 1) >> 1;
+  const at = row({ x: 0, y: 0 }, count, 120)[middle]!;
+  const on = { aimActorId: `@${middle}` };
   return [
-    light('generic.light.cob-softbox', { x: -180 - half, y: 150 }, mid, { heightCm: 190, intensityPct: Math.round(100 * level) }),
-    light('generic.light.led-panel-2x1', { x: 200 + half, y: 170 }, mid, { heightCm: 180, intensityPct: Math.round(35 * level) }),
-    light('generic.light.fresnel', { x: 110 + half, y: -140 }, mid, { heightCm: 250, intensityPct: Math.round(40 * level), rig: { type: 'c-arm', side: 'left' } }),
+    light('generic.light.cob-softbox', { x: -180 - half, y: 150 }, at, { ...on, heightCm: 190, intensityPct: Math.round(100 * level) }),
+    light('generic.light.led-panel-2x1', { x: 200 + half, y: 170 }, at, { ...on, heightCm: 180, intensityPct: Math.round(35 * level) }),
+    light('generic.light.fresnel', { x: at.x, y: -170 }, at, {
+      ...on,
+      heightCm: 280,
+      intensityPct: Math.round(40 * level),
+      rig: { type: 'boom', angleDeg: 110, reachCm: count === 1 && cameras === 1 ? 220 : 350 },
+    }),
   ];
 }
 
