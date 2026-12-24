@@ -203,6 +203,7 @@ export const LIBRARY: LibraryItem[] = [
   P('tv', 'TV on stand', 'tv', 140, 45),
   P('counter', 'Kitchen counter', 'counter', 240, 60),
   P('fridge', 'Fridge', 'fridge', 70, 70),
+  P('product', 'Product', 'product', 10, 10),
   P('rug', 'Rug', 'rug', 200, 300),
   P('plant', 'Plant', 'plant', 50, 50),
   P('tree', 'Tree', 'tree', 250, 250),

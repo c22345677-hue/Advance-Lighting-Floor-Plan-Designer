@@ -1,5 +1,6 @@
 // Project files: a whole project (all scenes and the cast) plus the gear list it uses, as one
 // JSON file that can be moved between devices by Drive, email or USB.
+import { properProduct } from './propHeights';
 import { BACKDROP_PATTERNS } from './backdrops';
 import { RUG_PATTERNS } from './rugs';
 import type { GearList } from './gearList';
@@ -98,7 +99,7 @@ function tidyItem(i: Item): Item | null {
     for (const key of ['unitId', 'circuit']) if (!isText(l[key])) delete l[key];
   }
   if (it.camera?.twoShot && !(listOf(it.camera.twoShot, isText) && it.camera.twoShot.length === 2)) it.camera = { ...it.camera, twoShot: undefined };
-  return it;
+  return properProduct(it);
 }
 
 const text = (v: unknown, or = '') => (isText(v) ? (v as string) : or);

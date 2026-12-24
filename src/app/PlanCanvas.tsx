@@ -2605,6 +2605,13 @@ function PropShape({ style, w, d, c }: { style: string; w: number; d: number; c:
     }
     case 'stool':
       return <Circle radius={hw} {...base} />;
+    case 'product':
+      return (
+        <>
+          <Circle radius={hw} {...base} />
+          <Circle radius={hw * 0.45} {...detail} strokeWidth={Math.min(2, hw * 0.2)} />
+        </>
+      );
     case 'bench':
       return (
         <>

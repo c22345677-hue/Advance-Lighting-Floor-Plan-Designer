@@ -1144,11 +1144,11 @@ export class CameraViewer {
   }
 
   /** A prop from the library as a model; false when it has none. */
-  private prop(id: string, m: { id: string; pos: Vec2; rotationDeg: number; w: number; d: number }, h: number, root: TransformNode, add: (m: Mesh) => void): boolean {
+  private prop(id: string, m: { id: string; pos: Vec2; rotationDeg: number; w: number; d: number }, h: number, root: TransformNode, add: (m: Mesh) => void, base = 0): boolean {
     const key = `prop ${m.id} ${Math.round(m.w)} ${Math.round(m.d)} ${Math.round(h)}`;
     const model = this.model(key, () => propModel({ id: m.id, w: Math.round(m.w), d: Math.round(m.d), h: Math.round(h), coarse: this.q.coarse }));
     if (!model) return false;
-    this.place(id, key, model, this.nodeAt(id, W(m.pos, 0), rad(m.rotationDeg), root), add);
+    this.place(id, key, model, this.nodeAt(id, W(m.pos, base), rad(m.rotationDeg), root), add);
     return true;
   }
 
@@ -1472,7 +1472,7 @@ export class CameraViewer {
       if (s.unseen) return;
       // (A wall is several solids with one name.)
       keep(`solid ${s.id} ${k}`, (root) => {
-        if (s.model && this.prop(s.id, s.model, PROP_TOP[s.model.id] ?? s.h1, root, solid)) return;
+        if (s.model && this.prop(s.id, s.model, PROP_TOP[s.model.id] ?? s.h1 - s.h0, root, solid, s.h0)) return;
         const m = prism(s.id, s.points, s.h0, s.h1, scene, s.cuts);
         m.material = s.kind === 'mirror' ? this.mat('#dfe6ee', 0.08, 1) : s.kind === 'wall' ? this.paint(s.color) : this.mat(s.color, s.kind === 'board' ? 0.95 : 0.85);
         add(m);

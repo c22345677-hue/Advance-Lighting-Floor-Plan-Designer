@@ -152,6 +152,22 @@ export function propModel(o: PropSpec): Model | null {
       }
       return k.done();
     }
+    case 'product': {
+      // A bottle with a label and a cap.
+      const r = Math.min(w, d) / 2;
+      const neck = r * 0.42;
+      k.group([0, 0, 0], [-90, 0, 0], () => {
+        const curve = Array.from({ length: 9 }, (_, i) => {
+          const a = (i / 8) * (Math.PI / 2);
+          return [neck + (r - neck) * Math.cos(a), h * 0.66 + (r - neck) * 0.75 * Math.sin(a)] as const;
+        });
+        k.turned('glass', [0, 0, 0], [[0, 0], [r * 0.9, 0], [r, r * 0.12], ...curve, [neck, h * 0.86]], 48);
+        k.turned('cream', [0, 0, 0], [[r * 1.004, h * 0.16], [r * 1.012, h * 0.165], [r * 1.012, h * 0.555], [r * 1.004, h * 0.56]], 48);
+        const cap = neck * 1.18;
+        k.turned('silver', [0, 0, 0], [[neck, h * 0.82], [cap, h * 0.82], [cap, h * 0.985], [cap * 0.92, h], [0, h]], 40);
+      });
+      return k.done();
+    }
     case 'bench':
       for (let i = 0; i < 3; i++) k.box('wood', [0, h - 2, (i - 1) * (d / 3)], [w, 4, d / 3 - 1.2], 0.8);
       for (const s of [-1, 1]) {

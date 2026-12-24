@@ -1,4 +1,5 @@
 // Local persistence (this device only). Projects move between devices as files (see model/projectFile.ts).
+import { properProduct } from '../model/propHeights';
 import type { GearList } from '../model/gearList';
 import { newProject, newScene, type Project } from '../model/project';
 import type { Item } from '../model/types';
@@ -40,7 +41,8 @@ export const listProjects = (): ProjectMeta[] =>
 
 export function loadProject(id: string): Project | null {
   const p = read<Project>(projectKey(id));
-  return p && Array.isArray(p.scenes) && p.scenes.length > 0 && Array.isArray(p.actors) ? p : null;
+  if (!(p && Array.isArray(p.scenes) && p.scenes.length > 0 && Array.isArray(p.actors))) return null;
+  return { ...p, scenes: p.scenes.map((s) => ({ ...s, items: s.items.map(properProduct), setItems: s.setItems.map(properProduct) })) };
 }
 
 export function saveProject(p: Project): boolean {

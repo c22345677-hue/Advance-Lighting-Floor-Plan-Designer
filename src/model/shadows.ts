@@ -17,6 +17,7 @@
 //   (¼ grid, light grid) keep a hot spot and let some of the hard light straight through.
 import { backdropOf, isBackdrop } from './backdrops';
 import { flagSize } from './blacks';
+import { isProduct, propSpan } from './propHeights';
 import { fabricOf } from '../library/fabrics';
 import { libraryItem } from '../library/items';
 import { beamApex, beamOnPlan, lightBeamDeg, lightStyle, skirtDown, skirtPoolCm } from './emitter';
@@ -32,33 +33,6 @@ const BLOCKS = Infinity;
 export const DEFAULT_THROW_CM = 900;
 /** Distance to the subject assumed when no one is in the beam (for how soft the light looks). */
 const DEFAULT_SUBJECT_CM = 300;
-
-/** How tall things are, cm: shadow length depends on it. */
-const PROP_HEIGHT_CM: Record<string, number> = {
-  table: 75,
-  'round-table': 75,
-  'coffee-table': 45,
-  desk: 75,
-  chair: 90,
-  'office-chair': 100,
-  armchair: 90,
-  sofa: 85,
-  stool: 65,
-  bench: 45,
-  bed: 60,
-  'single-bed': 60,
-  nightstand: 60,
-  wardrobe: 200,
-  dresser: 90,
-  bookshelf: 200,
-  tv: 120,
-  counter: 90,
-  fridge: 180,
-  plant: 120,
-  tree: 400,
-  car: 150,
-  piano: 110,
-};
 
 export type Hardness = 'hard' | 'medium' | 'soft';
 
@@ -400,9 +374,9 @@ export function occluders(items: readonly Item[]): Occluder[] {
       if (isLying(i)) out.push({ id: i.id, points: ellipse(i, pose === 'lying' ? 24 : 17, 86), heightCm: from + (pose === 'lying' ? 24 : 45) });
       else out.push({ id: i.id, points: ellipse(i, 26, 14), heightCm: from + (pose === 'seated' ? 84 : 175) });
     } else if (lib?.category === 'props') {
-      const h = PROP_HEIGHT_CM[lib.id.replace('generic.prop.', '')] ?? 90;
+      const h = propSpan(i, items)[1];
       if (lib.style === 'rug') continue;
-      out.push({ id: i.id, points: lib.style === 'round-table' || lib.style === 'plant' || lib.style === 'tree' || lib.style === 'stool' ? ellipse(i, w / 2, d / 2) : rect(i, w, d), heightCm: h });
+      out.push({ id: i.id, points: lib.style === 'round-table' || lib.style === 'plant' || lib.style === 'tree' || lib.style === 'stool' || isProduct(i) ? ellipse(i, w / 2, d / 2) : rect(i, w, d), heightCm: h });
     } else if (isBackdrop(i)) {
       const { paper, w: wide, h } = backdropOf(i);
       if (paper) out.push({ id: i.id, points: rect(i, wide, 6), heightCm: h });

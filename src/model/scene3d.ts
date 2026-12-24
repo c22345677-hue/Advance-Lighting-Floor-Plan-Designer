@@ -20,6 +20,7 @@ import { luxFrom, withBounces } from './exposure';
 import { openingOf, type Opening } from './openings';
 import { itemLook, itemModifiers } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
+import { propSpan } from './propHeights';
 import { lightSource, occluders, pointInPolygon } from './shadows';
 import { poseOf } from './project';
 import { type Backdrop, backdropOf, isBackdrop } from './backdrops';
@@ -419,7 +420,6 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     people.push({ ...who, seated, baseCm: 0, face: i.pos, eyesCm: seated.seatCm + EYES_CM.seated });
   }
 
-  const tables = items.filter((i) => i.kind === 'prop' && ['table', 'round-table', 'desk', 'counter', 'cabinet'].includes(libraryItem(i.catalogId)?.style ?? ''));
   const solids: Solid[] = [];
   const props: Gear3D[] = [];
   for (const o of occluders(items)) {
@@ -454,24 +454,15 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     else kind = 'prop';
     // A car: only its body below the windows, so the camera sees who's inside.
     if (item.catalogId === 'generic.prop.car') h1 = Math.min(h1, 90);
-    let raised = false;
-    // A product: a prop a camera is focused on, placed on a table, stands on it.
-    if (kind === 'prop' && item.id === cam.camera?.focusItemId) {
-      const table = tables.find((t) => t.id !== item.id && inFootprint(item.pos, t));
-      const top = table && occluders([table])[0]?.heightCm;
-      if (top) {
-        raised = true;
-        h0 = top;
-        h1 = top + Math.min(40, h1, Math.max(look.w, look.d) * 1.5);
-      }
-    }
+    // A product stands on the table under it.
+    if (kind === 'prop') h0 = propSpan(item, items)[0];
     const fabric = item.kind === 'grip' ? fabricOf(item)?.kind : undefined;
     const color = item.catalogId === GENERIC.greenScreen || fabric === 'green' ? '#35d868' : fabric === 'blue' ? '#2456d8' : fabric === 'bounce' ? '#f2f2ef' : isBackdrop(item) ? backdropOf(item).color : (item.wall?.color ?? SOLID_COLOR[kind]);
     const model =
       lib?.category === 'props' || kind === 'screen'
         ? { id: lib!.id.replace(/^generic\.(prop|camera)\./, ''), pos: item.pos, rotationDeg: item.rotationDeg, w: look.w, d: look.d }
         : undefined;
-    solids.push({ id: o.id, kind, points: o.points, h0, h1, color, ...(model && !raised ? { model } : {}),
+    solids.push({ id: o.id, kind, points: o.points, h0, h1, color, ...(model ? { model } : {}),
       ...(cloth || isBackdrop(item) || (item.kind === 'grip' && look.shape === 'frame' && !lib?.id.endsWith('vflat')) ? { unseen: true } : {}) });
   }
 

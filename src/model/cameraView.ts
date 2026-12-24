@@ -10,6 +10,7 @@ import { itemLook } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
 import { WALL_HEIGHT_CM as SET_HEIGHT_CM } from './scene3d';
 import { lightSource } from './shadows';
+import { isProduct, propSpan } from './propHeights';
 import { facePos, isLying, restCm } from './poses';
 import type { Item, Vec2 } from './types';
 import { wallSegments } from './walls';
@@ -123,8 +124,8 @@ export function cameraFrame(cam: Item, items: readonly Item[], labelOf: (i: Item
     } else if (i.kind === 'camera') {
       box(i, 'camera', i.pos, 30, 0, 150, true);
     } else if (look.shape === 'prop') {
-      const h = PROP_H[libraryItem(i.catalogId)?.style ?? ''] ?? 90;
-      if (h > 2) box(i, 'prop', i.pos, Math.max(look.w, look.d) * 0.8, 0, h, false);
+      const [h0, h] = isProduct(i) ? propSpan(i, items) : [0, PROP_H[libraryItem(i.catalogId)?.style ?? ''] ?? 90];
+      if (h > 2) box(i, 'prop', i.pos, Math.max(look.w, look.d) * 0.8, h0, h, false);
     } else if (look.shape === 'video-village' || look.shape === 'monitor' || look.shape === 'dolly') {
       box(i, 'camera', i.pos, look.w * 0.8, 0, 150, true);
     } else if (i.kind === 'set' && (look.shape === 'wall' || look.shape === 'box')) {
