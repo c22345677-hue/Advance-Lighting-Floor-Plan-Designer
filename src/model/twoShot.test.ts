@@ -1,3 +1,5 @@
+import { applyCameraFocus } from './project';
+import type { Item } from './types';
 import { describe, expect, it } from 'vitest';
 import { horizontalFovDeg } from './lens';
 import { fitTwoShot, twoShotFovDeg } from './twoShot';
@@ -40,5 +42,17 @@ describe('two shot', () => {
     expect(r.focalMm).toBe(85);
     expect(r.movedBack).toBe(true);
     expect(twoShotFovDeg(r.pos, a, b)).toBeLessThanOrEqual(horizontalFovDeg(85));
+  });
+
+  it('one riding a dolly turns to them but stays on it', () => {
+    const who = (id: string, pos: { x: number; y: number }): Item => ({ id, actorId: id, kind: 'person', catalogId: 'generic.person', pos, rotationDeg: 0 });
+    const dolly: Item = { id: 'D', kind: 'set', catalogId: 'generic.camera.dolly', pos: { x: 0, y: 300 }, rotationDeg: 0 };
+    const cam: Item = { id: 'C', kind: 'camera', catalogId: 'generic.camera', pos: dolly.pos, rotationDeg: 90, camera: { focalMm: 85, twoShot: ['a', 'b'] } };
+    const people = [who('a', a), who('b', b)];
+    const on = applyCameraFocus([dolly, { ...cam, attachedTo: { to: 'D', offset: { x: 0, y: 0 }, rotDeg: 90 } }, ...people]);
+    expect(on[1]!.pos).toEqual(dolly.pos);
+    expect(on[1]!.rotationDeg).toBeCloseTo(0);
+    expect(applyCameraFocus(on)).toBe(on);
+    expect(applyCameraFocus([cam, ...people])[0]!.pos.y).toBeGreaterThan(300);
   });
 });

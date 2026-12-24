@@ -157,10 +157,10 @@ export const walkAndTalk: TemplateDefinition = {
             walker(-35, 'Actor 1'),
             walker(35, 'Actor 2'),
             // Leading cameras, all two shots, each riding its own dolly: A in the middle, B and C to
-            // either side of it, their dollies parallel to A's and moving along with it.
+            // either side and further back on longer lenses, their dollies parallel to A's and moving along with it.
             ...dollyCam(front, between, 'A', { focalMm: 30, twoShot: ['@0', '@1'] }),
-            ...dollyCam({ x: 160, y: front.y }, between, 'B', { focalMm: 35, twoShot: ['@0', '@1'] }, { dolly: 'A', pos: front }),
-            ...dollyCam({ x: -160, y: front.y }, between, 'C', { focalMm: 35, twoShot: ['@0', '@1'] }, { dolly: 'A', pos: front }),
+            ...dollyCam({ x: 185, y: front.y - 100 }, between, 'B', { focalMm: 65, twoShot: ['@0', '@1'] }, { dolly: 'A', pos: front }),
+            ...dollyCam({ x: -185, y: front.y - 100 }, between, 'C', { focalMm: 65, twoShot: ['@0', '@1'] }, { dolly: 'A', pos: front }),
             // At the first mark: a big soft key beside the cameras and a high backlight from the side.
             ...(o.boolean('lights')
               ? [

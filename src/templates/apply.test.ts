@@ -1,4 +1,4 @@
-import { fitTwoShot } from '../model/twoShot';
+import { horizontalFovDeg } from '../model/lens';
 import type { Vec2 } from '../model/types';
 import { CHROMA_GREEN } from '../model/backdrops';
 import { describe, expect, it } from 'vitest';
@@ -108,10 +108,17 @@ describe('template library', () => {
     for (const n of ['A', 'B', 'C']) {
       const cam = named(`Cam ${n}`);
       expect(cam.camera!.twoShot).toEqual(['@0', '@1']);
-      // Both fit from where it rides: it isn't pushed off its dolly.
-      expect(fitTwoShot(cam.pos, a, b, { focalMm: cam.camera!.focalMm! }).movedBack).toBe(false);
+      // Both are in frame from shoulder to shoulder.
+      const mid = aimAt(cam.pos, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      for (const p of [a, b]) {
+        const off = Math.abs(((aimAt(cam.pos, p) - mid + 540) % 360) - 180);
+        const shoulder = (Math.atan(28 / Math.hypot(p.x - cam.pos.x, p.y - cam.pos.y)) * 180) / Math.PI;
+        expect(off + shoulder).toBeLessThan(horizontalFovDeg(cam.camera!.focalMm!) / 2);
+      }
       expect(named(`Dolly ${n}`).rotationDeg).toBeCloseTo(named('Dolly A').rotationDeg);
-      if (n !== 'A') expect(named(`Dolly ${n}`).attachedTo?.to).toBe('#Dolly A');
+      if (n === 'A') continue;
+      expect(named(`Dolly ${n}`).attachedTo?.to).toBe('#Dolly A');
+      expect(cam.camera!.focalMm).toBe(65);
     }
   });
 

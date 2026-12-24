@@ -193,7 +193,9 @@ export function applyCameraFocus(items: Item[], all: readonly Item[] = items): I
   const out = items.map((i) => {
     const pair = twoShotTargets(i, all);
     if (pair) {
-      const fit = fitTwoShot(i.pos, pair[0], pair[1], { focalMm: i.camera?.focalMm ?? DEFAULT_LENS_MM, zoom: i.camera?.zoom });
+      const fitted = fitTwoShot(i.pos, pair[0], pair[1], { focalMm: i.camera?.focalMm ?? DEFAULT_LENS_MM, zoom: i.camera?.zoom });
+      // Riding a dolly (or hanging on anything else) it stays there and only turns.
+      const fit = i.attachedTo && all.some((x) => x.id === i.attachedTo!.to) ? { ...fitted, pos: i.pos } : fitted;
       const same =
         Math.abs(fit.pos.x - i.pos.x) < 1e-6 &&
         Math.abs(fit.pos.y - i.pos.y) < 1e-6 &&
