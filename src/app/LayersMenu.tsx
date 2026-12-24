@@ -14,9 +14,11 @@ interface Props {
   trace?: Trace;
   onTrace?: (t: Trace) => void;
   onAdjustTrace: () => void;
+  /** Phones: what else can be shown, for want of room for a button each. */
+  more: { label: string; on: boolean; set: (on: boolean) => void }[];
 }
 
-export function LayersMenu({ layers, beams, onLayers, onBeams, trace, onTrace, onAdjustTrace }: Props) {
+export function LayersMenu({ layers, beams, onLayers, onBeams, trace, onTrace, onAdjustTrace, more }: Props) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -60,6 +62,17 @@ export function LayersMenu({ layers, beams, onLayers, onBeams, trace, onTrace, o
                 </td>
                 <td />
               </tr>
+              {more.map((m) => (
+                <tr key={m.label} className="phone-only">
+                  <td>{m.label}</td>
+                  <td>
+                    <label>
+                      <input type="checkbox" checked={m.on} onChange={(e) => m.set(e.target.checked)} /> Show
+                    </label>
+                  </td>
+                  <td />
+                </tr>
+              ))}
               {trace && onTrace && (
                 <tr>
                   <td>Traced picture</td>

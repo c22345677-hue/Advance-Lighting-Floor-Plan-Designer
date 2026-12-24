@@ -4187,3 +4187,199 @@ kbd {
     padding: 0 8px;
   }
 }
+
+/* =========================================================================================
+   Phones: as little as possible around the plan
+   ========================================================================================= */
+.phone-only,
+.head-power {
+  display: none;
+}
+@media (max-width: 520px), (max-height: 520px) and (orientation: landscape) {
+  tr.phone-only {
+    display: table-row;
+  }
+  /* The power total is in the panel's header instead (someone looking at a link has no panel). */
+  .app:not(.view-only) .statusbar {
+    display: none;
+  }
+  .head-power {
+    display: block;
+    margin-left: auto;
+    border: 0;
+    min-height: 44px;
+    white-space: nowrap;
+    font-family: var(--font-data);
+    font-size: 12px;
+  }
+  .panel-head {
+    gap: 8px;
+  }
+  /* Meter, shadows and grid are in Layers. */
+  #meter-toggle,
+  #shadow-toggle,
+  #grid-toggle {
+    display: none;
+  }
+  /* What's selected takes the place of the view buttons. */
+  .stage:has(.selection-bar) .view-controls {
+    display: none;
+  }
+  .stage .selection-bar,
+  .cam-window-open .stage .selection-bar {
+    top: auto !important;
+    bottom: 8px;
+  }
+  /* No groups and nothing to group: no bar for them. */
+  .group-dock.idle {
+    display: none;
+  }
+  /* Select: just its icon in the corner until it's on. */
+  .stage .canvas-topleft:not(:has(.on, .walls)) {
+    top: 8px;
+    left: auto;
+    right: 8px;
+  }
+  .canvas-topleft:not(:has(.on, .walls)) .pick-toggle .lbl {
+    display: none;
+  }
+  .canvas-topleft:not(:has(.on, .walls)) .pick-toggle {
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+  /* 16 px or more: the browser doesn't zoom in when one is tapped. */
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  /* The whole line of a tick box can be tapped. */
+  label:has(> input[type='checkbox']) {
+    min-height: 44px;
+  }
+  .layers-pop label {
+    display: inline-flex;
+    align-items: center;
+  }
+  .layers-pop td {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .count,
+  .chip,
+  .group-dock-title,
+  .tile-sub {
+    font-size: 12px;
+  }
+  .swatch-btn {
+    width: 38px;
+    height: 38px;
+  }
+  /* The view is right there over the plan. */
+  .panel .view3d-away {
+    aspect-ratio: auto;
+    height: 44px;
+  }
+  .dialog-head {
+    min-height: 52px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+}
+@media (max-width: 520px) {
+  /* The categories run along the bottom, in reach of a thumb; each opens its sheet. */
+  .app:not(.view-only) {
+    padding-bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+  }
+  .topbar .modes {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    height: calc(52px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-sizing: border-box;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: var(--surface);
+  }
+  .topbar .modes button {
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    box-shadow: inset 0 3px 0 -1px var(--cat);
+  }
+  .topbar .modes button[aria-selected='true'] {
+    box-shadow: none;
+  }
+  .topbar::before,
+  #export-image {
+    display: none;
+  }
+  .panel {
+    transform: translateY(100%);
+    visibility: hidden;
+    transition: transform 0.22s ease, height 0.22s ease, visibility 0s 0.22s;
+  }
+  .panel.open {
+    visibility: visible;
+    transition: transform 0.22s ease, height 0.22s ease;
+  }
+  .panel.tall {
+    height: 94%;
+  }
+  .panel-head {
+    touch-action: none;
+    padding-right: 4px;
+  }
+  .panel.open .sheet-toggle {
+    flex: none;
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+  .view-controls {
+    right: 8px;
+    bottom: 8px;
+    padding: 2px;
+  }
+  .layers-pop {
+    bottom: 112px;
+    max-height: calc(100dvh - 180px);
+  }
+  .export-toast,
+  .backup-bar {
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+  /* A walk held upright: a tall picture instead of a strip with nothing round it. */
+  .walk {
+    justify-content: flex-start;
+    padding: 8px;
+  }
+  .walk > * {
+    width: 100%;
+  }
+  .walk-head {
+    justify-content: flex-end;
+  }
+  .walk-head h2 {
+    display: none;
+  }
+  .walk-head .btn:first-of-type {
+    margin-right: auto;
+  }
+  .walk .view3d {
+    aspect-ratio: auto;
+    height: min(125vw, calc(100dvh - 210px));
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .stage .selection-bar {
+    left: auto !important;
+    right: 8px;
+  }
+}

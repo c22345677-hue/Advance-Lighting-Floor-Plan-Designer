@@ -24,7 +24,8 @@ test('the File menu saves a project, opens it on a fresh visit, and downloads th
   const phone = info.project.name === 'phone';
   const [menu, save, open] = phone ? ['#phone-more', '#more-save', '#more-open'] : ['#open-file-menu', '#file-save', '#file-open'];
   await page.goto('./');
-  const [image] = await Promise.all([page.waitForEvent('download'), page.locator('#export-image').click()]);
+  if (phone) await page.locator(menu).click();
+  const [image] = await Promise.all([page.waitForEvent('download'), page.locator(phone ? '#more-image' : '#export-image').click()]);
   expect(image.suggestedFilename()).toMatch(/ - 01\.png$/);
 
   await page.locator(menu).click();

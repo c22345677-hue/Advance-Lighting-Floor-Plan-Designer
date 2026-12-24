@@ -11,8 +11,6 @@ test('a flag takes another cloth and size', async ({ page }, info) => {
   await page.goto('./');
   await page.getByRole('button', { name: /^Fold the camera views/ }).click();
   await page.locator('#mode-grip').click();
-  const t = page.locator('.sheet-toggle');
-  if (small(info) && (await t.getAttribute('aria-expanded')) === 'false') await t.click();
   await page.locator('.tile').filter({ hasText: 'Single net 24×36' }).click();
   await page.getByRole('button', { name: 'Configure' }).first().click();
   await expect(page.locator('#black-preview')).toBeVisible();

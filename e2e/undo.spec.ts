@@ -8,7 +8,7 @@ test('undoing an item that is still selected, by button or key, keeps the app ru
   await page.locator('#mode-notes').click();
   const t = page.locator('.sheet-toggle');
   for (const how of ['button', 'key']) {
-    if (info.project.name === 'phone' && (await t.getAttribute('aria-expanded')) === 'false') await t.click();
+    if (info.project.name === 'phone' && (await t.getAttribute('aria-expanded')) === 'false') await page.locator('#mode-notes').click();
     await page.locator('.tile').filter({ hasText: 'Arrow · 30° left' }).click();
     await expect(page.locator('.selection-count')).toContainText('Arrow');
     if (how === 'button') await page.locator('#undo').click();

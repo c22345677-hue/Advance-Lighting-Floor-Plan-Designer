@@ -29,7 +29,7 @@ export function GroupDock({ groups, active, canCreate, onPick, onCreate, onRenam
     setEditing(null);
   };
   return (
-    <div className="group-dock" role="toolbar" aria-label="Groups">
+    <div className={`group-dock ${!groups.length && !canCreate ? 'idle' : ''}`} role="toolbar" aria-label="Groups">
       <span className="group-dock-title">Groups</span>
       <div className="group-chips">
         {groups.map((g) =>

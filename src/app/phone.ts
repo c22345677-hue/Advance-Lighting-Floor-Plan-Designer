@@ -4,6 +4,9 @@ import { useSyncExternalStore } from 'react';
 const PHONE = '(max-width: 520px), (max-height: 520px) and (orientation: landscape)';
 const query = () => (typeof window === 'undefined' ? undefined : window.matchMedia?.(PHONE));
 
+/** Held upright: the categories run along the bottom and the side panel is a sheet over the plan. */
+export const isUpright = () => typeof window !== 'undefined' && (window.matchMedia?.('(max-width: 520px)').matches ?? false);
+
 export const isPhone = () => query()?.matches ?? false;
 
 /** Follows the phone being turned. */

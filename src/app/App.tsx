@@ -1,4 +1,4 @@
-import { usePhone } from './phone';
+import { isUpright, usePhone } from './phone';
 import { adoptImages, imageIds, imagesOf, putImage, sweepImages, toJpeg } from './images';
 import { download } from './download';
 import { askToKeep, backupDue, backupLabel, backupOf, forgetBackup, noteChange, noteSaved, putOff, type Backup } from './backup';
@@ -336,6 +336,44 @@ export function App() {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [view, setView] = useState<View | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false); // phones: side panel as a bottom sheet
+  /** Pulled up over nearly the whole plan. */
+  const [sheetTall, setSheetTall] = useState(false);
+  useEffect(() => {
+    if (!sheetOpen) setSheetTall(false);
+  }, [sheetOpen]);
+  /** Phones: the sheet is pulled up and down by its header. */
+  const pullSheet = (e: React.PointerEvent<HTMLElement>) => {
+    const panel = e.currentTarget.closest<HTMLElement>('.panel');
+    if (!panel || !isUpright() || !e.isPrimary) return;
+    const [y0, h0] = [e.clientY, panel.offsetHeight];
+    let dy = 0;
+    let pulling = false;
+    const move = (m: PointerEvent) => {
+      dy = m.clientY - y0;
+      if (!pulling && Math.abs(dy) < 8) return;
+      pulling = true;
+      panel.style.transition = 'none';
+      panel.style.transform = dy > 0 ? `translateY(${dy}px)` : '';
+      panel.style.height = dy < 0 ? `min(94%, ${h0 - dy}px)` : '';
+    };
+    const end = (u: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      for (const p of ['transition', 'transform', 'height']) panel.style.removeProperty(p);
+      if (!pulling || u.type === 'pointercancel') return;
+      // Letting go over a button isn't a press.
+      const swallow = (c: MouseEvent) => c.stopPropagation();
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 60);
+      if (dy < -40) setSheetTall(true);
+      else if (dy > 60 && sheetTall && dy < h0 / 2) setSheetTall(false);
+      else if (dy > 60) setSheetOpen(false);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const theme = prefs.theme ?? 'dark';
@@ -645,6 +683,14 @@ export function App() {
   const usage = useMemo(() => gearUsage(items), [items]);
   const gear: GearScope = { list: activeList, limit: !!project.gearLimit && !!activeList, usage };
 
+  /** On a phone held upright a category's tab opens its sheet, goes back to it from an item's settings, and closes it. */
+  const tapMode = (m: EditMode) => {
+    if (!isUpright()) return switchMode(m);
+    if (m === mode && sheetOpen && !configuring) return setSheetOpen(false);
+    if (m === mode) setConfiguring(false);
+    else switchMode(m);
+    setSheetOpen(true);
+  };
   const switchMode = (m: EditMode) => {
     setMode(m);
     setSelected(null);
@@ -758,8 +804,8 @@ export function App() {
     const v = view ?? { x: 0, y: 0, scale: 1 };
     // The middle of what's free, so a new item isn't put under the camera window
     // (phones: near the top of it, above the selection bar).
-    const f = freeArea(size.width, size.height);
-    return { x: (f.x + f.w / 2 - v.x) / v.scale, y: (f.y + f.h * (f.y > 0 ? 0.2 : 0.5) - v.y) / v.scale };
+    const f = aboveSheet();
+    return { x: (f.x + f.w / 2 - v.x) / v.scale, y: (f.y + f.h * (f.y > 0 && !sheetOpen ? 0.2 : 0.5) - v.y) / v.scale };
   };
 
   const addItem = (added: Item) => {
@@ -772,7 +818,7 @@ export function App() {
       if (near) item = { ...item, camera: { ...item.camera, focusActorId: near.actorId } };
     }
     // Phones: the sheet covers most of the plan, so it gets out of the way to show what was added.
-    if (window.matchMedia?.('(max-width: 520px)').matches) setSheetOpen(false);
+    if (isUpright()) setSheetOpen(false);
     const isSet = item.kind === 'set';
     sd({ type: 'add', setItems: isSet ? [item] : [], items: isSet ? [] : [item] });
     // A new camera's view opens in the camera window straight away.
@@ -1223,7 +1269,7 @@ export function App() {
       docked: dockedKey ? dockedKey.split(',') : [],
       dock: (id: string) => {
         // Phones: the views take the top of the plan, so the sheet makes way.
-        if (window.matchMedia?.('(max-width: 520px)').matches) setSheetOpen(false);
+        if (isUpright()) setSheetOpen(false);
         setPrefs((p) => {
           const closed = (p.closedViews ?? []).filter((x) => x !== id);
           // Past the limit, the last open one makes room.
@@ -1350,24 +1396,48 @@ export function App() {
     };
     glide.current = requestAnimationFrame(step);
   };
+  /** What's free of the plan; on phones the settings open in a sheet over its lower part. */
+  const aboveSheet = () => {
+    const sheet = isUpright() ? document.querySelector<HTMLElement>('.panel.open:not(.tall)') : null;
+    const area = freeArea(size.width, size.height);
+    if (!sheet) return area;
+    const top = size.height - sheet.offsetHeight;
+    // With no room left between the cameras and the sheet, the space above the sheet will do.
+    return top - area.y > 80 ? { ...area, h: top - area.y } : { x: 0, y: 0, w: size.width, h: top };
+  };
+  // Phones: the sheet opening doesn't hide the plan: that moves up above it, and back once it's closed.
+  const moved = useRef<{ from: View; to: View } | null>(null);
+  useEffect(() => {
+    if (!isUpright() || !view || !items.length) return;
+    if (!sheetOpen) {
+      const m = moved.current;
+      moved.current = null;
+      if (m && Math.abs(view.scale / m.to.scale - 1) < 0.01 && Math.hypot(view.x - m.to.x, view.y - m.to.y) < 4) animateView(m.from);
+      return;
+    }
+    const area = aboveSheet();
+    const seen = (i: Item) => {
+      const [x, y] = [view.x + i.pos.x * view.scale, view.y + i.pos.y * view.scale];
+      return x > area.x + 20 && x < area.x + area.w - 20 && y > area.y + 20 && y < area.y + area.h - 20;
+    };
+    if (selectedItem ? seen(selectedItem) : items.every(seen)) return;
+    const to = selectedItem ? viewOf(selectedItem, area) : fitView(items, area.w, area.h);
+    const at = selectedItem ? to : { ...to, x: to.x + area.x, y: to.y + area.y };
+    moved.current = { from: view, to: at };
+    animateView(at);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetOpen]);
+  const viewOf = (item: Item, area: { x: number; y: number; w: number; h: number }): View => {
+    const fit = fitView([item], area.w, area.h);
+    const at = { x: (area.w / 2 - fit.x) / fit.scale, y: (area.h / 2 - fit.y) / fit.scale };
+    const scale = Math.min(view!.scale, fit.scale);
+    return { scale, x: area.x + area.w / 2 - at.x * scale, y: area.y + area.h / 2 - at.y * scale };
+  };
   /** Brings an item to the middle of what's free of the plan (zooming out only if it wouldn't fit). */
   const showItem = (id: string) => {
     const item = items.find((i) => i.id === id);
     if (!item || !view) return;
-    // Phones: its settings open in a sheet over the lower part.
-    const panel = document.querySelector<HTMLElement>('.panel');
-    const sheet = panel && getComputedStyle(panel).position === 'absolute' ? panel : null;
-    const covered = sheet && sheet.offsetWidth > size.width * 0.9 ? sheet.offsetHeight : 0;
-    let area = freeArea(size.width, size.height);
-    if (covered) {
-      const bottom = Math.min(area.y + area.h, size.height - covered);
-      // With no room left between the cameras and the sheet, the space above the sheet will do.
-      area = bottom - area.y > 80 ? { ...area, h: bottom - area.y } : { x: 0, y: 0, w: size.width, h: size.height - covered };
-    }
-    const fit = fitView([item], area.w, area.h);
-    const at = { x: (area.w / 2 - fit.x) / fit.scale, y: (area.h / 2 - fit.y) / fit.scale };
-    const scale = Math.min(view.scale, fit.scale);
-    animateView({ scale, x: area.x + area.w / 2 - at.x * scale, y: area.y + area.h / 2 - at.y * scale });
+    animateView(viewOf(item, aboveSheet()));
   };
   /**
    * Turns the first open camera view to an item picked in the list, so it's in the middle of the
@@ -1402,7 +1472,6 @@ export function App() {
   const zoomBy = (f: number) => view && animateView(zoomAt(view, f, { x: size.width / 2, y: size.height / 2 }));
   const power = circuitLoads(items, prefs.volts, prefs.breakerA ?? defaultBreakerA(prefs.volts));
   const powerWarn = power.circuits.some((c) => c.status === 'over');
-  const sheetTitle = configuring && selectedItem ? displayLabel(selectedItem, project.actors) || MODE_LABEL[mode] : MODE_LABEL[mode];
 
   /** The File menu while looking at a shared plan. */
   const sharedEntries = (pre: string) => [
@@ -1502,7 +1571,7 @@ export function App() {
               role="tab"
               aria-selected={mode === m.id}
               style={{ '--cat': `var(--cat-${m.id})` } as CSSProperties}
-              onClick={() => switchMode(m.id)}
+              onClick={() => tapMode(m.id)}
               title={`${MODE_HINT[m.id]} (${i})`}
             >
               {m.label}
@@ -1644,6 +1713,7 @@ export function App() {
               { id: 'more-open', icon: <IconOpen />, label: 'Open project file…', hint: 'A project saved from this app', onClick: () => openFileInput.current?.click() },
               { id: 'more-trace', icon: <IconTrace />, label: scene.trace ? 'Trace another picture…' : 'Trace a plan or photo…', hint: 'A PDF or picture of the place, to scale, under the plan', onClick: () => traceInput.current?.click() },
               { id: 'more-share', icon: <IconShare />, label: 'Share a link…', hint: 'For people who only need to look', onClick: () => setDialog('share') },
+              { id: 'more-image', icon: <IconImage />, label: `Download image (${imageLabel})`, hint: 'This scene, named and numbered', disabled: items.length === 0 || exporting, onClick: () => void exportImage() },
               { id: 'more-all-images', icon: <IconImage />, label: 'Download all scenes', hint: `One ${imageLabel} per scene`, onClick: () => void exportImage(true) },
               { id: 'more-image-settings', icon: <IconSliders />, label: 'Image settings', hint: 'Names, format, area, quality, title', onClick: () => setDialog('export') },
               { id: 'more-shots', icon: <IconShot />, label: 'Shot list', hint: 'Camera set-ups with stills', onClick: () => setDialog('shots') },
@@ -1778,11 +1848,12 @@ export function App() {
                 <button
                   id="pick-toggle"
                   className="pick-toggle"
+                  aria-label={pickMode ? 'Selecting' : 'Select'}
                   aria-pressed={pickMode}
                   onClick={() => setPickMode((on) => !on)}
                   title="Select mode (S): tap items to add or remove them, drag on empty space to box-select"
                 >
-                  <IconSelect /> {pickMode ? 'Selecting' : 'Select'} <kbd>S</kbd>
+                  <IconSelect /> <span className="lbl">{pickMode ? 'Selecting' : 'Select'}</span> <kbd>S</kbd>
                 </button>
                 {pickMode && (
                   <>
@@ -1905,6 +1976,12 @@ export function App() {
               beams={prefs.beams !== false}
               onLayers={(layers) => setPrefs((p) => ({ ...p, layers }))}
               onBeams={(beams) => setPrefs((p) => ({ ...p, beams }))}
+              // On phones these buttons are in here.
+              more={[
+                { label: 'Light meter', on: !!prefs.meter, set: (meter) => setPrefs((p) => ({ ...p, meter })) },
+                { label: 'Shadows', on: !!prefs.shadows, set: (shadows) => setPrefs((p) => ({ ...p, shadows })) },
+                { label: 'Grid', on: !!prefs.grid, set: (grid) => setPrefs((p) => ({ ...p, grid })) },
+              ]}
             />
             <button
               id="meter-toggle"
@@ -1949,8 +2026,8 @@ export function App() {
           )}
         </div>
 
-        <aside className={`panel ${sheetOpen ? 'open' : ''}`} aria-label={`${MODE_LABEL[mode]} panel`}>
-          <div className="panel-head">
+        <aside className={`panel ${sheetOpen ? 'open' : ''} ${sheetTall ? 'tall' : ''}`} aria-label={`${MODE_LABEL[mode]} panel`}>
+          <div className="panel-head" onPointerDown={pullSheet}>
             {configuring && selection.length ? (
               <button id="panel-back" className="back-btn" onClick={() => setConfiguring(false)}>
                 <IconBack /> {MODE_LABEL[mode]}
@@ -1958,9 +2035,12 @@ export function App() {
             ) : (
               <h2 className="panel-title">{MODE_LABEL[mode]}</h2>
             )}
-            <button className="sheet-toggle" onClick={() => setSheetOpen((o) => !o)} aria-expanded={sheetOpen}>
-              <span className="sheet-label">{sheetTitle}</span>
-              <IconChevron up={!sheetOpen} />
+            {/* Phones have no status line: the power is here. */}
+            <button className={`stat-btn head-power ${powerWarn ? 'warn' : ''}`} onClick={() => setDialog('power')} title="Total light power in this scene. Tap for circuits and breakers.">
+              {power.totalWatts} W · {power.totalAmps.toFixed(1)} A{powerWarn ? ' · over!' : ''}
+            </button>
+            <button className="sheet-toggle" onClick={() => setSheetOpen(false)} aria-label="Close the panel" aria-expanded={sheetOpen}>
+              <IconChevron up={false} />
             </button>
           </div>
           <div className="panel-body" key={`${mode}-${configuring ? 'settings' : 'add'}`}>
@@ -2254,7 +2334,7 @@ export function App() {
         />
       )}
       {dialog === 'help' && (
-        <Dialog title="Shortcuts" onClose={() => setDialog(null)}>
+        <Dialog title="Help" onClose={() => setDialog(null)}>
           <HelpPanel />
         </Dialog>
       )}

@@ -24,7 +24,7 @@ test('loads without errors and fits the screen', async ({ page }) => {
   expect(scrolled.w).toBeLessThanOrEqual(vp.width);
   // Top bar and status bar are on screen.
   const top = await box(page, '.topbar');
-  const status = await box(page, '.statusbar');
+  const status = await box(page, vp.width > PHONE_MAX ? '.statusbar' : '.modes');
   expect(top.y).toBeGreaterThanOrEqual(0);
   expect(status.y + status.height).toBeLessThanOrEqual(vp.height + 1);
   expect(errors).toEqual([]);
@@ -42,8 +42,30 @@ test('menu and plan are both visible (side by side unless on a phone)', async ({
     expect(panel.x + panel.width).toBeLessThanOrEqual(vp.width + 1);
     expect(panel.height).toBeGreaterThan(300);
   } else {
-    // Phone: a bottom sheet whose header shows over the plan.
-    await expect(page.locator('.sheet-toggle')).toBeVisible();
+    // Phone: the plan has nearly all of it; the panel is a sheet that a category's tab opens and closes.
+    expect(stage.height).toBeGreaterThan(vp.height * 0.8);
+    await expect(page.locator('.panel')).toBeHidden();
+    await page.locator('#mode-lights').click();
+    await expect(page.locator('.sheet-toggle')).toBeInViewport();
+    // Pulled up by its header it's taller, pulled down it closes.
+    const pull = async (dy: number) => {
+      const head = await box(page, '.panel-head');
+      await page.mouse.move(150, head.y + 30);
+      await page.mouse.down();
+      await page.mouse.move(150, head.y + 30 + dy / 2);
+      await page.mouse.move(150, head.y + 30 + dy);
+      await page.mouse.up();
+      await page.waitForTimeout(400);
+    };
+    await page.waitForTimeout(400);
+    const half = (await box(page, '.panel')).height;
+    await pull(-120);
+    expect((await box(page, '.panel')).height).toBeGreaterThan(half * 1.3);
+    await pull(560);
+    await expect(page.locator('.panel')).toBeHidden();
+    await page.locator('#mode-lights').click();
+    await page.locator('#mode-lights').click();
+    await expect(page.locator('.panel')).toBeHidden();
   }
 });
 
@@ -51,14 +73,16 @@ test('categories switch and an item can be added', async ({ page }) => {
   await open(page);
   const vp = page.viewportSize()!;
   await page.locator('#mode-scene').click();
-  if (vp.width <= PHONE_MAX) await page.locator('.sheet-toggle').click();
   await page.locator('.tile', { hasText: 'Sofa' }).click();
   // The panel stays on adding; Configure opens the new item's settings.
-  await expect(page.locator('.tile', { hasText: 'Sofa' })).toBeVisible();
+  if (vp.width > PHONE_MAX) await expect(page.locator('.tile', { hasText: 'Sofa' })).toBeVisible();
   // On phones the sheet gets out of the way by itself, so the new item and its bar are in reach.
   await expect(page.locator('.panel.open')).toHaveCount(0);
   await page.locator('#configure').click();
   await expect(page.locator('.insp-title')).toHaveText('Sofa');
+  // The category's tab goes back to its list.
+  await page.locator('#mode-scene').click();
+  await expect(page.locator('.tile', { hasText: 'Sofa' })).toBeVisible();
 });
 
 test('touch screens get a selection bar', async ({ page }, info) => {
@@ -66,7 +90,6 @@ test('touch screens get a selection bar', async ({ page }, info) => {
   await open(page);
   const vp = page.viewportSize()!;
   await page.locator('#mode-scene').click();
-  if (vp.width <= PHONE_MAX) await page.locator('.sheet-toggle').click();
   await page.locator('.tile', { hasText: 'Sofa' }).click();
   const bar = page.locator('.selection-bar');
   await expect(bar).toBeVisible();

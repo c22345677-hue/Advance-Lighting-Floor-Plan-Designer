@@ -12,6 +12,8 @@ const k = (...keys: string[]) =>
     </Fragment>
   ));
 
+const TOUCH = 'Touch screens';
+
 const GROUPS: { title: string; rows: [ReactNode, string][] }[] = [
   {
     title: 'Tools and categories',
@@ -81,15 +83,15 @@ const GROUPS: { title: string; rows: [ReactNode, string][] }[] = [
       ['Mouse wheel', 'Zoom'],
       ['Two fingers', 'Pan and zoom (touch)'],
       ['Walk (top bar)', 'Walk around the set in 3D at eye level, starting where you overlook it. No camera moves. Left-click takes a light reading there (hold to sweep; click the meter to put it away; touch: the gauge button, then tap). Right-click a thing to select it, hold and drag to move it (touch: tap it, then drag it), Ctrl+Z to undo; C crouches, P saves a screenshot'],
-      ['Shadow button (bottom right)', 'Show or hide the shadows the lights cast'],
+      ['Shadow button (bottom right; phones: Layers)', 'Show or hide the shadows the lights cast'],
     ],
   },
   {
     title: 'Tools in the app',
     rows: [
-      ['Gauge button (bottom right)', 'Light meter: T-stop, lux and key:fill under each person'],
+      ['Gauge button (bottom right; phones: Layers)', 'Light meter: T-stop, lux and key:fill under each person'],
       ['Layers button (bottom right)', 'Show, hide or lock each category; beams on or off'],
-      ['Power total (bottom bar)', 'Circuits, breaker load and auto-assign'],
+      ['Power total (bottom bar; phones: top of the panel)', 'Circuits, breaker load and auto-assign'],
       ['Camera views on a phone', 'Small pictures in the corner: tap one for the big view, its exposure and manual control; the arrow folds them away'],
       ['Manual control (camera live view)', 'W A S D to move, Q / E down and up, mouse or a finger to pan and tilt; Esc stops'],
       ['Looks button (bottom right)', 'Keep how the lights are set as a look (day, night, a cue) and switch between them'],
@@ -106,13 +108,14 @@ const GROUPS: { title: string; rows: [ReactNode, string][] }[] = [
     ],
   },
   {
-    title: 'Touch screens',
+    title: TOUCH,
     rows: [
       ['Tap', 'Select an item of the current category'],
+      ['Drag a selected item', 'Move the whole selection (or turn it, with the Rotate tool on)'],
       ['Hold a finger on an item', 'Add it to the selection, or take it out'],
-      ['Drag a selected item', 'Move the whole selection'],
-      ['Bar above the plan', 'Turn 15°, duplicate, delete or deselect the selection'],
       ['Two fingers', 'Pan and zoom'],
+      ['Bar over the plan', 'Configure, duplicate, link, delete or deselect the selection'],
+      ['Categories along the bottom (phone)', 'Open what is in the scene and what you can add; tap again to close. Pull the sheet up by its header for more of it, or down to close it'],
       ['Double-tap or Finish', 'End the walls being drawn'],
     ],
   },
@@ -132,10 +135,29 @@ const GROUPS: { title: string; rows: [ReactNode, string][] }[] = [
   },
 ];
 
+/** Without a keyboard and mouse: how to use fingers first, and none of the keys and clicks. */
+function forTouch(): typeof GROUPS {
+  const told = new Set<string>();
+  return [...GROUPS]
+    .sort((a, b) => Number(b.title === TOUCH) - Number(a.title === TOUCH))
+    .map((g) => ({
+      ...g,
+      rows: g.rows.flatMap(([how, what]): typeof g.rows => {
+        if (typeof how !== 'string' || /mouse|right-click|end of the selection|ends of the selection/i.test(how)) return [];
+        const tap = how.replace(/^Click/, 'Tap');
+        if (told.has(tap)) return [];
+        told.add(tap);
+        return [[tap, what]];
+      }),
+    }))
+    .filter((g) => g.rows.length);
+}
+
 export function HelpPanel() {
+  const groups = window.matchMedia?.('(hover: none) and (pointer: coarse)').matches ? forTouch() : GROUPS;
   return (
     <div>
-      {GROUPS.map((g) => (
+      {groups.map((g) => (
         <section key={g.title} className="keys-group">
           <h3 className="section-title">{g.title}</h3>
           <table className="keys">

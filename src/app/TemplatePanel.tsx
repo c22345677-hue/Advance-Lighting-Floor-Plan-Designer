@@ -132,7 +132,7 @@ export function TemplatePanel({ kind, onKind, onAdd, sceneName, replaces, setups
       <button id="add-template" className="btn primary big" onClick={() => onAdd(template, values)}>
         {replaces ? `Replace ${sceneName} with ${template.name.toLowerCase()}` : `Add ${template.name.toLowerCase()} to ${sceneName}`}
       </button>
-      {replaces && <p className="hint-text">Everything on {sceneName} is replaced by the template. Undo (Ctrl+Z) brings it back.</p>}
+      {replaces && <p className="hint-text">Everything on {sceneName} is replaced by the template. Undo<span className="mouse-only"> (Ctrl+Z)</span> brings it back.</p>}
 
       <section className="section">
         <h3 className="section-title">

@@ -8,7 +8,7 @@ test('each stroke is its own figure unless it crosses one; notes list names, cen
   await page.locator('#mode-notes').click();
   const sheet = async (open: boolean) => {
     const t = page.locator('.sheet-toggle');
-    if (phone && (await t.getAttribute('aria-expanded')) !== String(open)) await t.click();
+    if (phone && (await t.getAttribute('aria-expanded')) !== String(open)) await page.locator('#mode-notes').click();
     if (phone) await page.waitForTimeout(400);
   };
   await sheet(true);

@@ -5,8 +5,6 @@ test('a 4×4 flag and a floppy are separate, each set from its control square', 
   await page.goto('./');
   await page.getByRole('button', { name: /^Fold the camera views/ }).click();
   await page.locator('#mode-grip').click();
-  const t = page.locator('.sheet-toggle');
-  if (info.project.name === 'phone' && (await t.getAttribute('aria-expanded')) === 'false') await t.click();
   await page.locator('.tile').filter({ hasText: 'Flag 4×4' }).click();
   await page.getByRole('button', { name: 'Configure' }).first().click();
   await expect(page.locator('#black-preview')).toBeVisible();
