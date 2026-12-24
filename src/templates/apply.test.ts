@@ -199,6 +199,16 @@ describe('template library', () => {
     expect(lux('Cam A') / lux('Cam B')).toBeLessThan(4);
   });
 
+  it.each([200, 600, 2000])('walk and talk: the HMI is a true backlight, its stand out of every frame (%s cm)', (distance) => {
+    const items = applyTemplate(getTemplate('walk-and-talk')!, { distance }, { origin: { x: 0, y: 0 } }).shots[0]!.items;
+    const hmi = items.find((i) => i.catalogId === 'generic.light.hmi-par')!;
+    const who = items.filter((i) => i.kind === 'person')[1]!;
+    // Within a few degrees of straight behind them, as they face.
+    expect(Math.abs(((aimAt(hmi.pos, who.pos) - who.rotationDeg + 540) % 360) - 180)).toBeLessThan(10);
+    expect(hmi.pos.y - who.pos.y).toBeGreaterThan(400);
+    for (const c of items.filter((i) => i.kind === 'camera')) expect(outside({ ...c, rotationDeg: aimAt(c.pos, { x: 0, y: who.pos.y }) }, standPos(hmi)), c.label).toBeGreaterThan(4);
+  });
+
   it('every light and camera of every template points at someone or something', () => {
     for (const t of listTemplates())
       for (const size of ['default', 'max'] as const) {
@@ -211,6 +221,11 @@ describe('template library', () => {
         expect(people.length + r.setItems.length).toBeGreaterThan(0);
         for (const i of cast.items) {
           if (i.kind !== 'light' && i.kind !== 'camera') continue;
+          // The dialogue's back light covers both actors.
+          if (t.id === 'dialogue' && i.catalogId === 'generic.light.mat') {
+            expect(i.light?.aimActorId ?? i.light?.aimItemId).toBeUndefined();
+            continue;
+          }
           const at = i.kind === 'light' ? [i.light?.aimActorId ?? i.light?.aimItemId] : (i.camera?.twoShot ?? [i.camera?.focusActorId ?? i.camera?.focusItemId]);
           for (const id of at) expect(id && ids.has(id), `${t.id} ${size}: ${i.label ?? i.catalogId}`).toBe(true);
         }

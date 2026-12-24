@@ -2,7 +2,7 @@
 import { aimAt, arc } from '../../model/geometry';
 import type { Vec2 } from '../../model/types';
 import type { DraftItem, TemplateDefinition } from '../types';
-import { camera, countOption, light, lightsOption, person, prop } from './shared';
+import { armLight, camera, countOption, light, lightsOption, person, prop } from './shared';
 
 const C = { x: 0, y: 0 };
 
@@ -27,8 +27,9 @@ export const dialogue: TemplateDefinition = {
     ];
     if (o.boolean('lights'))
       items.push(
-        // The back light hangs from a menace arm, its stand out of every camera's frame.
-        light('generic.light.mat', { x: 0, y: -220 }, C, { heightCm: 220, aimActorId: '@0', rig: { type: 'menace', angleDeg: 90 } }),
+        // The back light covers both actors, so it's on neither of them; it hangs from a menace arm,
+        // its stand out of every camera's frame.
+        light('generic.light.mat', { x: 0, y: -220 }, C, { heightCm: 220, rig: { type: 'menace', angleDeg: 90 } }),
         light('generic.light.fresnel', { x: -g - 150, y: -150 }, b, { heightCm: 230, aimActorId: '@1' }),
         light('generic.light.fresnel', { x: g + 150, y: -150 }, a, { heightCm: 230, aimActorId: '@0' }),
       );
@@ -161,11 +162,12 @@ export const walkAndTalk: TemplateDefinition = {
             ...dollyCam(front, between, 'A', { focalMm: 30, twoShot: ['@0', '@1'] }),
             ...dollyCam({ x: 205, y: front.y - 135 }, between, 'B', { focalMm: 100, twoShot: ['@0', '@1'] }, { dolly: 'A', pos: front }),
             ...dollyCam({ x: -205, y: front.y - 135 }, between, 'C', { focalMm: 100, twoShot: ['@0', '@1'] }, { dolly: 'A', pos: front }),
-            // At the first mark: a big soft key beside the cameras and a high backlight from the side.
+            // At the first mark: a big soft key beside the cameras and a high backlight well behind
+            // them, on a menace arm so its stand is out of every frame.
             ...(o.boolean('lights')
               ? [
                   light('generic.light.soft-panel-large', { x: -320, y: len / 2 - 150 }, { x: 0, y: len / 2 }, { heightCm: 220, aimActorId: '@0' }),
-                  light('generic.light.hmi-par', { x: 450, y: len / 2 + 80 }, { x: 0, y: len / 2 }, { heightCm: 320, intensityPct: 40, aimActorId: '@1' }),
+                  armLight('generic.light.hmi-par', { x: 60, y: len / 2 + 450 }, { x: 35, y: len / 2 }, 'menace', { x: 500, y: len / 2 + 450 }, { heightCm: 380, intensityPct: 40, aimActorId: '@1' }),
                 ]
               : []),
           ],
