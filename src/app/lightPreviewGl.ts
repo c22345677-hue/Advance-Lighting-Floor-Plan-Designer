@@ -31,6 +31,7 @@ const PAINT: Partial<Record<Stuff, [number, number, number]>> = {
   fabric: [0.14, 0.14, 0.15], duvetyne: [0.012, 0.012, 0.014], rubber: [0.1, 0.1, 0.105], glass: [0.14, 0.17, 0.21], screen: [0.08, 0.12, 0.18], paleWood: [0.72, 0.58, 0.4], blue: [0.2, 0.28, 0.42], azure: [0.06, 0.24, 0.42], alu: [0.4, 0.415, 0.44], linen: [0.62, 0.64, 0.67],
   bindGreen: [0.13, 0.62, 0.25], bindRed: [0.8, 0.14, 0.12], bindYellow: [0.95, 0.68, 0.1], diffusion: [0.86, 0.86, 0.84],
   white: [0.85, 0.85, 0.84], cream: [0.82, 0.77, 0.64], red: [0.6, 0.14, 0.12], paint: [0.3, 0.35, 0.4],
+  orange: [0.96, 0.42, 0.14],
 };
 
 const mul = (a: M4, b: M4): M4 => {
