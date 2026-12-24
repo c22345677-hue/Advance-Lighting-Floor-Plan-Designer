@@ -2565,12 +2565,7 @@ function PropShape({ style, w, d, c }: { style: string; w: number; d: number; c:
         </>
       );
     case 'desk':
-      return (
-        <>
-          <Rect x={-hw} y={-hd} width={w} height={d} cornerRadius={2} {...base} />
-          <Rect x={-w * 0.2} y={hd - 14} width={w * 0.4} height={5} fill={c.grip} />
-        </>
-      );
+      return <Rect x={-hw} y={-hd} width={w} height={d} cornerRadius={2} {...base} />;
     case 'chair':
       return (
         <>
