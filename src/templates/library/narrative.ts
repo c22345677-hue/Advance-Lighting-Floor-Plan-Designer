@@ -27,7 +27,8 @@ export const dialogue: TemplateDefinition = {
     ];
     if (o.boolean('lights'))
       items.push(
-        light('generic.light.mat', { x: 0, y: -220 }, C, { heightCm: 220 }),
+        // The back light hangs from a menace arm, its stand out of every camera's frame.
+        light('generic.light.mat', { x: 0, y: -220 }, C, { heightCm: 220, rig: { type: 'menace', side: 'left' } }),
         light('generic.light.fresnel', { x: -g - 150, y: -150 }, b, { heightCm: 230 }),
         light('generic.light.fresnel', { x: g + 150, y: -150 }, a, { heightCm: 230 }),
       );

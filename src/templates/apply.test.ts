@@ -1,6 +1,7 @@
 import { CHROMA_GREEN } from '../model/backdrops';
 import { describe, expect, it } from 'vitest';
 import { aimAt } from '../model/geometry';
+import { rigOf, standPos } from '../model/rig';
 import { applyTemplate } from './apply';
 import { getTemplate, listTemplates } from './registry';
 import type { TemplateDefinition } from './types';
@@ -97,6 +98,18 @@ describe('template library', () => {
       expect(() => applyTemplate(t, max, { origin: { x: 0, y: 0 } })).not.toThrow();
     },
   );
+
+  it.each([60, 150, 400])('dialogue hangs its back light from a menace arm, the stand out of frame (%s cm apart)', (gap) => {
+    const items = applyTemplate(getTemplate('dialogue')!, { gap }, { origin: { x: 0, y: 0 } }).shots[0]!.items;
+    const back = items.find((i) => i.light?.rig)!;
+    expect(rigOf(back)).toMatchObject({ type: 'menace', reachCm: 350 });
+    const stand = standPos(back);
+    for (const c of items.filter((i) => i.kind === 'camera')) {
+      const off = Math.abs(((aimAt(c.pos, stand) - c.rotationDeg + 540) % 360) - 180);
+      // Half of what a Super 35 frame sees across.
+      expect(off).toBeGreaterThan((Math.atan(24.9 / 2 / c.camera!.focalMm!) * 180) / Math.PI);
+    }
+  });
 
   it('interview creates the requested people and cameras, cameras aimed at the subject', () => {
     const r = applyTemplate(
