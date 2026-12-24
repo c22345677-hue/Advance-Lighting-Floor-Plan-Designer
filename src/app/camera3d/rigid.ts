@@ -51,6 +51,8 @@ export function rigids(d: Scene3D): Map<string, Rigid> {
     if (p.seated?.own) put(`seat ${p.id}`, at, p.seated);
   }
   for (const p of d.props) if (p.model !== 'camera') put(`gear ${p.id}`, { pos: p.pos, deg: p.rotationDeg }, { ...p, pos: 0, rotationDeg: 0 });
+  // (How high it hovers and what it reads are set on it as it is: see the viewer.)
+  for (const m of d.meters ?? []) put(`meter ${m.id}`, { pos: m.pos, deg: m.rotationDeg }, m.overCm);
   for (const l of d.lights) {
     if (!l.body) continue;
     const { rig, poleDeg } = l.body;

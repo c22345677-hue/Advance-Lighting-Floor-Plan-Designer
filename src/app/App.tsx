@@ -2237,6 +2237,8 @@ export function App() {
                   undo: () => dispatch({ type: 'undo' }),
                 }
           }
+          camera={prefs.camera}
+          sun={scene.sun}
           items={items}
           actors={project.actors}
           onClose={() => setDialog(null)}

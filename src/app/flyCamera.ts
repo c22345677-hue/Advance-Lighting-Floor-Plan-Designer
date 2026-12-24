@@ -76,8 +76,10 @@ export interface Hands {
   /** The hand or the view moved; `pose` is the newest. */
   drag: (at: Spot, pose: Pose) => void;
   drop: () => void;
-  /** Tapped without moving. */
+  /** Tapped without moving, by a finger. */
   tap: (at: Spot) => void;
+  /** The left mouse button: pressed, the hand or the view moving meanwhile, and let go. (The right one grabs.) */
+  point: (does: 'press' | 'move' | 'release', at: Spot, pose: Pose) => void;
 }
 
 /** Only one camera is flown at a time. */
@@ -127,10 +129,18 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
     let clicked = 0;
     /** Something is held: at that spot of the picture, or wherever the captured mouse points. */
     let holding: { at: Spot } | null = null;
+    /** The left button is down, the mouse captured. */
+    let pointing = false;
+    /** Where the view will be once it has caught up with the hand. */
+    const landing = () => (pan || tilt ? flyStep(moving ?? newest(), new Set(), 0, false, pan, tilt) : (moving ?? newest()));
     const drop = () => {
+      if (pointing) {
+        pointing = false;
+        opts.current.hands?.point('release', null, landing());
+      }
       if (!holding) return;
       // Let go while the view still glides after the hand: it lands where the view will end up.
-      if (!holding.at && (pan || tilt)) opts.current.hands?.drag(null, flyStep(moving ?? newest(), new Set(), 0, false, pan, tilt));
+      if (!holding.at && (pan || tilt)) opts.current.hands?.drag(null, landing());
       holding = null;
       opts.current.hands?.drop();
     };
@@ -163,6 +173,7 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       tilt -= nod;
       opts.current.move(moving);
       if (holding) opts.current.hands?.drag(holding.at, moving);
+      if (pointing) opts.current.hands?.point('move', null, moving);
       ahead = moving;
       // (Less often on a slow device, so most frames are the picture's alone.)
       if (now - kept >= Math.max(opts.current.every, Math.min(400, dt * 5000))) keep();
@@ -210,7 +221,7 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       look(e.movementX, e.movementY);
     };
     // Without the mouse captured (touch, or not allowed here): drag on the picture.
-    let drag: { id: number; x: number; y: number; from: { x: number; y: number }; at: number } | null = null;
+    let drag: { id: number; x: number; y: number; from: { x: number; y: number }; at: number; right: boolean } | null = null;
     const spot = (e: PointerEvent): Spot => {
       const b = el.getBoundingClientRect();
       return { x: (e.clientX - b.left) / b.width, y: (e.clientY - b.top) / b.height };
@@ -218,16 +229,21 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
     const press = (e: PointerEvent) => {
       const hands = opts.current.hands;
       if (locked) {
-        if (e.button === 0 && hands?.grab(null, false)) holding = { at: null };
+        if (e.button === 2 && hands?.grab(null, false)) holding = { at: null };
+        if (e.button === 0 && hands) {
+          pointing = true;
+          hands.point('press', null, moving ?? newest());
+        }
         clicked = performance.now();
         return;
       }
       // A second finger doesn't take over from the first.
       if (drag && e.pointerType === 'touch') return;
       if (e.pointerType === 'mouse') capture();
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { x: e.clientX, y: e.clientY }, at: e.timeStamp };
-      // What's picked already moves with the finger; anywhere else a drag looks around.
-      if (hands?.grab(spot(e), true)) holding = { at: spot(e) };
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { x: e.clientX, y: e.clientY }, at: e.timeStamp, right: e.button === 2 };
+      // What's picked already moves with the finger, anything with the right mouse button; else a drag looks around.
+      const mouse = e.pointerType === 'mouse';
+      if ((!mouse || e.button === 2) && hands?.grab(spot(e), !mouse)) holding = { at: spot(e) };
       e.preventDefault();
     };
     const pull = (e: PointerEvent) => {
@@ -250,7 +266,14 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       drag = null;
       const held = !!holding;
       drop();
-      if (!held && e.type === 'pointerup' && e.timeStamp - d.at < 500 && Math.hypot(e.clientX - d.from.x, e.clientY - d.from.y) < 8) opts.current.hands?.tap(spot(e));
+      if (!held && e.type === 'pointerup' && e.timeStamp - d.at < 500 && Math.hypot(e.clientX - d.from.x, e.clientY - d.from.y) < 8) {
+        const hands = opts.current.hands;
+        if (e.pointerType !== 'mouse') hands?.tap(spot(e));
+        else if (!d.right) {
+          hands?.point('press', spot(e), newest());
+          hands?.point('release', spot(e), newest());
+        }
+      }
     };
     const capture = () => {
       try {

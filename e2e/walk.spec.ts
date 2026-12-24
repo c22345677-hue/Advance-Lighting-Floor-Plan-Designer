@@ -36,7 +36,7 @@ test('a walk around the set moves only what you pick up', async ({ page }, info)
     await walk.locator('.view3d-canvas').click();
     await expect(walk.locator('.walk-dot')).toHaveCount(1);
     await page.waitForTimeout(1600);
-    await page.mouse.down();
+    await page.mouse.down({ button: 'right' });
     await expect(walk.locator('.walk-picked')).toHaveText(/Cam/);
     await page.waitForTimeout(500);
     // Turned by hand and let go at once, before the view has caught up. (Playwright's own mouse
@@ -44,10 +44,16 @@ test('a walk around the set moves only what you pick up', async ({ page }, info)
     await page.evaluate(() => {
       for (let k = 0; k < 4; k++) window.dispatchEvent(new MouseEvent('mousemove', { movementX: 50 }));
     });
-    await page.mouse.up();
+    await page.mouse.up({ button: 'right' });
     await expect.poll(plan, { timeout: 30_000 }).not.toBe(was);
     await page.keyboard.press('Control+z');
     await expect.poll(plan, { timeout: 30_000 }).toBe(was);
+    // The left button only takes a reading: nothing is moved.
+    await page.mouse.down();
+    await page.evaluate(() => window.dispatchEvent(new MouseEvent('mousemove', { movementX: 50 })));
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    expect(await plan()).toBe(was);
   }
   await page.keyboard.press('Escape');
   await expect(walk).not.toHaveClass(/fly-on/);

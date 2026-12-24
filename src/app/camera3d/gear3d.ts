@@ -943,6 +943,18 @@ export function cStand(h: number, out = false): Model {
   return k.done();
 }
 
+/** A handheld light meter, its middle at the origin: the dome on top looks ahead, the screen under it. */
+export function lightMeter(): Model {
+  const k = new Kit();
+  k.box('black', [0, -1.5, 0], [6.4, 13, 2.2], 0.9);
+  k.box('screen', [0, -0.6, 1.15], [5, 5.2, 0.2], 0.1);
+  k.rod('metal', [0, -5.4, 1], [0, -5.4, 1.4], 2.4, 2.4, 20);
+  k.box('black', [0, 6.6, 0], [4.6, 4, 2.4], 0.9);
+  k.rod('metal', [0, 6.9, 1], [0, 6.9, 1.6], 4.3, 4.3, 24);
+  k.ball('white', [0, 6.9, 1.6], [1.95, 1.95, 1.95], 24);
+  return k.done();
+}
+
 /** A sandbag or shot bag draped over its strap. */
 export function sandbag(): Model {
   const k = new Kit();

@@ -27,7 +27,7 @@ export interface CameraSettings {
 export const DEFAULT_CAMERA: CameraSettings = { iso: 800, fps: 24, shutterDeg: 180 };
 
 /** Face height used for distances, cm. */
-const FACE_CM = 160;
+export const FACE_CM = 160;
 const SEATED_FACE_CM = 122;
 /** How high their face is for the meter: standing or sitting on the floor's level, or as they lie or are up on a prop. */
 const facesOf = (who: Item, all: readonly Item[]): number[] => {
@@ -263,56 +263,84 @@ export interface MeterConfig extends CameraSettings {
 }
 
 /** A meter's settings, falling back to `cam` (the app's defaults). */
-export function meterConfig(meter: Item, cam: CameraSettings = DEFAULT_CAMERA): MeterConfig {
+export function meterConfig(meter: Pick<Item, 'meter'>, cam: CameraSettings = DEFAULT_CAMERA): MeterConfig {
   const m = meter.meter ?? {};
   return { iso: m.iso ?? cam.iso, fps: m.fps ?? cam.fps, shutterDeg: m.shutterDeg ?? cam.shutterDeg, step: m.step ?? 'third', unit: m.unit ?? 'lux' };
 }
 
-/** Readings on every light meter in the scene, at face height: where the meter stands, or on what it is attached to. */
-export function meterReadings(scene: readonly Item[], cam: CameraSettings = DEFAULT_CAMERA, sun?: Sun): Reading[] {
+/** How a meter is held: what can't shade it, the heights a face may be at, its own height when that's known, and what part of the light from somewhere reaches it. */
+interface Holding {
+  own: ReadonlySet<string>;
+  faces: readonly number[];
+  heightCm?: number;
+  pass?: (from: Vec2) => number;
+}
+interface Lit {
+  items: Item[];
+  lights: Item[];
+  windows: ReturnType<typeof windowLights>;
+  occ: ReturnType<typeof occluders>;
+}
+function litScene(scene: readonly Item[], sun?: Sun): Lit {
   // Boards bounce the light that hits them: they light the meters too.
   const items = withBounces(scene);
-  const lights = items.filter((i) => i.kind === 'light' && !i.hidden);
   const windows = windowLights(items, sun);
-  const occ = windows.length ? occluders(items) : [];
+  return { items, lights: items.filter((i) => i.kind === 'light' && !i.hidden), windows, occ: windows.length ? occluders(items) : [] };
+}
+
+/** The reading of a meter at a point. */
+export function measure(meterId: string, meter: Pick<Item, 'meter'>, at: Vec2, scene: readonly Item[], hold: Holding, cam: CameraSettings = DEFAULT_CAMERA, sun?: Sun): Reading {
+  return measureIn(litScene(scene, sun), meterId, meter, at, hold, cam);
+}
+function measureIn({ items, lights, windows, occ }: Lit, meterId: string, meter: Pick<Item, 'meter'>, at: Vec2, { own, faces, heightCm, pass }: Holding, cam: CameraSettings): Reading {
+  const contributions = lights
+    .map((l) => {
+      const c = luxFrom(l, at, items, own, faces, heightCm);
+      return c && pass ? { ...c, lux: c.lux * pass(l.pos) } : c;
+    })
+    .filter((c): c is Contribution => !!c && c.lux > 0.5);
+  // Daylight from the windows; direct sun is cut by anything standing in its way.
+  const shaded = (wl: (typeof windows)[number]) =>
+    occ.some((o) => {
+      if (own.has(o.id) || o.heightCm < FACE_CM * 0.9 || wl.source.ignore?.includes(o.id)) return false;
+      const poly = shadowPolygon(wl.source.pos, wl.source.heightCm, o, 2e5);
+      return !!poly && pointInPolygon(at, poly);
+    });
+  const day = daylightLux(at, windows, shaded);
+  if (day > 0.5) contributions.push({ lightId: DAYLIGHT_ID, lux: day, blocked: false });
+  contributions.sort((a, b) => b.lux - a.lux);
+  const lux = contributions.reduce((n, c) => n + c.lux, 0);
+  const key = contributions[0];
+  const fill = lux - (key?.lux ?? 0);
+  const ratio = key && fill > 0.5 ? `${Math.max(1, Math.round((lux / fill) * 2) / 2)}:1` : undefined;
+  const config = meterConfig(meter, cam);
+  const n = tStopFor(lux, config);
+  return {
+    meterId,
+    config,
+    lux: Math.round(lux),
+    footCandles: Math.round(lux / 10.764),
+    contributions,
+    keyId: key?.lightId,
+    ratio,
+    tStop: n,
+    tStopLabel: tStopLabel(n, config.step),
+  };
+}
+
+/** Readings on every light meter in the scene, at face height: where the meter stands, or on what it is attached to. */
+export function meterReadings(scene: readonly Item[], cam: CameraSettings = DEFAULT_CAMERA, sun?: Sun): Reading[] {
+  if (!scene.some((i) => isMeter(i) && !i.hidden)) return [];
+  const lit = litScene(scene, sun);
+  const { items } = lit;
   return items
     .filter((i) => isMeter(i) && !i.hidden)
     .map((p) => {
       // A meter attached to something reads the light on that thing (where the meter sits is
       // just where its reading is shown); what it hangs on doesn't shade it.
       const on = p.attachedTo ? items.find((i) => i.id === p.attachedTo!.to) : undefined;
-      const at = on ? facePos(on) : p.pos;
-      const own = new Set(assemblyOf(p, items).map((i) => i.id));
       const faces = on?.kind === 'person' ? facesOf(on, items) : [FACE_CM];
-      const lying = on && isLying(on) ? faces[0] : undefined;
-      const contributions = lights.map((l) => luxFrom(l, at, items, own, faces, lying)).filter((c): c is Contribution => !!c && c.lux > 0.5);
-      // Daylight from the windows; direct sun is cut by anything standing in its way.
-      const shaded = (wl: (typeof windows)[number]) =>
-        occ.some((o) => {
-          if (own.has(o.id) || o.heightCm < FACE_CM * 0.9 || wl.source.ignore?.includes(o.id)) return false;
-          const poly = shadowPolygon(wl.source.pos, wl.source.heightCm, o, 2e5);
-          return !!poly && pointInPolygon(at, poly);
-        });
-      const day = daylightLux(at, windows, shaded);
-      if (day > 0.5) contributions.push({ lightId: DAYLIGHT_ID, lux: day, blocked: false });
-      contributions.sort((a, b) => b.lux - a.lux);
-      const lux = contributions.reduce((n, c) => n + c.lux, 0);
-      const key = contributions[0];
-      const fill = lux - (key?.lux ?? 0);
-      const ratio = key && fill > 0.5 ? `${Math.max(1, Math.round((lux / fill) * 2) / 2)}:1` : undefined;
-      const config = meterConfig(p, cam);
-      const n = tStopFor(lux, config);
-      return {
-        meterId: p.id,
-        config,
-        lux: Math.round(lux),
-        footCandles: Math.round(lux / 10.764),
-        contributions,
-        keyId: key?.lightId,
-        ratio,
-        tStop: n,
-        tStopLabel: tStopLabel(n, config.step),
-      };
+      return measureIn(lit, p.id, p, on ? facePos(on) : p.pos, { own: new Set(assemblyOf(p, items).map((i) => i.id)), faces, heightCm: on && isLying(on) ? faces[0] : undefined }, cam);
     });
 }
 

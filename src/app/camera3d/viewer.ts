@@ -52,7 +52,7 @@ import { PassPostProcess } from '@babylonjs/core/PostProcesses/passPostProcess';
 import { backdropPicture, REPEAT_CM, ROLL_CM } from '../../model/backdrops';
 import { rugPicture } from '../../model/rugs';
 import { WALL_COLORS } from '../../model/walls';
-import { FLOOR, type Backdrop3D, type Camera3D, type Gear3D, type Light3D, type Person3D, type Rug3D, type Scene3D, type Solid } from '../../model/scene3d';
+import { FLOOR, type Backdrop3D, type Camera3D, type Gear3D, type Light3D, type Meter3D, type Person3D, type Rug3D, type Scene3D, type Solid } from '../../model/scene3d';
 import { headAt, lookOf, onNeck, partKey, poseKey, type Look, type Part } from './human';
 import { humanParts, sculptAhead, sculpted, whenSculpted } from './people';
 import type { HairStyle } from './hair';
@@ -64,8 +64,9 @@ import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
 import { Frustum } from '@babylonjs/core/Maths/math.frustum';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
-import { backdropFrame, boardStand, cStand, fixtureModel, dollyModel, flagStand, frameModel, goalPost, gripHead, pipeClamp, sandbag, standModel } from './gear3d';
+import { backdropFrame, boardStand, cStand, fixtureModel, dollyModel, flagStand, frameModel, goalPost, gripHead, lightMeter, pipeClamp, sandbag, standModel } from './gear3d';
 import { cameraModel } from './cameraGear';
+import { CARD_TAIL, drawMeterCard, METER_CARD } from '../meterCard';
 import { propModel } from './furniture3d';
 import { openingModel } from './openings3d';
 import { luxOf } from '../../model/cameraExposure';
@@ -373,6 +374,8 @@ interface Piece {
   mats: PBRMaterial[];
   /** Sets what may change without it being made again: how bright its lamp looks. */
   tune?: () => void;
+  /** Light meters: the meter in the air, and its readout, turned to the camera. */
+  hover?: { node: TransformNode; card: TransformNode; say: (f: Meter3D['face']) => void };
 }
 
 /**
@@ -410,8 +413,11 @@ function lightUp(dir: Vector3): Vector3 {
 
 /** The colour of what's picked. */
 const MARK = new Color3(1, 0.3, 0.02);
+/** A meter's readout: how wide it is close by, m, and how small it gets on screen further off, page pixels. */
+const CARD_M = 0.3;
+const CARD_PX = 145;
 /** Whose piece it is, from its name ("solid ID 3", "gear ID"). */
-const idIn = (name: string) => name.replace(/^solid (.*) \d+$/, '$1').replace(/^(rug|backdrop|person|seat|gear|light) /, '');
+const idIn = (name: string) => name.replace(/^solid (.*) \d+$/, '$1').replace(/^(rug|backdrop|person|seat|gear|light|meter) /, '');
 
 export class CameraViewer {
   /** How sharp the last view found this device can draw while moving: the next one starts there. */
@@ -600,14 +606,14 @@ export class CameraViewer {
     return new Ray(eye, to.subtract(eye).normalize(), FAR);
   }
 
-  /** What's at a spot of the picture: the id it has in the scene. Next to something thin counts too. */
-  pick(x: number, y: number): string | null {
+  /** What's at a spot of the picture: the id it has in the scene, looking past `past`. Next to something thin counts too. */
+  pick(x: number, y: number, past?: string): string | null {
     const aspect = this.engine.getRenderWidth() / Math.max(1, this.engine.getRenderHeight());
     const hit = (dx: number, dy: number) => {
       const ray = this.rayAt(x + dx, y + dy * aspect);
       let best: { id: string; far: number } | null = null;
       for (const [name, p] of this.pieces)
-        for (const m of p.root.getChildMeshes()) {
+        if (idIn(name) !== past) for (const m of p.root.getChildMeshes()) {
           const far = ray.intersectsMesh(m as Mesh, false);
           if (far.hit && (!best || far.distance < best.far)) best = { id: idIn(name), far: far.distance };
         }
@@ -621,6 +627,23 @@ export class CameraViewer {
         if (near) return near;
       }
     return null;
+  }
+
+  /** What someone at `from` (plan, cm) points at: whose it is, and that spot. Meters in the air don't count. */
+  reach(from: { pos: Vec2; heightCm: number }, to: { rotationDeg: number; pitchDeg: number }): { id: string | null; pos: Vec2; heightCm: number; farCm: number } | null {
+    const [r, t] = [rad(to.rotationDeg), rad(to.pitchDeg)];
+    const ray = new Ray(W(from.pos, from.heightCm), new Vector3(Math.sin(r) * Math.cos(t), Math.sin(t), Math.cos(r) * Math.cos(t)), FAR);
+    let best: { id: string | null; far: number } | null = ray.direction.y < -0.001 ? { id: null, far: -ray.origin.y / ray.direction.y } : null;
+    for (const [name, p] of this.pieces) {
+      if (p.hover) continue;
+      for (const m of p.root.getChildMeshes()) {
+        const hit = ray.intersectsMesh(m as Mesh, false);
+        if (hit.hit && (!best || hit.distance < best.far)) best = { id: idIn(name), far: hit.distance };
+      }
+    }
+    if (!best) return null;
+    const at = ray.origin.add(ray.direction.scale(best.far));
+    return { id: best.id, pos: { x: at.x * 100, y: -at.z * 100 }, heightCm: at.y * 100, farCm: best.far * 100 };
   }
 
   /** Tints what's picked. `ids`: as in the scene. */
@@ -867,6 +890,8 @@ export class CameraViewer {
       if (p?.look === r.key) this.stand(p, r.at);
     }
     for (const p of d.props) this.standCamera(p);
+    this.hang(d);
+    this.faceCards();
     this.dirty = true;
   }
   private standCamera(p: Gear3D): boolean {
@@ -1261,6 +1286,79 @@ export class CameraViewer {
     this.place(p.id, key, this.model(key, make), node, (m) => (((p.model === 'camera' || p.opening) && (m.material?.alpha ?? 1) === 1) || (fabric && p.fabric !== 'diffusion' && p.fabric !== 'net') ? solid(m) : loose(m)), own);
   }
 
+  /** A light meter in the air with its readout over it. */
+  private lightMeter(m: Meter3D, root: TransformNode, add: (m: Mesh) => void) {
+    const node = this.nodeAt(m.id, W(m.pos, m.heightCm), rad(m.rotationDeg), root);
+    this.place(m.id, 'light-meter', this.model('light-meter', lightMeter), node, add);
+    const card = this.nodeAt(`${m.id}-card`, Vector3.Zero(), 0, root);
+    const [w, h] = [1, (METER_CARD.h + CARD_TAIL) / METER_CARD.w];
+    const mesh = new Mesh(`${m.id}-readout`, this.scene);
+    const vd = new VertexData();
+    // (Seen from its −z side, as the camera looks along +z.)
+    vd.positions = [-w / 2, 0, 0, w / 2, 0, 0, w / 2, h, 0, -w / 2, h, 0];
+    vd.normals = [0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1];
+    vd.uvs = [0, 0, 1, 0, 1, 1, 0, 1];
+    vd.indices = [0, 1, 2, 0, 2, 3];
+    vd.applyToMesh(mesh);
+    const tex = new DynamicTexture(`${m.id}-face`, { width: 624, height: Math.round(624 * h) }, this.scene, true);
+    tex.hasAlpha = true;
+    tex.anisotropicFilteringLevel = 8;
+    // A lit screen: it shows as drawn, however bright the scene or the exposure is.
+    const mat = new PBRMaterial(`${m.id}-screen`, this.scene);
+    mat.unlit = true;
+    mat.albedoTexture = tex;
+    mat.useAlphaFromAlbedoTexture = true;
+    mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+    mat.backFaceCulling = false;
+    mat.imageProcessingConfiguration = new ImageProcessingConfiguration();
+    mat.onDisposeObservable.addOnce(() => tex.dispose());
+    this.piece!.mats.push(mat);
+    mesh.material = mat;
+    add(mesh);
+    mesh.parent = card;
+    mesh.receiveShadows = false;
+    let said = '';
+    const say = (f: Meter3D['face']) => {
+      const now = JSON.stringify(f);
+      if (now === said) return;
+      said = now;
+      drawMeterCard(tex.getContext() as unknown as CanvasRenderingContext2D, f);
+      tex.update(true);
+    };
+    this.piece!.hover = { node, card, say };
+  }
+
+  /** Meters at the height they're at now, with what they read now. */
+  private hang(d: Scene3D) {
+    for (const m of d.meters ?? []) {
+      const h = this.pieces.get(`meter ${m.id}`)?.hover;
+      if (!h) continue;
+      h.node.position.y = m.heightCm / 100;
+      h.say(m.face);
+    }
+  }
+
+  /** Readouts turn to the camera, and stay large enough to read from afar. */
+  private faceCards() {
+    let first = true;
+    for (const p of this.pieces.values()) {
+      if (!p.hover) continue;
+      const { node, card } = p.hover;
+      if (first) this.camera.computeWorldMatrix();
+      first = false;
+      const over = (p.look ? Number(p.look) : 12) / 100;
+      card.position.copyFrom(node.position);
+      card.position.y += over;
+      const at = p.root.position.add(Vector3.TransformCoordinates(card.position, Matrix.RotationY(p.root.rotation.y)));
+      const { x, y } = this.camera.rotation;
+      card.rotation.set(x, y - p.root.rotation.y, 0);
+      const ahead = Math.max(0.1, Vector3.Dot(at.subtract(this.camera.position), this.camera.getForwardRay(1).direction));
+      const page = this.engine.getRenderWidth() / (this.sharpest() * this.sharp);
+      const wide = 2 * ahead * Math.tan(this.camera.fov / 2);
+      card.scaling.setAll(Math.min(wide * 0.34, Math.max(CARD_M, (wide * CARD_PX) / Math.max(1, page))));
+    }
+  }
+
   private depthMaterial(name: string) {
     const m = new ShaderMaterial(name, this.scene, { vertex: 'lfpdDepth', fragment: 'lfpdDepth' }, { attributes: ['position'], uniforms: ['world', 'vp', 'eye', 'far'] });
     m.backFaceCulling = false;
@@ -1518,6 +1616,9 @@ export class CameraViewer {
       camerasAt += JSON.stringify([p.pos, p.rotationDeg]);
     }
 
+    for (const m of d.meters ?? []) keep(`meter ${m.id}`, (root) => this.lightMeter(m, root, loose));
+    this.hang(d);
+
     this.stopWaiting?.();
     const near = [...d.people].sort((a, b) => this.away(a) - this.away(b)).slice(0, AHEAD);
     const more = sculptAhead(near.map((p) => this.lookAt(p, FINE)));
@@ -1734,6 +1835,7 @@ export class CameraViewer {
     this.camDepthMat.setVector3('eye', pos);
     this.camDepthMat.setFloat('far', FAR);
     this.camVP = vp;
+    this.faceCards();
     this.camSees = Frustum.GetPlanes(vp);
   }
 

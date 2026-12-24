@@ -11,7 +11,8 @@ import { Art, hasPicture, withShapes } from './Art';
 import { lightColor, rgbCss } from '../model/color';
 import { marksOf, moveMark } from '../model/blocking';
 import { sunRgb, windowLights, type WindowLight } from '../model/sun';
-import { meterReadings, stopParts, type CameraSettings, type Reading } from '../model/exposure';
+import { meterReadings, type CameraSettings, type Reading } from '../model/exposure';
+import { METER_CARD, meterFace, SCALE_STOPS, scaleColor } from './meterCard';
 import { beamReach, lightReach, lightSource } from '../model/shadows';
 import { assemblyOf, canAttach, descendantsOf, isMeter, rootOf } from '../model/attach';
 import { LightLayer, type LivePatch, type ShadowLive } from './LightLayer';
@@ -2733,30 +2734,21 @@ function PropShape({ style, w, d, c }: { style: string; w: number; d: number; c:
 }
 
 /** A light meter's screen on the plan, in screen pixels (Sekonic-style: settings, big T-stop, light level, stop scale). */
-const METER_CARD = { w: 156, h: 86 };
-const SCALE_STOPS = ['1', '1.4', '2', '2.8', '4', '5.6', '8', '11', '16', '22', '32'];
-/** Colour of each stop on the meter's scale: red past what lenses do, amber at the ends, green in between. */
-const scaleColor = (k: number) => (k < 1 || k >= 9 ? '#c8382e' : k < 2 || k >= 8 ? '#c99a2e' : '#5d9a3c');
-
 function MeterCard({ r, title }: { r: Reading; title?: string }) {
   const { w, h } = METER_CARD;
-  const c = r.config;
-  const parts = stopParts(r.tStop, c.step);
-  const none = r.contributions.length === 0;
-  const big = none ? '—' : parts.under ? '<1' : parts.over ? '>32' : parts.base;
+  const f = meterFace(r, title);
+  const { big } = f;
   const bigW = textWidth(big, "600 {px}px 'Barlow Semi Condensed', sans-serif", 28);
-  const level = c.unit === 'off' || none ? '' : c.unit === 'fc' ? `≈ ${r.footCandles.toLocaleString()} fc` : `≈ ${r.lux.toLocaleString()} lx`;
   const bar = { x: 8, y: h - 26, w: w - 16, h: 9 };
   const seg = bar.w / (SCALE_STOPS.length - 1);
-  const at = Math.min(10, Math.max(0, Math.log2(Math.max(0.5, r.tStop) ** 2)));
   return (
     <Group>
       <Rect width={w} height={h} cornerRadius={9} fill="#121316" stroke="#34373d" strokeWidth={1} shadowColor="#000" shadowBlur={10} shadowOpacity={0.35} />
-      <Text x={8} y={6} width={w - 16} text={title ?? `${c.fps} fps · ISO ${c.iso} · ${c.shutterDeg}°`} fontSize={9.5} fontFamily="'IBM Plex Mono', monospace" fill="#a3a8ae" wrap="none" ellipsis />
+      <Text x={8} y={6} width={w - 16} text={f.title} fontSize={9.5} fontFamily="'IBM Plex Mono', monospace" fill="#a3a8ae" wrap="none" ellipsis />
       <Text x={8} y={24} text="T" fontSize={12} fontStyle="600" fontFamily="'Barlow Semi Condensed', sans-serif" fill="#e8e6e2" />
       <Text x={20} y={16} text={big} fontSize={28} fontStyle="600" fontFamily="'Barlow Semi Condensed', sans-serif" fill="#ffffff" />
-      {!none && parts.frac && <Text x={22 + bigW} y={28} text={parts.frac} fontSize={15} fontStyle="600" fontFamily="'Barlow Semi Condensed', sans-serif" fill="#ffffff" />}
-      <Text x={w - 8 - 80} y={21} width={80} align="right" text={none ? 'no light' : level} fontSize={11} fontFamily="'IBM Plex Mono', monospace" fill="#e8e6e2" />
+      {f.frac && <Text x={22 + bigW} y={28} text={f.frac} fontSize={15} fontStyle="600" fontFamily="'Barlow Semi Condensed', sans-serif" fill="#ffffff" />}
+      <Text x={w - 8 - 80} y={21} width={80} align="right" text={f.level} fontSize={11} fontFamily="'IBM Plex Mono', monospace" fill="#e8e6e2" />
       <Text x={w - 8 - 80} y={36} width={80} align="right" text="approx." fontSize={8.5} fontStyle="italic" fontFamily="'IBM Plex Mono', monospace" fill="#8d9298" />
       {SCALE_STOPS.slice(0, -1).map((_, k) => (
         <Rect key={k} x={bar.x + k * seg} y={bar.y} width={seg - 0.5} height={bar.h} fill={scaleColor(k)} />
@@ -2764,7 +2756,7 @@ function MeterCard({ r, title }: { r: Reading; title?: string }) {
       {SCALE_STOPS.map((s, k) =>
         k % 2 === 0 ? <Text key={s} x={bar.x + k * seg - 10} y={bar.y + bar.h + 2} width={20} align="center" text={s} fontSize={7.5} fontFamily="'IBM Plex Mono', monospace" fill="#a3a8ae" /> : null,
       )}
-      {!none && <Rect x={bar.x + at * seg - 1.5} y={bar.y - 3} width={3} height={bar.h + 6} cornerRadius={1} fill="#ffffff" stroke="#121316" strokeWidth={1} />}
+      {f.needle !== null && <Rect x={bar.x + f.needle * seg - 1.5} y={bar.y - 3} width={3} height={bar.h + 6} cornerRadius={1} fill="#ffffff" stroke="#121316" strokeWidth={1} />}
     </Group>
   );
 }

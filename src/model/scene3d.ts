@@ -174,6 +174,16 @@ export interface Backdrop3D extends Backdrop {
   rotationDeg: number;
 }
 
+/** A light meter in the air. `face`: what its readout says. */
+export interface Meter3D {
+  id: string;
+  pos: Vec2;
+  rotationDeg: number;
+  heightCm: number;
+  overCm: number;
+  face: { title: string; big: string; frac: string; level: string; needle: number | null };
+}
+
 export interface Scene3D {
   solids: Solid[];
   rugs: Rug3D[];
@@ -183,6 +193,8 @@ export interface Scene3D {
   lights: Light3D[];
   /** Other cameras, stands and frames. */
   props: Gear3D[];
+  /** Light meters hovering with their readings (in a walk only: cameras don't see them). */
+  meters?: Meter3D[];
   camera: Camera3D;
   /** The camera's exposure settings: its own, or worked out from `keyLux` when on auto. */
   settings: Settings & { auto: boolean };

@@ -1,7 +1,7 @@
 // The camera's view in 3D. The 3D engine is fetched the first time a view is shown, so the
 // plan never loads it; if the device can't do 3D the plain sketch is shown instead.
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { buildScene3D, type Scene3D } from '../../model/scene3d';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { buildScene3D, type Meter3D, type Scene3D } from '../../model/scene3d';
 import type { Actor, CameraExposure, Item } from '../../model/types';
 import type { CameraViewer } from './viewer';
 
@@ -61,12 +61,13 @@ export function sceneFor(cam: Item, items: Item[], actors: Actor[]): Scene3D {
   return scene;
 }
 
-export function View3D({ cam, items, actors, onFail, viewerRef, falseColor = false }: { falseColor?: boolean; cam: Item; items: Item[]; actors: Actor[]; onFail: () => void; viewerRef?: (v: CameraViewer | null) => void }) {
+export function View3D({ cam, items, actors, onFail, viewerRef, falseColor = false, meters }: { falseColor?: boolean; meters?: Meter3D[]; cam: Item; items: Item[]; actors: Actor[]; onFail: () => void; viewerRef?: (v: CameraViewer | null) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewer = useRef<CameraViewer | null>(null);
   const [ready, setReady] = useState(false);
   const { haze, grid, feet } = useCamera3D();
-  const scene = sceneFor(cam, items, actors);
+  const seen = sceneFor(cam, items, actors);
+  const scene = useMemo(() => (meters ? { ...seen, meters } : seen), [seen, meters]);
 
   useEffect(() => {
     let alive = true;
