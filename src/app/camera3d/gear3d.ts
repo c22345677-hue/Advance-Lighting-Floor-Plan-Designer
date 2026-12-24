@@ -452,7 +452,6 @@ export function fixtureModel(f: FixtureSpec): Fixture {
           }
           k.rod('black', [0, 0, -5.4], [0, 0, -2.4], 9, 9, 24);
           k.rod('steel', [0, 0, -6], [0, 0, -5.4], 4);
-          k.path('rubber', [[-w * 0.12, -h / 2 + 2, -1], [-w * 0.1, -h / 2 - 6, -4], [-1.5, -h / 2 - 16, -7]], 0.9);
         } else if (f.style === 'pocket') {
           k.box('shell', [0, 0, 0], [w, h, t], Math.min(1.2, t * 0.4));
           k.box(accent, [0, 0, t / 2 - 0.35], [w + 0.15, h + 0.15, 0.3], 0.1);

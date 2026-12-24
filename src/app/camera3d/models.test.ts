@@ -71,6 +71,8 @@ describe('people', () => {
 describe('fixtures', () => {
   const styles: FixtureSpec['style'][] = ['monolight', 'compact', 'cob-reflector', 'cob-softbox', 'fresnel', 'par', 'spot', 'panel', 'pocket', 'ring', 'tube', 'mat', 'air-panel', 'air-tube', 'balloon', 'lantern', 'bulb', 'practical'];
   it.each(styles)('%s has a model that glows', (style) => {
+    // (A mat ends at its edge: nothing hangs below it.)
+    if (style === 'mat') expect(span(fixtureModel({ style, w: 120, d: 2, h: 60, mods: [] }).head.map((m) => m.geometry), 1)[0]).toBeGreaterThan(-0.32);
     const f = fixtureModel({ style, w: 60, d: 30, h: 40, mods: [] });
     for (const m of [...f.head, ...f.yoke]) check(m.geometry);
     expect(f.head.some((m) => m.stuff === 'glow')).toBe(true);
