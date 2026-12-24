@@ -93,6 +93,8 @@ export function atWheel(who: Item, pose: Pose, all: readonly Item[]): { pos: Vec
   return undefined;
 }
 
+/** The floor of a car, cm up. */
+export const CAR_FLOOR_CM = 24;
 // The back seat of a car takes three: anywhere along it, shoulder to shoulder at most.
 const BACK_SEATS = 3;
 /** Where it is in a car of this size: how far back from the middle, how far to either side they can sit, and how much room each takes. */

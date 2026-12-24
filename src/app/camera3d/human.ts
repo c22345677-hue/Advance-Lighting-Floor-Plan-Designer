@@ -25,6 +25,8 @@ export interface Look {
   hang?: boolean;
   /** Both hands on the steering wheel of a car. */
   wheel?: boolean;
+  /** Sitting in a car: its floor, cm up; their legs reach forward. */
+  floorCm?: number;
   /** Lying on their back, or on a side, propped on an elbow, facing right or left of their head. */
   lie?: 'back' | 'right' | 'left';
   /** How large the triangles are: 1 for a close-up, up to 3 for someone far off. */
@@ -615,9 +617,11 @@ function* uprightParts(o: Look): Generator<Part> {
         };
       });
   const hip: P3 = [F ? 9.2 : 9, hipY, -0.5];
-  const kneeY = seated ? (o.hang ? hipY - 0.5 : Math.min(hipY - 0.5, 54)) : 50.5;
+  const inCar = seated && !!o.floorCm;
+  const kneeY = inCar ? hipY + 1 : seated ? (o.hang ? hipY - 0.5 : Math.min(hipY - 0.5, 54)) : 50.5;
   const knee: P3 = seated ? [12, kneeY, Math.sqrt(Math.max(100, 43 * 43 - (hipY - kneeY) ** 2))] : [10, 50.5, 1];
-  const ankle: P3 = seated ? [12.5, Math.max(9.5, kneeY - 43), knee[2] + 1.5] : [10.8, 9.5, -2.2];
+  const heel = (o.floorCm ?? 0) + 10.5;
+  const ankle: P3 = inCar ? [12.5, heel, knee[2] + Math.sqrt(Math.max(0, 42 * 42 - (kneeY - heel) ** 2))] : seated ? [12.5, Math.max(9.5, kneeY - 43), knee[2] + 1.5] : [10.8, 9.5, -2.2];
   /** Each leg on its own side (like the arms), and how far its toes point down and out, radians. */
   const legs2: { s: number; knee: P3; ankle: P3; point: number; out: number }[] = side
     ? [
@@ -626,7 +630,7 @@ function* uprightParts(o: Look): Generator<Part> {
         { s: 1, knee: [3.2, 52.5, 11], ankle: [-1.2, 11.5, 1], point: 0.55, out: -0.05 },
       ]
     : [-1, 1].map((s) =>
-        flat ? { s, knee: [11, 50.6, 0.5 + (s > 0 ? 1.6 : 0)] as P3, ankle: [s > 0 ? 14 : 13, 9.5, -5] as P3, point: 0.35, out: 0.42 } : { s, knee, ankle, point: 0, out: 0.14 },
+        flat ? { s, knee: [11, 50.6, 0.5 + (s > 0 ? 1.6 : 0)] as P3, ankle: [s > 0 ? 14 : 13, 9.5, -5] as P3, point: 0.35, out: 0.42 } : { s, knee, ankle, point: inCar ? -0.4 : 0, out: 0.14 },
       );
 
   // Torso under the clothes.
@@ -806,7 +810,7 @@ function* uprightParts(o: Look): Generator<Part> {
       const crease = (0.25 + bend * 0.25 + cuff * 0.8) * noise(sx * 0.16 + 5, y * 0.34 + (seated ? z * 0.2 : 0), z * 0.17);
       let leg = limb(lx, y, z, hip, knee, 9.3 * t, 6.9 * t);
       leg = smin(leg, limb(lx, y, z, knee, ankle, 6.6 * t, F ? 5 : 5.6), seated ? 5 : 2);
-      leg = smin(leg, limb(lx, y, z, add(knee, [0, -7, -2]), add(knee, [0, -20, -2.4]), 5.6 * t, 5 * t), 3);
+      leg = smin(leg, limb(lx, y, z, inCar ? add(add(knee, sub(ankle, knee), 0.17), [0, -1.6, -1.2]) : add(knee, [0, -7, -2]), inCar ? add(add(knee, sub(ankle, knee), 0.48), [0, -1.9, -1.4]) : add(knee, [0, -20, -2.4]), 5.6 * t, 5 * t), 3);
       leg -= crease;
       // Two cut to length on their own.
       if (side) leg = smax(leg, ankle[1] - 3.6 - y, 0.5);
@@ -819,7 +823,7 @@ function* uprightParts(o: Look): Generator<Part> {
     d += 1.6 * step(88, 95, ty);
     return smax(d, ty - 100, 0.8);
   };
-  const legZ = Math.max(17, ...legs2.map((l) => l.knee[2] + 12));
+  const legZ = Math.max(17, ...legs2.map((l) => Math.max(l.knee[2], inCar ? l.ankle[2] : 0) + 12));
   yield {
     kind: 'trousers',
     geometry: sculpt(legs, [-23, ankle[1] - 6, -20, 23, 105 + up, legZ], cell, 0.01, (x, y, z, c) => {
@@ -876,7 +880,7 @@ export const onNeck = (g: Geometry, pose: Pick<Look, 'seatCm' | 'lie'>): Geometr
 };
 
 /** The pose, as a name for it. */
-export const poseKey = ({ seatCm, hang, wheel, lie }: Pick<Look, 'seatCm' | 'hang' | 'wheel' | 'lie'>): string => `${seatCm ?? ''}${hang ? 'h' : ''}${wheel ? 'w' : ''}${lie ?? ''}`;
+export const poseKey = ({ seatCm, hang, wheel, floorCm, lie }: Pick<Look, 'seatCm' | 'hang' | 'wheel' | 'floorCm' | 'lie'>): string => `${seatCm ?? ''}${hang ? 'h' : ''}${wheel ? 'w' : ''}${floorCm ? `f${floorCm}` : ''}${lie ?? ''}`;
 
 /** What each shape depends on, as a name for it. */
 export function shapeKeys(o: Look): [string, string] {
@@ -898,7 +902,7 @@ const HAIR = ['#1a1412', '#3a261a', '#5e3f28', '#8c6b45', '#241c19', '#6e3a22'].
 const IRIS = ['#4a2f1c', '#5a3d22', '#5f7d92', '#5e7050', '#3a2416'].map(lin);
 
 /** A lasting look for each person: the same id always gives the same face, hair and cut. */
-export function lookOf(id: string, female: boolean, pose: Pick<Look, 'seatCm' | 'hang' | 'wheel' | 'lie'>, grain: number): Look {
+export function lookOf(id: string, female: boolean, pose: Pick<Look, 'seatCm' | 'hang' | 'wheel' | 'floorCm' | 'lie'>, grain: number): Look {
   const h = [...id].reduce((a, ch) => (Math.imul(a, 31) + ch.charCodeAt(0)) >>> 0, 7);
   const pick = <T>(list: readonly T[], shift: number): T => list[(Math.imul(h ^ (h >>> 15), 2654435761) >>> shift) % list.length]!;
   const skinAt = (Math.imul(h ^ (h >>> 15), 2654435761) >>> 3) % SKIN.length;

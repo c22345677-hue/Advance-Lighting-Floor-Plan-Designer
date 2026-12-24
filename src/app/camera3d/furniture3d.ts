@@ -1,9 +1,9 @@
 // Models of the props in the library for the camera views, at the size they have on the plan.
 // Centimetres, the middle of the footprint on the floor at the origin, facing +z (up the plan
 // when not turned).
-import { backSeat, WHEEL, wheelAt } from '../../model/poses';
+import { backSeat, CAR_FLOOR_CM, WHEEL, wheelAt } from '../../model/poses';
 import { Kit, type Model, type Stuff } from './kit';
-import { limb, noise, rbox, sculpt, smax, smin, type P3 } from './sculpt';
+import { limb, noise, rbox, sculpt, smin, type P3 } from './sculpt';
 
 export interface PropSpec {
   /** The library id without its prefix ("chair", "round-table"…). */
@@ -408,7 +408,8 @@ const SEAT_BACK = 6;
 
 /** Low bucket seat, reclined back, headrest. */
 function bucketSeat(k: Kit, coarse: boolean) {
-  k.box('black', [0, 26, 0], [40, 14, 44], 2);
+  for (const s of [-1, 1]) k.box('black', [s * 21, 28.5, 0], [4, 9, 44], 1);
+  k.box('black', [0, 33, 0], [44, 3, 44], 1);
   cushion(k, 'upholstery', [0, 39.5, 2], [50, 14, 50], coarse);
   k.group([0, 44, -15.5], [-11, 0, 0], () => {
     cushion(k, 'upholstery', [0, 27, 0], [48, 60, 13], coarse, 3);
@@ -431,49 +432,81 @@ function backBench(k: Kit, wide: number, room: number, coarse: boolean) {
   });
 }
 
-/** A saloon car, `d` long, facing +z. The windows are open, so the camera sees who's inside. */
+// ---- The car: flat panels and straight edges --------------------------------------------------
+
+/** A flat side by its corners in order, facing `out` (roughly). */
+function flat(k: Kit, s: Stuff, pts: readonly P3[], out: P3) {
+  const [a, b, c] = [pts[0]!, pts[1]!, pts[pts.length - 1]!];
+  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
+  const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const;
+  let n: P3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const l = Math.hypot(...n) || 1;
+  const turn = n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0;
+  n = n.map((q) => (turn ? -q : q) / l) as unknown as P3;
+  const idx: number[] = [];
+  for (let i = 1; i + 1 < pts.length; i++) idx.push(0, ...(turn ? [i, i + 1] : [i + 1, i]));
+  k.raw(s, pts.flat(), pts.flatMap(() => [...n]), idx);
+}
+
+/** A straight solid piece between two ends, each by its corners in the same order. */
+function bar(k: Kit, s: Stuff, a: readonly P3[], b: readonly P3[]) {
+  const middle = (p: readonly P3[]) => [0, 1, 2].map((j) => p.reduce((t, q) => t + q[j]!, 0) / p.length) as unknown as P3;
+  const m = middle([...a, ...b]);
+  const side = (pts: readonly P3[]) => {
+    const c = middle(pts);
+    flat(k, s, pts, [c[0] - m[0], c[1] - m[1], c[2] - m[2]]);
+  };
+  side(a);
+  side(b);
+  a.forEach((p, i) => side([p, a[(i + 1) % a.length]!, b[(i + 1) % b.length]!, b[i]!]));
+}
+
+/** Heights along the car: straight lines through these [z, y]. */
+const along = (line: readonly (readonly [number, number])[], z: number) => {
+  const i = Math.max(1, line.findIndex(([q]) => q >= z) === -1 ? line.length - 1 : line.findIndex(([q]) => q >= z));
+  const [a, b] = [line[i - 1]!, line[i]!];
+  return a[1] + ((b[1] - a[1]) * (z - a[0])) / (b[0] - a[0]);
+};
+
 function carModel(k: Kit, w: number, d: number, coarse: boolean): Model {
   const L = d / 2;
   const hw = w / 2;
-  const wheels: P3[] = [[hw - 10, 33, L * 0.64], [hw - 10, 33, -L * 0.6]];
-  const tub = (x: number, y: number, z: number) => rbox(x, y - 82, z + L * 0.11, hw - 13, 58, L * 0.47, 9);
-  const cabin = (x: number, y: number, z: number) => {
-    const front = z + L * 0.13;
-    const up = y - 88;
-    const lid = up - 61 + (x / hw) ** 2 * 5 + (front / (L * 0.5)) ** 2 * 5;
-    const flank = x - (hw - 6 - up * 0.24);
-    const screen = (front - L * 0.56 + up * 0.95) * 0.72;
-    const rear = (-front - L * 0.6 + up * 0.75) * 0.8;
-    return { front, lid, flank, screen, rear, cabin: smax(smax(lid, flank, 9), smax(screen, rear, 5), 9) };
+  const SILL = 18;
+  const BELT = 92;
+  const ROOF = 147;
+  const FLOOR = CAR_FLOOR_CM;
+  const wheels: P3[] = [[hw - 13, 33, L * 0.64], [hw - 13, 33, -L * 0.6]];
+  const ARCH = 38;
+  // Where the windscreen and the rear window meet the body, and the roof.
+  const [screen0, screen1] = [L * 0.413, L * 0.19];
+  const [rear0, rear1] = [-L * 0.715, -L * 0.54];
+  /** Seen from the side: the shoulder, the crease below it. Seen from above: how far in the sides are. */
+  const top = [[-L, 82], [-L * 0.86, 88], [rear0, BELT], [screen0, BELT], [L * 0.86, 80], [L, 72]] as const;
+  const crease = [[-L, 68], [-L * 0.86, 73], [L * 0.86, 73], [L, 62]] as const;
+  const inset = [[-L, 9], [-L * 0.86, 0], [L * 0.86, 0], [L, 11]] as const;
+  const sideX = (y: number, z: number) => {
+    const c = along(crease, z);
+    return hw - along(inset, z) - (y < c ? ((c - y) / (c - SILL)) * 4 : ((y - c) / (BELT - 73)) * 6);
   };
-  const body = (sx: number, y: number, z: number): number => {
-    const x = Math.abs(sx);
-    const t = z / L;
-    // Shoulder line: bonnet falls to the nose, the boot stays high.
-    const top = 92 - 24 * Math.max(0, t - 0.32) ** 1.4 * 1.6 - 10 * Math.max(0, -t - 0.62);
-    const narrow = 7 * Math.abs(t) ** 5 + Math.max(0, 60 - y) * 0.05 + Math.max(0, y - 66) * 0.12;
-    let q = rbox(x, y - (18 + top) / 2, z, hw - narrow, (top - 18) / 2, L, 13);
-    q += 0.8 * Math.exp(-(((y - 66) / 2.4) ** 2)) * (Math.abs(t) < 0.92 ? 1 : 0);
-    for (const c of wheels) q = smax(q, -Math.max(Math.hypot(y - c[1], z - c[2]) - 38, hw - 30 - x), 2);
-    // The cabin, down to the floor.
-    q = smax(q, -tub(x, y, z), 1.5);
-    // Roof and pillars: the shell of a tapered cabin, with the windows cut out of it.
-    const { cabin: shell, front, lid, flank, screen, rear } = cabin(x, y, z);
-    let cage = Math.max(shell, -(shell + 5.5), 80 - y);
-    const sill = 95 - y;
-    // Windscreen and rear window, then the side windows either side of the middle pillar.
-    cage = smax(cage, -Math.max(lid + 9, flank + 9, sill + 1, Math.min(L * 0.12 - front, front + L * 0.2)), 3);
-    cage = smax(cage, -Math.max(lid + 9, screen + 9, rear + 11, sill, hw * 0.45 - x, 4.5 - Math.abs(front + L * 0.06)), 3);
-    return Math.min(q, cage);
-  };
-  // The inside is dark trim, not paint.
-  const paint = (sx: number, y: number, z: number, c: [number, number, number]) => {
-    const x = Math.abs(sx);
-    const inside = y > 84 ? cabin(x, y, z).cabin + 2.6 : tub(x, y, z) - 1.2;
-    c[0] = c[1] = c[2] = inside < 0 && y > 26 ? 0.12 : 1;
-  };
-  k.add('paint', sculpt(body, [-hw - 3, 10, -L - 3, hw + 3, 154, L + 3], coarse ? 4 : 2.6, 0.01, paint));
+  const archY = (z: number) => Math.max(SILL, ...wheels.map((c) => (Math.abs(z - c[2]) < ARCH ? c[1] + Math.sqrt(ARCH ** 2 - (z - c[2]) ** 2) : 0)));
+  // Straight stretches, with small steps only round the wheels.
+  const round = coarse ? 12 : 24;
+  const stops = [...new Set([...top, ...crease, ...inset].map(([z]) => z)), ...wheels.flatMap((c) => Array.from({ length: round + 1 }, (_, i) => c[2] - ARCH * Math.cos((i / round) * Math.PI)))].sort((a, b) => a - b).filter((z, i, all) => !i || z - all[i - 1]! > 0.01);
   for (const s of [-1, 1]) {
+    const p = (y: number, z: number): P3 => [s * sideX(y, z), y, z];
+    for (let i = 0; i + 1 < stops.length; i++) {
+      const [z0, z1] = [stops[i]!, stops[i + 1]!];
+      const [a0, a1] = [archY(z0 + 1e-4), archY(z1 - 1e-4)];
+      flat(k, 'paint', [p(a0, z0), p(a1, z1), p(along(crease, z1), z1), p(along(crease, z0), z0)], [s, 0, 0]);
+      flat(k, 'paint', [p(along(crease, z0), z0), p(along(crease, z1), z1), p(along(top, z1), z1), p(along(top, z0), z0)], [s, 0.2, 0]);
+      // Inside the arches.
+      if (a0 > SILL || a1 > SILL) {
+        const mid = wheels.reduce((m, c) => (Math.abs(c[2] - z0) < Math.abs(m[2] - z0) ? c : m));
+        const inner = (y: number, z: number): P3 => [s * (hw - 34), y, z];
+        flat(k, 'black', [p(a0, z0), p(a1, z1), inner(a1, z1), inner(a0, z0)], [0, mid[1] - (a0 + a1) / 2, mid[2] - (z0 + z1) / 2]);
+        flat(k, 'black', [inner(SILL, z0), inner(SILL, z1), inner(a1, z1), inner(a0, z0)], [s, 0, 0]);
+      }
+    }
     for (const [x, y, z] of wheels) {
       k.group([s * x, y, z], [0, s * 90, 0], () => {
         k.turned('rubber', [0, 0, 0], [[20, -9], [31, -9], [33, -6], [33, 6], [31, 9], [21, 9]], 36);
@@ -481,13 +514,86 @@ function carModel(k: Kit, w: number, d: number, coarse: boolean): Model {
         for (let i = 0; i < 5; i++) k.group([0, 0, 6.5], [0, 0, i * 72], () => k.box('silver', [0, 12, 0], [4.6, 18, 2.4], 0.8));
       });
     }
-    k.ball('glass', [s * (hw - 27), 62, L - 5], [15, 6.5, 6], 16);
-    k.box('red', [s * (hw - 25), 74, -L + 2.4], [30, 9, 5], 2);
-    k.ball('paint', [s * (hw + 5), 98, L * 0.24], [9, 6.5, 5], 14);
+    // Doors: the gaps round them, and their handles.
+    const gap = (y0: number, z0: number, y1: number, z1: number) => {
+      const q = (y: number, z: number, o: number): P3 => [s * (sideX(y, z) + o), y, z];
+      flat(k, 'black', [q(y0, z0 - 0.45, 0.2), q(y0, z0 + 0.45, 0.2), q(y1, z1 + 0.45, 0.2), q(y1, z1 - 0.45, 0.2)], [s, 0, 0]);
+    };
+    for (const z of [L * 0.4, -L * 0.19]) {
+      gap(26, z, 73, z);
+      gap(73, z, BELT, z);
+    }
+    gap(26, -L * 0.42, 73, -L * 0.42);
+    for (const z of [-L * 0.1, -L * 0.36]) k.box('silver', [s * (sideX(78, z) + 0.8), 79, z], [2.2, 2.6, 15], 0.8);
+    flat(k, 'black', [p(26.3, -L * 0.42), p(26.3, L * 0.4), p(25.4, L * 0.4), p(25.4, -L * 0.42)].map(([x, y, z]) => [x + s * 0.2, y, z] as P3), [s, 0, 0]);
+
+    // Pillars and the frame of the roof, all in one leaning plane, `thick` deep.
+    const roofX = hw - 20;
+    const beltX = sideX(BELT, 0);
+    const at = (z: number, y: number, o = 0): P3 => [s * (beltX + ((roofX - beltX) * (y - BELT)) / (ROOF - BELT) - o), y, z];
+    const thick = 5;
+    const post = (z0: number, z1: number, t0: number, t1: number) => bar(k, 'paint', [at(z0, BELT - 1), at(z1, BELT - 1), at(z1, BELT - 1, thick), at(z0, BELT - 1, thick)], [at(t0, ROOF), at(t1, ROOF), at(t1, ROOF, thick), at(t0, ROOF, thick)]);
+    post(screen0, screen0 - 8, screen1, screen1 - 7);
+    post(-L * 0.19 + 4, -L * 0.19 - 4, -L * 0.19 + 3.5, -L * 0.19 - 3.5);
+    post(rear0, rear0 + 24, rear1, rear1 + 15);
+    const slope = (z0: number, z1: number, y: number) => z0 + ((z1 - z0) * (y - BELT)) / (ROOF - BELT);
+    const rail = ROOF - 5;
+    bar(k, 'paint', [at(slope(screen0, screen1, rail), rail), at(screen1, ROOF), at(screen1, ROOF, thick), at(slope(screen0, screen1, rail), rail, thick)], [at(slope(rear0, rear1, rail), rail), at(rear1, ROOF), at(rear1, ROOF, thick), at(slope(rear0, rear1, rail), rail, thick)]);
+
+    // Door trim inside, and the top of the doors.
+    const inX = hw - 13;
+    flat(k, 'black', [[s * inX, FLOOR, -L * 0.58], [s * inX, FLOOR, screen0], [s * inX, BELT, screen0], [s * inX, BELT, -L * 0.58]], [-s, 0, 0]);
+    flat(k, 'black', [[s * inX, BELT, -L * 0.58], [s * inX, BELT, screen0], p(BELT, screen0), p(BELT, -L * 0.58)], [0, 1, 0]);
+    // Footwell, inside of the front wheels.
+    const footX = hw - 34;
+    flat(k, 'black', [[s * footX, FLOOR, screen0], [s * footX, FLOOR, L * 0.56], [s * footX, 76, L * 0.56], [s * footX, 76, screen0]], [-s, 0, 0]);
+    flat(k, 'black', [[s * footX, FLOOR, screen0], [s * inX, FLOOR, screen0], [s * inX, BELT, screen0], [s * footX, BELT, screen0]], [0, 0, -1]);
+    // Bonnet and boot lid: flat, a little higher along the middle.
+    const lids = [...new Set([...top, ...crease, ...inset].map(([z]) => z))].sort((a, b) => a - b);
+    for (let i = 0; i + 1 < lids.length; i++) {
+      const [z0, z1] = [lids[i]!, lids[i + 1]!];
+      if (z1 > rear0 + 0.01 && z0 < screen0 - 0.01) continue;
+      const row = (z: number): [P3, P3, P3] => {
+        const y = along(top, z);
+        const x = sideX(y, z);
+        return [[s * x, y, z], [s * x * 0.72, y + 1.6, z], [0, y + 1.6, z]];
+      };
+      const [a, b] = [row(z0), row(z1)];
+      flat(k, 'paint', [a[0], b[0], b[1], a[1]], [0, 1, 0]);
+      flat(k, 'paint', [a[1], b[1], b[2], a[2]], [0, 1, 0]);
+    }
+    // Nose and tail.
+    for (const e of [-1, 1]) {
+      const z = e * L;
+      const [yc, yt] = [along(crease, z), along(top, z)];
+      const x = sideX(yt, z);
+      flat(k, 'paint', [[0, SILL, z], [s * sideX(SILL, z), SILL, z], [s * sideX(yc, z), yc, z], [s * x, yt, z], [s * x * 0.72, yt + 1.6, z], [0, yt + 1.6, z]], [0, 0, e]);
+    }
+    k.box('glass', [s * (hw - 32), 58, L], [32, 11, 4], 1);
+    k.box('white', [s * (hw - 32), 58, L + 1.6], [12, 6, 1.6], 0.6);
+    k.box('red', [s * (hw - 30), 66, -L], [34, 9, 4], 1);
+    k.box('black', [s * (sideX(BELT, screen0) + 2), 95, screen0 - 14], [10, 3, 3], 0.6);
+    k.box('paint', [s * (hw + 5), 99, screen0 - 14], [16, 11, 6], 1.6);
   }
-  k.box('black', [0, 44, L - 1.4], [w * 0.48, 15, 4], 2);
-  k.box('white', [0, 34, L + 0.8], [50, 10, 0.6], 0.2);
-  k.box('white', [0, 56, -L - 0.4], [50, 10, 0.8], 0.2);
+  // Underneath, the floor and the walls at either end of the inside, the shelf behind the back seat.
+  flat(k, 'black', [[-hw + 34, SILL, -L], [hw - 34, SILL, -L], [hw - 34, SILL, L], [-hw + 34, SILL, L]], [0, -1, 0]);
+  for (const s of [-1, 1]) flat(k, 'black', [[s * (hw - 34), SILL, wheels[1]![2] + ARCH], [s * (hw - 4), SILL, wheels[1]![2] + ARCH], [s * (hw - 4), SILL, wheels[0]![2] - ARCH], [s * (hw - 34), SILL, wheels[0]![2] - ARCH]], [0, -1, 0]);
+  const inX = hw - 13;
+  flat(k, 'black', [[-inX, FLOOR, -L * 0.58], [inX, FLOOR, -L * 0.58], [inX, FLOOR, screen0], [-inX, FLOOR, screen0]], [0, 1, 0]);
+  flat(k, 'black', [[-hw + 34, FLOOR, screen0], [hw - 34, FLOOR, screen0], [hw - 34, FLOOR, L * 0.56], [-hw + 34, FLOOR, L * 0.56]], [0, 1, 0]);
+  flat(k, 'black', [[-hw + 34, FLOOR, L * 0.56], [hw - 34, FLOOR, L * 0.56], [hw - 34, 76, L * 0.56], [-hw + 34, 76, L * 0.56]], [0, 0, -1]);
+  flat(k, 'black', [[-inX, FLOOR, -L * 0.58], [inX, FLOOR, -L * 0.58], [inX, BELT, -L * 0.58], [-inX, BELT, -L * 0.58]], [0, 0, 1]);
+  const shelfX = sideX(BELT, 0);
+  flat(k, 'black', [[-shelfX, BELT, -L * 0.58], [shelfX, BELT, -L * 0.58], [shelfX, BELT, rear0], [-shelfX, BELT, rear0]], [0, 1, 0]);
+  // Roof: a flat panel with bevelled sides, and its lining.
+  const roofX = hw - 20;
+  const rim = (z: number, y: number): P3[] => [[-roofX, y - 5, z], [-roofX, y, z], [-roofX + 9, y + 3.5, z], [roofX - 9, y + 3.5, z], [roofX, y, z], [roofX, y - 5, z]];
+  bar(k, 'paint', rim(screen1, ROOF), rim(rear1, ROOF));
+  flat(k, 'black', [[-roofX + 5, ROOF - 5.2, screen1 - 1], [roofX - 5, ROOF - 5.2, screen1 - 1], [roofX - 5, ROOF - 5.2, rear1 + 1], [-roofX + 5, ROOF - 5.2, rear1 + 1]], [0, -1, 0]);
+  // Bumpers, grille and plates.
+  for (const e of [-1, 1]) k.box('black', [0, 34, e * (L - 1)], [w - 24, 15, 9], 2);
+  k.box('black', [0, 58, L], [w - 100, 9, 2], 0.6);
+  for (const e of [-1, 1]) k.box('white', [0, 35, e * (L + 3.6)], [50, 10, 0.8], 0.2);
   // Two seats in front and one across the back; whoever sits a little forward of a seat's middle is on it.
   const front = -wheelAt(w, d).x;
   for (const s of [-1, 1]) k.group([s * front, 0, wheelAt(w, d).ahead - WHEEL.ahead - SEAT_BACK], [0, 0, 0], () => bucketSeat(k, coarse));

@@ -25,7 +25,7 @@ import { lightSource, occluders, pointInPolygon } from './shadows';
 import { poseOf } from './project';
 import { type Backdrop, backdropOf, isBackdrop } from './backdrops';
 import { isRug, rugOf, type RugPattern } from './rugs';
-import { atWheel, EYES_CM, facePos, holderOf, isLying, onCarSeat, OWN_SEAT_CM, propUnder, restCm } from './poses';
+import { atWheel, CAR_FLOOR_CM, EYES_CM, facePos, holderOf, isLying, onCarSeat, OWN_SEAT_CM, propUnder, restCm } from './poses';
 import type { Actor, Item, Vec2 } from './types';
 import { DEFAULT_WALL_COLOR } from './walls';
 
@@ -93,7 +93,9 @@ export interface Person3D {
     /** Up on a hard edge: the thighs stay level and the feet hang. */
     hang?: boolean;
     /** Holding the steering wheel in front of them. */
-    wheel?: boolean };
+    wheel?: boolean;
+    /** In a car: how high its floor is, cm. */
+    floorCm?: number };
   /** Lying on their back, or on a side with their face to the right or left of their head. */
   lying?: 'back' | 'right' | 'left';
   /** What they stand or lie on, cm off the floor. */
@@ -412,7 +414,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     // At the wheel of a car, right where their hands reach it.
     const drive = i.handsOff ? undefined : atWheel(i, pose, items);
     if (drive) {
-      people.push({ ...who, pos: drive.pos, rotationDeg: drive.rotationDeg, seated: { seatCm: drive.seatCm, own: false, model: '', wheel: true }, baseCm: 0, face: drive.pos, eyesCm: drive.seatCm + EYES_CM.seated });
+      people.push({ ...who, pos: drive.pos, rotationDeg: drive.rotationDeg, seated: { seatCm: drive.seatCm, own: false, model: '', wheel: true, floorCm: CAR_FLOOR_CM }, baseCm: 0, face: drive.pos, eyesCm: drive.seatCm + EYES_CM.seated });
       continue;
     }
     // On the prop that holds them, else on a seat that's right there (one each; a sofa takes more).
@@ -425,7 +427,7 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     const h = holderOf(seat);
     if (seat && h?.seat && itemLook(seat).w < 120) usedSeats.add(seat.id);
     const car = cars.find((c) => inFootprint(i.pos, c));
-    const seated = h ? { seatCm: h.sit!, own: false, model: '', ...(!h.seat && !h.soft ? { hang: true } : {}) } : car && onCarSeat(car, i.pos) ? { seatCm: OWN_SEAT_CM, own: false, model: '' } : { seatCm: OWN_SEAT_CM, own: true, model: car ? 'car-seat' : 'chair' };
+    const seated = h ? { seatCm: h.sit!, own: false, model: '', ...(h.seat === 'car' ? { floorCm: CAR_FLOOR_CM } : {}), ...(!h.seat && !h.soft ? { hang: true } : {}) } : car && onCarSeat(car, i.pos) ? { seatCm: OWN_SEAT_CM, own: false, model: '', floorCm: CAR_FLOOR_CM } : { seatCm: OWN_SEAT_CM, own: true, model: car ? 'car-seat' : 'chair' };
     people.push({ ...who, seated, baseCm: 0, face: i.pos, eyesCm: seated.seatCm + EYES_CM.seated });
   }
 

@@ -136,6 +136,41 @@ describe('props', () => {
   it('unknown props have none', () => expect(propModel({ id: 'nope', w: 10, d: 10, h: 10, coarse: true })).toBeNull());
 });
 
+describe('the car', () => {
+  const car = propModel({ id: 'car', w: 180, d: 450, h: 150, coarse: false })!;
+  const paint = car.filter((p) => p.stuff === 'paint').map((p) => p.geometry);
+  /** Whether something painted is beside (y, z), cm, on the car's left. */
+  const closed = (y: number, z: number) =>
+    paint.some(({ positions: p, indices }) => {
+      for (let t = 0; t < indices.length; t += 3) {
+        const [a, b, c] = [indices[t]! * 3, indices[t + 1]! * 3, indices[t + 2]! * 3];
+        if (p[a]! > -0.5) continue;
+        const e = (u: number, v: number) => (p[v + 2]! - p[u + 2]!) * (y / 100 - p[u + 1]!) - (p[v + 1]! - p[u + 1]!) * (z / 100 - p[u + 2]!);
+        const [q, r, s] = [e(a, b), e(b, c), e(c, a)];
+        if ((q > 0 && r > 0 && s > 0) || (q < 0 && r < 0 && s < 0)) return true;
+      }
+      return false;
+    });
+  it('has solid doors, open windows, and pillars with straight edges', () => {
+    for (const z of [-80.3, -20.3, 40.3, 80.3]) for (const y of [30.2, 50.2, 70.2, 85.2]) expect(closed(y, z)).toBe(true);
+    for (const z of [-80.3, 0.3]) for (const y of [100.2, 125.2]) expect(closed(y, z)).toBe(false);
+    // Where the middle pillar starts and ends, all the way up: no wobble.
+    const edge = (y: number) => {
+      let z = -60;
+      while (!closed(y, z)) z += 0.05;
+      return z;
+    };
+    const [low, middle, high] = [edge(98.2), edge(118.2), edge(138.2)];
+    expect(Math.abs(low + high - 2 * middle)).toBeLessThan(0.2);
+  });
+  it('keeps the feet of people in it on its floor', () => {
+    const { body } = humanPartsNow(lookOf('driver', false, { seatCm: 46, wheel: true, floorCm: 24 }, 2.5));
+    const low = span(body.map((p) => p.geometry), 1)[0] * 100;
+    expect(low).toBeGreaterThan(22.5);
+    expect(low).toBeLessThan(29);
+  });
+});
+
 describe('doors and windows', () => {
   const all = LIBRARY.filter((i) => i.category === 'doors' || i.category === 'windows');
   it.each(all.flatMap((i) => [0.5, 1, 2].map((q) => [i.name, q, i] as const)))('%s at %s times its size is sound and fills its hole', (_, q, i) => {

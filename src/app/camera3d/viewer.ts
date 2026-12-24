@@ -910,7 +910,7 @@ export class CameraViewer {
     const c = this.desc!.camera;
     return Math.max(40, Math.hypot(p.pos.x - c.pos.x, p.pos.y - c.pos.y));
   }
-  private lookAt = (p: Person3D, grain: number): Look => lookOf(p.id, !!p.female, { seatCm: p.seated?.seatCm, hang: p.seated?.hang, wheel: p.seated?.wheel, lie: p.lying }, grain);
+  private lookAt = (p: Person3D, grain: number): Look => lookOf(p.id, !!p.female, { seatCm: p.seated?.seatCm, hang: p.seated?.hang, wheel: p.seated?.wheel, floorCm: p.seated?.floorCm, lie: p.lying }, grain);
 
   /** A person, sculpted (see human.ts): parts under one node, copied from shared shapes. */
   private person(p: Person3D, add: (m: Mesh, receive: boolean, solid: boolean) => void, root: TransformNode) {
