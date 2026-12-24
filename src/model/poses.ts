@@ -93,6 +93,57 @@ export function atWheel(who: Item, pose: Pose, all: readonly Item[]): { pos: Vec
   return undefined;
 }
 
+// The back seat of a car takes three: anywhere along it, shoulder to shoulder at most.
+const BACK_SEATS = 3;
+/** Where it is in a car of this size: how far back from the middle, how far to either side they can sit, and how much room each takes. */
+export const backSeat = (w: number, d: number) => ({ back: d * 0.16, side: w * 0.28, room: w * 0.255 });
+const inBack = (at: Vec2, d: number) => at.y >= d * 0.06;
+
+/** People next to each other on the back seat move over until they fit: whoever is nearest the middle stays. */
+function moveOver(xs: readonly number[], w: number, d: number): number[] {
+  const { side, room } = backSeat(w, d);
+  const order = xs.map((_, i) => i).sort((a, b) => xs[a]! - xs[b]! || a - b);
+  const x = order.map((i) => xs[i]!);
+  const mid = x.reduce((m, v, i) => (Math.abs(v) < Math.abs(x[m]!) ? i : m), 0);
+  for (let i = mid + 1; i < x.length; i++) x[i] = Math.max(x[i]!, x[i - 1]! + room);
+  for (let i = mid - 1; i >= 0; i--) x[i] = Math.min(x[i]!, x[i + 1]! - room);
+  const out: number[] = [];
+  x.forEach((v, i) => (out[order[i]!] = Math.max(-side + i * room, Math.min(side - (x.length - 1 - i) * room, v))));
+  return out;
+}
+
+const local = (prop: Item, pos: Vec2) => rotate({ x: pos.x - prop.pos.x, y: pos.y - prop.pos.y }, -prop.rotationDeg);
+
+/** Which place in a car `who` gets near `at` (in its frame): that one, or if it's taken the next best; none when it's full. */
+function carPlace(car: Item, who: Item, at: Vec2, all: readonly Item[]): Vec2 | null {
+  const { w, d } = itemLook(car);
+  const others = all.filter((i) => i.kind === 'person' && i.id !== who.id && !i.hidden && (i.onProp ? i.onProp.to === car.id : i.pose === 'seated')).map((i) => local(car, i.pos)).filter((q) => Math.abs(q.x) < w / 2 && Math.abs(q.y) < d / 2);
+  const free = (side: number) => !others.some((q) => !inBack(q, d) && q.x < 0 === side < 0);
+  const side = at.x < 0 ? -1 : 1;
+  const front = [side, -side].filter(free).map((s) => ({ x: s, y: -1 }))[0];
+  const back = others.filter((q) => inBack(q, d)).length < BACK_SEATS ? { x: at.x, y: Math.max(at.y, d * 0.06) } : undefined;
+  return (inBack(at, d) ? (back ?? front) : (front ?? back)) ?? null;
+}
+
+/** Whether `pos` is on one of the seats of a car. */
+export function onCarSeat(car: Item, pos: Vec2): boolean {
+  const { w, d } = itemLook(car);
+  const at = local(car, pos);
+  const { x, ahead } = carSeat(w, d);
+  const { back, side } = backSeat(w, d);
+  return Math.hypot(Math.abs(at.x) - x, at.y + ahead) < 15 || (Math.abs(at.y - back) < 15 && Math.abs(at.x) < side + 5);
+}
+
+/** Who else on the back seat has to move over for `who`, and to where. */
+export function movedOver(who: Item, all: readonly Item[]): Map<string, Vec2> {
+  const out = new Map<string, Vec2>();
+  const car = all.find((i) => i.id === who.onProp?.to);
+  if (!car || holderOf(car)?.seat !== 'car') return out;
+  const items = all.map((i) => (i.id === who.id ? who : i));
+  for (const i of settlePeople({ setItems: [], items }, () => true).items) if (i.id !== who.id && i.onProp?.to === car.id) out.set(i.id, i.pos);
+  return out;
+}
+
 type On = NonNullable<Item['onProp']>;
 
 const mid = (v: number, half: number) => Math.min(Math.max(half, 0), Math.max(-Math.max(half, 0), v));
@@ -111,8 +162,13 @@ function spot(prop: Item, pose: Pose, at: Vec2, side?: number): { at: Vec2; side
   }
   if (pose === 'seated') {
     if (h.seat === 'chair') return { at: { x: 0, y: -5 } };
-    // Front or back seat, on the left or the right.
-    if (h.seat === 'car') return { at: { x: (at.x < 0 ? -1 : 1) * carSeat(w, d).x, y: at.y < d * 0.06 ? -carSeat(w, d).ahead : d * 0.16 } };
+    if (h.seat === 'car') {
+      const { x, ahead } = carSeat(w, d);
+      if (!inBack(at, d)) return { at: { x: (at.x < 0 ? -1 : 1) * x, y: -ahead } };
+      // Anywhere along the back seat; right in the middle or behind a front seat when that's close.
+      const { back, side } = backSeat(w, d);
+      return { at: { x: [0, -x, x].find((v) => Math.abs(at.x - v) < 4) ?? mid(at.x, side), y: back } };
+    }
     if (h.seat === 'sofa') return { at: { x: mid(at.x, inner - 23), y: -2 } };
     if (h.seat === 'stool') return { at: { x: mid(at.x, w / 2 - 22), y: 0 } };
     // The nearest edge; the one they're on keeps them a little longer.
@@ -192,26 +248,42 @@ function grip(prop: Item, who: Item, pose: Pose, at: Vec2): { take: number; hold
  */
 export function dragToProp(who: Item, pose: Pose, pos: Vec2, all: readonly Item[]): Partial<Item> | null {
   if (who.kind !== 'person') return null;
-  let best: { prop: Item; at: Vec2; rank: number } | null = null;
+  let best: { prop: Item; at: Vec2; rank: number; as: Pose } | null = null;
   for (const prop of all) {
-    const h = holds(prop, pose);
-    if (!h || carried(prop, who, all)) continue;
-    const at = rotate({ x: pos.x - prop.pos.x, y: pos.y - prop.pos.y }, -prop.rotationDeg);
     const { w, d } = itemLook(prop);
+    let at = local(prop, pos);
+    const car = holderOf(prop)?.seat === 'car';
+    // Whoever is put into a car, not on its bonnet or boot, sits down in it.
+    const as = car && pose === 'standing' && Math.abs(at.y) < d * 0.32 ? 'seated' : pose;
+    const h = holds(prop, as);
+    if (!h || carried(prop, who, all)) continue;
     const out = Math.hypot(Math.max(0, Math.abs(at.x) - w / 2), Math.max(0, Math.abs(at.y) - d / 2));
     const mine = who.onProp?.to === prop.id;
-    const { take, hold } = grip(prop, who, pose, at);
+    const { take, hold } = grip(prop, who, as, at);
     if (out > (mine ? hold : take)) continue;
+    if (car) {
+      const place = carPlace(prop, who, at, all);
+      if (!place) continue;
+      at = place;
+    }
     // Not through a headboard.
     if (!mine && pose !== 'standing' && h.soft && at.y < -d / 2) continue;
     // Seats before tables for someone sitting; then what they're over; then what they're on.
     const rank = out + (pose === 'seated' && !h.seat ? 1 : 0) - (mine && !out ? 0.5 : 0);
-    if (!best || rank < best.rank) best = { prop, at, rank };
+    if (!best || rank < best.rank) best = { prop, at, rank, as };
   }
   if (!best) return who.onProp ? { pos, onProp: undefined } : null;
   const { prop } = best;
+  pose = best.as;
   const was = who.onProp?.to === prop.id && who.pose === pose ? who.onProp : undefined;
   const to = spot(prop, pose, best.at, was?.side);
+  if (holderOf(prop)!.seat === 'car') {
+    const { w, d } = itemLook(prop);
+    if (inBack(to.at, d)) {
+      const beside = all.filter((i) => i.id !== who.id && i.onProp?.to === prop.id && inBack(i.onProp.at, d)).map((i) => i.onProp!.at.x);
+      to.at.x = moveOver([to.at.x, ...beside], w, d)[0]!;
+    }
+  }
   // Their own turn is kept while they slide about; round a corner they face the new way.
   const stays = was && was.side === to.side;
   const onProp: On = { to: prop.id, at: to.at, deg: prop.rotationDeg, ...(to.side === undefined ? {} : { side: to.side }) };
@@ -224,7 +296,7 @@ export function takePose(who: Item, pose: Pose, all: readonly Item[]): Partial<I
   // From one side to the other they only turn over.
   if (prop && isLying(who) && isLying({ pose }) && holderOf(prop)?.seat !== 'sofa') return { pose };
   const there = who.attachedTo ? null : dragToProp(who, pose, who.pos, all);
-  if (there?.onProp) return there;
+  if (there?.onProp && there.pose === pose) return there;
   return { pose, ...(who.onProp ? offProp(who, all) : {}) };
 }
 
@@ -284,6 +356,14 @@ export function restep<T extends Doc>(before: T, after: T, moved: ReadonlySet<st
 export function settlePeople<T extends Doc>(s: T, aims: (i: Item) => boolean): T {
   if (!s.items.some((i) => i.onProp)) return s;
   const props = new Map([...s.setItems, ...s.items].map((i) => [i.id, i]));
+  // Along the back seat of each car.
+  const along = new Map<string, number>();
+  for (const car of props.values()) {
+    if (holderOf(car)?.seat !== 'car') continue;
+    const { w, d } = itemLook(car);
+    const row = s.items.filter((i) => i.onProp?.to === car.id && inBack(i.onProp.at, d));
+    if (row.length > 1 && row.length <= BACK_SEATS) moveOver(row.map((i) => i.onProp!.at.x), w, d).forEach((x, k) => along.set(row[k]!.id, x));
+  }
   let changed = false;
   const items = s.items.map((i) => {
     const on = i.onProp;
@@ -295,6 +375,7 @@ export function settlePeople<T extends Doc>(s: T, aims: (i: Item) => boolean): T
       return { ...i, onProp: undefined };
     }
     const now = spot(prop, pose, on.at, on.side);
+    if (along.has(i.id)) now.at.x = along.get(i.id)!;
     const pos = pointOn(prop, now.at);
     const turn = aims(i) ? 0 : prop.rotationDeg - on.deg;
     if (Math.abs(pos.x - i.pos.x) < 1e-6 && Math.abs(pos.y - i.pos.y) < 1e-6 && prop.rotationDeg === on.deg) return i;

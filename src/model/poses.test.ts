@@ -52,7 +52,7 @@ describe('getting onto props', () => {
   it.each([
     ['bed', 'standing seated lying'], ['single-bed', 'standing seated lying'], ['sofa', 'standing seated lying'], ['bench', 'standing seated lying'],
     ['table', 'standing seated lying'], ['desk', 'standing seated lying'], ['armchair', 'standing seated'], ['chair', 'standing seated'], ['round-table', 'standing seated'],
-    ['coffee-table', 'standing seated'], ['counter', 'standing seated'], ['office-chair', 'seated'], ['stool', 'seated'], ['car', 'seated'],
+    ['coffee-table', 'standing seated'], ['counter', 'standing seated'], ['office-chair', 'seated'], ['stool', 'seated'],
   ])('%s: %s', (what, poses) => {
     const can = (['standing', 'seated', 'lying'] as const).filter((p) => put(p, { x: 0, y: 0 }, [prop('X', what)]).onProp);
     expect(can.join(' ')).toBe(poses);
@@ -71,11 +71,55 @@ describe('getting onto props', () => {
     expect(wheel(put('seated', { x: 40, y: 10 }, [car]))).toBe(false);
   });
 
-  it('in a car they take the nearest of its four seats, facing forward', () => {
+  describe('in a car', () => {
     const car = prop('Car', 'car', 0, 0, 90);
-    expect(put('seated', { x: 30, y: -30 }, [car])).toMatchObject({ rotationDeg: 90, onProp: { to: 'Car', at: { x: -39.96 } } });
-    const s = buildScene3D(cam, [cam, car, put('seated', { x: 0, y: 30 }, [car])], []);
-    expect(s.people[0]!.seated).toMatchObject({ own: true, model: 'car-seat' });
+    /** Puts people in at these spots in the car's own frame, one after the other. */
+    const fill = (spots: [number, number][], pose: Pose = 'seated') => {
+      let all: Item[] = [car];
+      spots.forEach(([x, y], k) => {
+        const p = { ...who(pose), id: `P${k}` };
+        // The car points right: its right is down the plan.
+        const next = { ...p, ...dragToProp(p, pose, { x: -y, y: x }, all) } as Item;
+        all = settlePeople({ setItems: [], items: [...all, next] }, () => true).items;
+      });
+      return all.slice(1);
+    };
+    const xs = (people: Item[]) => people.map((p) => Math.round(p.onProp!.at.x));
+
+    it('they take the seats in front, facing forward, on the seats of the car', () => {
+      expect(put('seated', { x: 30, y: -30 }, [car])).toMatchObject({ rotationDeg: 90, onProp: { to: 'Car', at: { x: -39.96 } } });
+      const s = buildScene3D(cam, [cam, car, put('seated', { x: 0, y: 30 }, [car])], []);
+      expect(s.people[0]!.seated).toMatchObject({ own: false });
+      // Two can't share one: the second goes to the other seat, the third to the back.
+      const [a, b, c] = fill([[-40, -20], [-30, -20], [-30, -20]]);
+      expect([a!.onProp!.at.x < 0, b!.onProp!.at.x > 0, c!.onProp!.at.y]).toEqual([true, true, 72]);
+    });
+    it('someone put in on their feet sits down, but not on the bonnet; they stand up when told to', () => {
+      const [p] = fill([[10, 70]], 'standing');
+      expect(p).toMatchObject({ pose: 'seated', onProp: { to: 'Car' } });
+      expect(put('standing', { x: 190, y: 0 }, [car]).onProp).toBeUndefined();
+      const up = { ...p!, ...takePose(p!, 'standing', [car, p!]) };
+      expect(up.pose).toBe('standing');
+      expect(up.onProp).toBeUndefined();
+    });
+    it('one in the back sits anywhere along it, exactly in the middle or behind the driver when close', () => {
+      expect(xs(fill([[20, 70]]))).toEqual([20]);
+      expect(fill([[3, 70]])[0]!.onProp!.at.x).toBe(0);
+      expect(fill([[-38, 70]])[0]!.onProp!.at.x).toBeCloseTo(-39.96);
+      expect(xs(fill([[85, 70]]))).toEqual([50]);
+    });
+    it('three fit in the back, moving over for each other; a fourth takes a seat in front, and no one gets into a full car', () => {
+      expect(xs(fill([[-20, 70], [0, 70]]))).toEqual([-46, 0]);
+      for (const three of [[[0, 70], [0, 70], [0, 70]], [[-40, 70], [40, 70], [5, 70]], [[50, 70], [45, 70], [40, 70]]] as [number, number][][]) {
+        const at = xs(fill(three)).sort((a, b) => a - b);
+        expect(at[1]! - at[0]!).toBeGreaterThanOrEqual(45);
+        expect(at[2]! - at[1]!).toBeGreaterThanOrEqual(45);
+        expect(Math.max(-at[0]!, at[2]!)).toBeLessThanOrEqual(50);
+      }
+      const all = fill([[-40, 70], [0, 70], [40, 70], [0, 70], [0, 70], [0, 70]]);
+      expect(all.filter((p) => p.onProp).length).toBe(5);
+      expect(all[5]!.onProp).toBeUndefined();
+    });
   });
   it('leaves a chair that is linked to them alone', () => {
     const mine: Item = { ...prop('Ch', 'chair'), attachedTo: { to: 'P', offset: { x: 0, y: 0 }, rotDeg: 0 } };

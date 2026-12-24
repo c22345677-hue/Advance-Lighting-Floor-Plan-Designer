@@ -75,13 +75,14 @@ export function carrier(item: Item, all: readonly Item[], pose: Pose): (pos: Vec
     if (!along.length) {
       const on = item.kind === 'person' ? dragToProp(now, now === item ? pose : (now.pose ?? pose), pos, all) : item.kind === 'light' && !rigOf(item) ? dragToPole(now, pos, all) : null;
       if (on) {
-        const patch = { ...on, pos: on.pos ?? pos };
+        // (Off a car they sat down in: back on their feet.)
+        const patch = { ...on, pos: on.pos ?? pos, ...(item.kind === 'person' && !(on as Partial<Item>).onProp ? { pose: item.pose } : {}) };
         now = { ...now, ...patch };
         return new Map([[item.id, patch]]);
       }
       if (now !== item) {
         // It was on something on the way: not any more.
-        const patch: Partial<Item> = item.kind === 'person' ? { pos, onProp: undefined, pose: now.pose, rotationDeg: now.rotationDeg } : { pos, light: { ...item.light, onPole: undefined } };
+        const patch: Partial<Item> = item.kind === 'person' ? { pos, onProp: undefined, pose: item.pose, rotationDeg: now.rotationDeg } : { pos, light: { ...item.light, onPole: undefined } };
         now = { ...now, ...patch };
         return new Map([[item.id, patch]]);
       }

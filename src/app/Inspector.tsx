@@ -194,7 +194,7 @@ export function Inspector(props: Props) {
               <p className="hint-text">They move and turn along with it. Drag them to another spot on it, or pull them well away to get off.</p>
             </>
           ) : (
-            <p className="hint-text">Drag them onto a bed, sofa, chair or table to get onto it in this pose.</p>
+            <p className="hint-text">Drag them onto a bed, sofa, chair or table to get onto it in this pose, or into a car to sit in it.</p>
           )}
           {!isLying(item) && item.onProp?.side === undefined && <FollowPerson
             label="Looking at"

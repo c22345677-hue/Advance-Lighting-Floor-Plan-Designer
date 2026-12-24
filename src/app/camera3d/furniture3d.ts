@@ -1,7 +1,7 @@
 // Models of the props in the library for the camera views, at the size they have on the plan.
 // Centimetres, the middle of the footprint on the floor at the origin, facing +z (up the plan
 // when not turned).
-import { WHEEL, wheelAt } from '../../model/poses';
+import { backSeat, WHEEL, wheelAt } from '../../model/poses';
 import { Kit, type Model, type Stuff } from './kit';
 import { limb, noise, rbox, sculpt, smax, smin, type P3 } from './sculpt';
 
@@ -96,14 +96,7 @@ export function propModel(o: PropSpec): Model | null {
       return k.done();
     }
     case 'car-seat':
-      // Low bucket seat, reclined back, headrest.
-      k.box('black', [0, 26, 0], [40, 14, 44], 2);
-      soft('upholstery', [0, 39.5, 2], [50, 14, 50]);
-      k.group([0, 44, -21], [-11, 0, 0], () => {
-        soft('upholstery', [0, 27, 0], [48, 60, 13], 3);
-        for (const s of [-1, 1]) k.rod('steel', [s * 6, 54, -1], [s * 6, 64, -1], 1.2);
-        soft('upholstery', [0, 68, 0], [26, 17, 9], 6);
-      });
+      bucketSeat(k, o.coarse);
       return k.done();
     case 'office-chair': {
       const seat = 48;
@@ -410,6 +403,34 @@ export function propModel(o: PropSpec): Model | null {
   }
 }
 
+/** How far a car seat is set back from who sits on it, cm. */
+const SEAT_BACK = 6;
+
+/** Low bucket seat, reclined back, headrest. */
+function bucketSeat(k: Kit, coarse: boolean) {
+  k.box('black', [0, 26, 0], [40, 14, 44], 2);
+  cushion(k, 'upholstery', [0, 39.5, 2], [50, 14, 50], coarse);
+  k.group([0, 44, -15.5], [-11, 0, 0], () => {
+    cushion(k, 'upholstery', [0, 27, 0], [48, 60, 13], coarse, 3);
+    for (const s of [-1, 1]) k.rod('steel', [s * 6, 54, -1], [s * 6, 64, -1], 1.2);
+    cushion(k, 'upholstery', [0, 68, 0], [26, 17, 9], coarse, 6);
+  });
+}
+
+/** The back seat: one cushion across for three, with three headrests. */
+function backBench(k: Kit, wide: number, room: number, coarse: boolean) {
+  k.box('black', [0, 26, 0], [wide - 8, 14, 44], 2);
+  cushion(k, 'upholstery', [0, 39.5, 2], [wide, 14, 50], coarse, 9);
+  k.group([0, 44, -15.5], [-11, 0, 0], () => {
+    cushion(k, 'upholstery', [0, 25, 0], [wide, 56, 13], coarse, 12);
+    for (const s of [-1, 0, 1])
+      k.group([s * room, 0, 0], [0, 0, 0], () => {
+        for (const t of [-1, 1]) k.rod('steel', [t * 6, 48, -1], [t * 6, 60, -1], 1.2);
+        cushion(k, 'upholstery', [0, 63, 0], [24, 15, 9], coarse, 6);
+      });
+  });
+}
+
 /** A saloon car, `d` long, facing +z. The windows are open, so the camera sees who's inside. */
 function carModel(k: Kit, w: number, d: number, coarse: boolean): Model {
   const L = d / 2;
@@ -467,6 +488,11 @@ function carModel(k: Kit, w: number, d: number, coarse: boolean): Model {
   k.box('black', [0, 44, L - 1.4], [w * 0.48, 15, 4], 2);
   k.box('white', [0, 34, L + 0.8], [50, 10, 0.6], 0.2);
   k.box('white', [0, 56, -L - 0.4], [50, 10, 0.8], 0.2);
+  // Two seats in front and one across the back; whoever sits a little forward of a seat's middle is on it.
+  const front = -wheelAt(w, d).x;
+  for (const s of [-1, 1]) k.group([s * front, 0, wheelAt(w, d).ahead - WHEEL.ahead - SEAT_BACK], [0, 0, 0], () => bucketSeat(k, coarse));
+  const rear = backSeat(w, d);
+  k.group([0, 0, -rear.back - SEAT_BACK], [0, 0, 0], () => backBench(k, w - 32, rear.room, coarse));
   // Dashboard, with the steering wheel on its column.
   k.box('black', [0, 83, L * 0.36], [w - 34, 14, 24], 5);
   const wheel = wheelAt(w, d);

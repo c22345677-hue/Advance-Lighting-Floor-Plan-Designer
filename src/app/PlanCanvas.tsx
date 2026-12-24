@@ -31,7 +31,7 @@ import { dragToPole } from '../model/goalPost';
 import { backdropOf, BAR_PAST_CM, barStands, isBackdrop } from '../model/backdrops';
 import { isRug, rugOf } from '../model/rugs';
 import { RugShape } from './RugShape';
-import { dragToProp, facePos, isLying, WHEEL, wheelAt } from '../model/poses';
+import { backSeat, dragToProp, facePos, isLying, movedOver, WHEEL, wheelAt } from '../model/poses';
 import { gripStands } from '../model/stands';
 import { ARM_BESIDE_CM, ARM_OUT_CM, flagCloth, flagName, flagPin, FLOPPY_LEAN_DEG } from '../model/blacks';
 import { armTo, rigOf, standPos, swingStand } from '../model/rig';
@@ -583,6 +583,8 @@ export function PlanCanvas(p: Props) {
   /** The same for someone being dragged, and the prop they're on (with how they're turned on it). */
   const onNow = useRef<Pick<Item, 'onProp' | 'pose' | 'rotationDeg'> | null>(null);
   const onSeen = useRef(false);
+  /** Others who have moved over on the back seat for the person being dragged. */
+  const overNow = useRef(new Set<string>());
   /** Selected items that move with `item` (doors and windows follow their walls instead). */
   const groupOf = (item: Item) => {
     // The selection (when the item is part of it), and everything attached to any of them.
@@ -946,10 +948,21 @@ export function PlanCanvas(p: Props) {
       if (item.kind === 'person') {
         if (altCopy.current || groupDrag.current.length) return null;
         const from = saved(item);
-        const patch = dragToProp({ ...from, ...onNow.current }, onNow.current?.pose ?? poseOf(from, actors), pos, all);
+        const patch = dragToProp({ ...from, ...onNow.current }, onNow.current?.pose ?? poseOf(from, actors), pos, all.map(saved));
         onNow.current = { onProp: patch?.onProp, pose: patch?.pose ?? from.pose, rotationDeg: patch?.rotationDeg ?? onNow.current?.rotationDeg ?? from.rotationDeg };
         if (!patch?.onProp && !onSeen.current) return null;
         onSeen.current = true;
+        // On the back seat of a car the others move over, and back when they leave.
+        const over = patch?.onProp ? movedOver({ ...from, ...patch }, all.map(saved)) : new Map<string, Vec2>();
+        for (const id of new Set([...overNow.current, ...over.keys()])) {
+          const other = savedById.get(id);
+          const at = over.get(id) ?? other?.pos;
+          if (!other || !at || (over.has(id) && !overNow.current.has(id) && at.x === other.pos.x && at.y === other.pos.y)) continue;
+          node(id)?.position(at);
+          follow(other, at);
+          if (over.has(id)) overNow.current.add(id);
+          else overNow.current.delete(id);
+        }
         return { rotationDeg: onNow.current.rotationDeg, onProp: undefined, ...patch };
       }
       if (item.kind !== 'light' || rigWhole.current || altCopy.current || groupDrag.current.length) return null;
@@ -965,6 +978,7 @@ export function PlanCanvas(p: Props) {
       const was = saved(item);
       onNow.current = was.onProp ? { onProp: was.onProp, pose: was.pose, rotationDeg: was.rotationDeg } : null;
       onSeen.current = !!was.onProp;
+      overNow.current.clear();
       rigWhole.current = whole;
       gestureOn.current = true;
       pickRemove.current = null;
@@ -2693,6 +2707,10 @@ function PropShape({ style, w, d, c }: { style: string; w: number; d: number; c:
         <>
           <Rect x={-hw} y={-hd} width={w} height={d} cornerRadius={w * 0.22} {...base} />
           <Rect x={-hw + w * 0.12} y={-hd + d * 0.22} width={w * 0.76} height={d * 0.14} cornerRadius={8} fill={c.grip} opacity={0.6} />
+          {[-1, 1].map((s) => (
+            <Rect key={s} x={s * wheelAt(w, d).x - 25} y={-(wheelAt(w, d).ahead - WHEEL.ahead) - 22} width={50} height={56} cornerRadius={9} fill={c.grip} opacity={0.28} />
+          ))}
+          <Rect x={-w / 2 + 16} y={backSeat(w, d).back - 22} width={w - 32} height={56} cornerRadius={9} fill={c.grip} opacity={0.28} />
           <Circle x={wheelAt(w, d).x} y={-wheelAt(w, d).ahead} radius={WHEEL.r} scaleY={0.55} stroke={c.grip} strokeWidth={3} opacity={0.8} />
           <Rect x={-hw + w * 0.14} y={hd - d * 0.24} width={w * 0.72} height={d * 0.1} cornerRadius={8} fill={c.grip} opacity={0.6} />
           <Rect x={-hw - 8} y={-hd + d * 0.3} width={10} height={14} cornerRadius={3} {...base} />
