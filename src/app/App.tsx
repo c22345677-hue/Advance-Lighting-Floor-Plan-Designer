@@ -349,7 +349,8 @@ export function App() {
       window.removeEventListener('pointercancel', onUp, true);
     };
   }, []);
-  const items = sceneItems(scene);
+  // (The same list for as long as nothing in it changed: panning the plan mustn't rebuild the camera views.)
+  const items = useMemo(() => sceneItems(scene), [scene]);
 
   // Everything can be picked to start with; a category narrows it down once the plan is busy.
   const [mode, setMode] = useState<EditMode>('all');

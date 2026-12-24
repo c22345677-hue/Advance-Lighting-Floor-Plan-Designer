@@ -335,6 +335,56 @@ function drawContact(n: Native, blobs: { c: Vec2; r: number }[]) {
 
 const NONE: LightSource[] = [];
 
+/** How far past the plan's edges the light is kept while the view moves, as a share of its size. */
+const KEEP_ROUND = 0.15;
+/** The light as drawn by `of` for a moving view: with the plan at `scale`, its origin at `x`, `y`. */
+interface Kept {
+  canvas: HTMLCanvasElement;
+  of: unknown;
+  scale: number;
+  x: number;
+  y: number;
+}
+type Paint = (n: Native, quick: boolean) => void;
+
+/** Where a kept picture goes on the plan as it's seen now, and how much larger. */
+function placeKept(n: Native, k: Kept) {
+  const t = n.getTransform();
+  const zoom = t.a / k.scale;
+  // (On whole pixels when only panned, so it stays as sharp as it was.)
+  const at = (v: number) => (zoom === 1 ? Math.round(v) : v);
+  return { zoom, x: at(t.e - k.x * zoom), y: at(t.f - k.y * zoom), w: k.canvas.width * zoom, h: k.canvas.height * zoom };
+}
+
+/** The kept picture if it still covers the plan as it's seen now, else a new one. */
+function keep(n: Native, was: Kept | null, paint: Paint): Kept | null {
+  const { width, height } = n.canvas;
+  if (was?.of === paint) {
+    const { zoom, x, y, w, h } = placeKept(n, was);
+    if (zoom > 0.8 && zoom < 1.25 && x <= 0 && y <= 0 && x + w >= width && y + h >= height) return was;
+  }
+  const t = n.getTransform();
+  const [dx, dy] = [Math.round(width * KEEP_ROUND), Math.round(height * KEEP_ROUND)];
+  const canvas = was?.canvas ?? document.createElement('canvas');
+  // (Setting its size clears it, too.)
+  canvas.width = width + 2 * dx;
+  canvas.height = height + 2 * dy;
+  const c = canvas.getContext('2d');
+  if (!c) return null;
+  c.setTransform(t.a, t.b, t.c, t.d, t.e + dx, t.f + dy);
+  paint(c, false);
+  return { canvas, of: paint, scale: t.a, x: t.e + dx, y: t.f + dy };
+}
+
+function lay(n: Native, k: Kept) {
+  const { x, y, w, h } = placeKept(n, k);
+  n.save();
+  n.setTransform(1, 0, 0, 1, 0, 0);
+  n.imageSmoothingEnabled = true;
+  n.drawImage(k.canvas, x, y, w, h);
+  n.restore();
+}
+
 /** Only drawn again when something about the light changed (`memo`, and a steady `draw`): it's the plan's costliest part. */
 export const LightLayer = memo(function LightLayer({
   items,
@@ -431,6 +481,7 @@ export const LightLayer = memo(function LightLayer({
         if (next !== v) moving = true;
         shown.current.set(id, next);
       }
+      kept.current = null;
       shapeRef.current?.getLayer()?.batchDraw();
       if (moving) ease.current = requestAnimationFrame(step);
     };
@@ -443,10 +494,35 @@ export const LightLayer = memo(function LightLayer({
   const speed = useRef({ at: 0, gap: 16, slow: false });
   /** How the plan last sat on screen, and what sharpens the drawing once it stays put. */
   const sight = useRef({ at: '', until: 0, timer: 0 });
-  useEffect(() => () => window.clearTimeout(sight.current.timer), []);
+  /** While the view pans or zooms the light itself stays the same: it's drawn once, a bit past the
+   *  edges, and moved along. At rest it's drawn right on the plan again. */
+  const kept = useRef<Kept | null>(null);
+  useEffect(
+    () => () => {
+      window.clearTimeout(sight.current.timer);
+      kept.current = null;
+    },
+    [],
+  );
+  const paint = useCallback(
+    (n: Native, quick: boolean) => {
+      RES = quick ? QUICK_RES : FULL_RES;
+      const throwOf = (id: string, fallback: number) => shown.current.get(id) ?? fallback;
+      // Each light's beam and shadows drawn at its eased length.
+      const eased = lights.map((l) => ({ ...l, source: { ...l.source, throwCm: throwOf(l.source.lightId, l.source.throwCm) } }));
+      if (showShadows) {
+        drawContact(n, blobs);
+        for (const l of eased) drawShadows(n, l);
+      }
+      // Beams over the shadows, each cut where its own light is blocked.
+      if (showBeams)
+        for (const b of beams)
+          drawBeamCut(n, { ...b, throwCm: throwOf(b.lightId, b.throwCm) }, showShadows ? eased.find((l) => l.source.lightId === b.lightId) : undefined);
+    },
+    [lights, blobs, beams, showShadows, showBeams],
+  );
   const draw = useCallback(
     (ctx: Konva.Context) => {
-      const v = speed.current;
       const now = performance.now();
       // Panning and zooming (not an export, which draws on a canvas of its own).
       const n = nativeOf(ctx);
@@ -460,12 +536,17 @@ export const LightLayer = memo(function LightLayer({
           window.clearTimeout(eye.timer);
           eye.timer = window.setTimeout(() => {
             eye.until = 0;
-            if (speed.current.slow) shapeRef.current?.getLayer()?.batchDraw();
+            shapeRef.current?.getLayer()?.batchDraw();
           }, 160);
         }
         eye.at = at;
       }
-      const busy = own && (moving || now < eye.until);
+      if (own && !moving && now < eye.until) {
+        const k = (kept.current = keep(n, kept.current, paint));
+        if (k) return lay(n, k);
+      }
+      const v = speed.current;
+      const busy = own && moving;
       if (own && !busy) Object.assign(v, { at: 0, gap: 16 });
       else if (busy) {
         if (v.at && now - v.at < 400) v.gap += (now - v.at - v.gap) * 0.4;
@@ -473,20 +554,9 @@ export const LightLayer = memo(function LightLayer({
         // Stays that way until it's let go, or it would flicker between the two.
         v.slow ||= v.gap > 26;
       }
-      RES = busy && v.slow ? QUICK_RES : FULL_RES;
-      const throwOf = (id: string, fallback: number) => shown.current.get(id) ?? fallback;
-      // Each light's beam and shadows drawn at its eased length.
-      const eased = lights.map((l) => ({ ...l, source: { ...l.source, throwCm: throwOf(l.source.lightId, l.source.throwCm) } }));
-      if (showShadows) {
-        drawContact(n, blobs);
-        for (const l of eased) drawShadows(n, l);
-      }
-      // Beams over the shadows, each cut where its own light is blocked.
-      if (showBeams)
-        for (const b of beams)
-          drawBeamCut(n, { ...b, throwCm: throwOf(b.lightId, b.throwCm) }, showShadows ? eased.find((l) => l.source.lightId === b.lightId) : undefined);
+      paint(n, busy && v.slow);
     },
-    [lights, blobs, beams, showShadows, showBeams, moving],
+    [paint, moving],
   );
 
   return <Shape ref={shapeRef} listening={false} perfectDrawEnabled={false} sceneFunc={draw} />;

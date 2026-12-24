@@ -279,7 +279,7 @@ export function PlanCanvas(p: Props) {
   /** Alt + drag: the originals, drawn in place while their copy is being dragged. */
   const [ghosts, setGhosts] = useState<Item[]>([]);
   const ghostOf = (i: Item): Item => ({ ...i, id: `${i.id}~original` });
-  const all = sceneItems(scene);
+  const all = useMemo(() => sceneItems(scene), [scene]);
   /** An item as saved, before the gesture under way changed it live. */
   const savedById = useMemo(() => new Map(sceneItems(p.savedScene ?? scene).map((i) => [i.id, i])), [p.savedScene, scene]);
   const saved = (i: Item): Item => savedById.get(i.id) ?? i;
@@ -532,11 +532,16 @@ export function PlanCanvas(p: Props) {
   };
 
   /** Where each name tag was nudged to (so it keeps its place while its item is dragged). */
-  // Name tags are measured in their own font: draw them again once it has loaded.
+  // Name tags are measured in their own font: measure and draw them again once it has loaded.
   const [, setFonts] = useState(false);
   useEffect(() => {
     let alive = true;
-    void fontsReady().then(() => alive && setFonts(true));
+    void fontsReady().then(() => {
+      if (!alive) return;
+      setFonts(true);
+      for (const t of stageRef.current?.find<Konva.Text>('Text') ?? []) t._setTextData();
+      stageRef.current?.batchDraw();
+    });
     return () => {
       alive = false;
     };

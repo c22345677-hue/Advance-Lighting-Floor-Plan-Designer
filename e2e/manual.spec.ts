@@ -23,14 +23,19 @@ test('a flight lands on the plan, and undo takes it back in the picture too', as
   const view = page.locator('.camera-window').first();
   const canvas = view.locator('canvas');
   const width = () => canvas.evaluate((c: HTMLCanvasElement) => c.width);
-  const pixels = () =>
-    canvas.evaluate((c: HTMLCanvasElement) => {
+  const pixels = async () => {
+    const shot = (await canvas.screenshot()).toString('base64');
+    return page.evaluate(async (png) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
       const small = document.createElement('canvas');
       [small.width, small.height] = [64, 36];
       const g = small.getContext('2d')!;
-      g.drawImage(c, 0, 0, 64, 36);
+      g.drawImage(img, 0, 0, 64, 36);
       return [...g.getImageData(0, 0, 64, 36).data];
-    });
+    }, shot);
+  };
   const apart = (a: number[], b: number[]) => a.reduce((n, v, k) => n + Math.abs(v - b[k]!), 0) / a.length;
   const camera = () =>
     page.evaluate(() => {

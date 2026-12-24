@@ -10,6 +10,8 @@ export interface Stand {
 }
 export interface Rigid {
   key: string;
+  /** Lights: how far they're tilted, thousandths (the sine of it). Not in the key: see the viewer. */
+  tilt?: number;
   at: Stand;
 }
 
@@ -34,7 +36,7 @@ export function shift(was: Stand, now: Stand): { by: Vec2; deg: number } {
 /** Everything in the scene but the cameras, by the name of its piece in the viewer. */
 export function rigids(d: Scene3D): Map<string, Rigid> {
   const out = new Map<string, Rigid>();
-  const put = (name: string, at: Stand, look: unknown) => out.set(name, { key: JSON.stringify(look), at });
+  const put = (name: string, at: Stand, look: unknown, tilt?: number) => out.set(name, { key: JSON.stringify(look), at, tilt });
   d.solids.forEach((s, k) => {
     if (s.unseen) return;
     const at = s.model ? { pos: s.model.pos, deg: s.model.rotationDeg } : { pos: s.points[0]!, deg: 0 };
@@ -55,10 +57,9 @@ export function rigids(d: Scene3D): Map<string, Rigid> {
     const at = { pos: l.body.pos, deg: (Math.atan2(l.dir[0], -l.dir[1]) * 180) / Math.PI };
     put(`light ${l.id}`, at, [
       l.heightCm,
-      Math.round(l.dir[2] * 1000),
       l.rgb,
       { ...l.body, pos: 0, rotationDeg: 0, rig: rig && { ...rig, stand: from(rig.stand, at) }, poleDeg: poleDeg === undefined ? 0 : Math.round((((poleDeg - at.deg) % 360) + 360) * 10) % 3600 },
-    ]);
+    ], Math.round(l.dir[2] * 1000));
   }
   return out;
 }

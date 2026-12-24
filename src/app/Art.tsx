@@ -75,14 +75,19 @@ export const Art = memo(
   function Art({ item, actors, colors, muted, tone, scale }: Props) {
     const outer = useRef<Konva.Group>(null);
     const key = keyOf(item);
+    // The zoom the picture was made at: until there's a new one it grows and shrinks with the plan.
+    const at = useRef(scale);
     const bake = useRef(() => {});
     bake.current = () => {
       const g = outer.current;
       if (!g?.getLayer()) return;
+      g.clearCache();
+      at.current = scale;
+      g.scale({ x: 1 / scale, y: 1 / scale });
+      g.getChildren()[0]?.scale({ x: scale, y: scale });
       const box = g.getClientRect({ skipTransform: true });
       const across = Math.max(box.width, box.height);
       const ratio = Math.min(Konva.pixelRatio * OVER, MOST / Math.max(1, across));
-      g.clearCache();
       // Zoomed far in, a picture would be huge or blurred: the shapes are drawn instead.
       if (across >= 1 && ratio >= Konva.pixelRatio) g.cache({ pixelRatio: ratio });
       g.getLayer()?.batchDraw();
@@ -104,8 +109,8 @@ export const Art = memo(
     }, []);
     // The picture is made in screen dots, so lines of a fixed width on screen keep it.
     return (
-      <Group ref={outer} scaleX={1 / scale} scaleY={1 / scale}>
-        <Group scaleX={scale} scaleY={scale}>
+      <Group ref={outer} scaleX={1 / at.current} scaleY={1 / at.current}>
+        <Group scaleX={at.current} scaleY={at.current}>
           <ItemShape item={item} actors={actors} colors={colors} muted={muted} tone={tone} />
         </Group>
       </Group>

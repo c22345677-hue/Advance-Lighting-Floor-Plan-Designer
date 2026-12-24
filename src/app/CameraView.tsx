@@ -376,10 +376,10 @@ function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: 
   const [falseColor, setFalseColor] = useState(false);
   const [keeping, setKeeping] = useState(false);
   const still = async () => {
-    // People and gear may still be loading: the still waits for them.
+    // The view, people and gear may still be loading: the still waits for them.
     setKeeping(true);
     const until = Date.now() + 8000;
-    while (Date.now() < until && shown.current && !shown.current.settled) await new Promise((r) => setTimeout(r, 100));
+    while (Date.now() < until && !shown.current?.settled) await new Promise((r) => setTimeout(r, 100));
     const v = shown.current;
     let picture: HTMLCanvasElement | null = null;
     try {

@@ -61,6 +61,7 @@ import { rigids, shift, type Stand } from './rigid';
 import { hairMaterial } from './hairMaterial';
 import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
+import { Frustum } from '@babylonjs/core/Maths/math.frustum';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { backdropFrame, boardStand, cStand, fixtureModel, dollyModel, flagStand, frameModel, goalPost, gripHead, pipeClamp, sandbag, standModel } from './gear3d';
 import { cameraModel } from './cameraGear';
@@ -215,6 +216,10 @@ const hazeShader = () => {
       float span = atan((reach.y - near) / gap) - from;
       float n = clamp(ceil(steps * span / whole), 4.0, steps);
       float sum = 0.0;
+      // (Where a point of the ray is in the beam's depth map: a straight line.)
+      vec4 qa = lvp[${k}] * vec4(camPos, 1.0);
+      vec4 qb = lvp[${k}] * vec4(rd, 0.0);
+      bool doors = any(lessThan(ldoor[${k}], vec4(8.0)));
       for (int s = 0; s < 64; s++) {
         if (float(s) >= n) break;
         float t = near + gap * tan(from + span * (float(s) + jitter) / n);
@@ -224,7 +229,7 @@ const hazeShader = () => {
         float seen = lcone[${k}].x < -1.5 ? 1.0 : smoothstep(lcone[${k}].x, lcone[${k}].y, dot(l, ldir[${k}]));
         if (seen > 0.0) {
           if (lshadow[${k}] > 0.5) {
-            vec4 q = lvp[${k}] * vec4(lp[${k}] + L, 1.0);
+            vec4 q = qa + qb * t;
             if (q.w > 0.0) {
               vec2 uv = q.xy / q.w * 0.5 + 0.5;
               if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
@@ -232,8 +237,10 @@ const hazeShader = () => {
                 seen *= d < sd + 0.06 ? 1.0 : 0.0;
               }
               // Barn doors: nothing gets past them.
-              vec4 cut = smoothstep(vec4(-0.02), vec4(0.02), vec4(ldoor[${k}].x - q.y / q.w, ldoor[${k}].y - q.x / q.w, ldoor[${k}].z + q.y / q.w, ldoor[${k}].w + q.x / q.w));
-              seen *= cut.x * cut.y * cut.z * cut.w;
+              if (doors) {
+                vec4 cut = smoothstep(vec4(-0.02), vec4(0.02), vec4(ldoor[${k}].x - q.y / q.w, ldoor[${k}].y - q.x / q.w, ldoor[${k}].z + q.y / q.w, ldoor[${k}].w + q.x / q.w));
+                seen *= cut.x * cut.y * cut.z * cut.w;
+              }
             }
           }
           float g = 1.0 + G * G + 2.0 * G * dot(l, rd);
@@ -347,6 +354,8 @@ interface Piece {
   now: Stand | null;
   /** People: how finely sculpted. */
   grain?: number;
+  /** Lights: the tilt they were made with. */
+  tilt?: number;
   root: TransformNode;
   /** What stops light, what's only seen, and people's skin and clothes. */
   solids: Mesh[];
@@ -425,7 +434,9 @@ export class CameraViewer {
     private canvas: HTMLCanvasElement,
     private q: Quality,
   ) {
-    this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: false, powerPreference: 'high-performance' }, false);
+    // (The page's own canvas only ever gets the finished picture, so it needs no edge smoothing, depth
+    // or keeping of its own: `scene` below has those.)
+    this.engine = new Engine(canvas, false, { preserveDrawingBuffer: false, stencil: false, depth: false, powerPreference: 'high-performance' }, false);
     this.engine.setHardwareScalingLevel(1 / this.sharpest());
     trueSoftShadows();
     cutShine();
@@ -456,6 +467,8 @@ export class CameraViewer {
     // Depth of the scene from the camera (for the haze), at the haze's resolution.
     this.camDepthMat = this.depthMaterial('camDepth');
     this.camDepth = this.depthTarget('camDepthRT', this.hazeSize());
+    // Only what the camera can see.
+    this.camDepth.getCustomRenderList = (_, all) => (all as Mesh[] | null)?.filter((m) => m.isEnabled() && m.isInFrustum(this.camSees)) ?? null;
     const pass = new PassPostProcess('scene', 1, this.camera);
     pass.samples = Math.min(q.samples, this.engine.getCaps().maxMSAASamples ?? 1);
     Effect.ShadersStore.lfpdHazeFragmentShader = hazeShader();
@@ -481,7 +494,7 @@ export class CameraViewer {
     }
     // Kept shadow maps are gone after the graphics chip was reset: draw them again.
     this.engine.onContextRestoredObservable.add(() => {
-      this.holdShadows(false);
+      this.staleShadows(true);
       this.dirty = true;
     });
     this.engine.runRenderLoop(() => {
@@ -489,13 +502,14 @@ export class CameraViewer {
       this.pace();
       const since = performance.now() - this.drawn;
       // Exposure easing over needs no more than some 30 pictures a second, a view scrolled out of sight only a few.
-      if (!this.dirty && (!this.glided || since < 28) && this.scene.isReady()) return;
+      if (!this.dirty && (!this.glided || since < 28)) return;
       if (!this.inSight && since < 400) return;
       this.drawn = performance.now();
       this.glided = false;
       this.scene.render();
       this.ready = this.scene.isReady();
       this.dirty = !this.ready;
+      if (this.ready) this.staleShadows(false);
       if (this.gone.length && (this.ready || this.gone.length > 60)) this.clear();
     });
   }
@@ -628,6 +642,7 @@ export class CameraViewer {
       this.flown = null;
       if (this.planned) this.show(this.planned);
     }, 700);
+    this.own = '';
     this.desc = { ...this.desc, camera: { ...this.desc.camera, ...at } };
     this.movedAt = performance.now();
     this.placeCamera(this.desc);
@@ -831,7 +846,6 @@ export class CameraViewer {
       if (p?.look === r.key) this.stand(p, r.at);
     }
     for (const p of d.props) this.standCamera(p);
-    this.holdShadows(this.ready);
     this.dirty = true;
   }
   private standCamera(p: Gear3D): boolean {
@@ -1283,11 +1297,13 @@ export class CameraViewer {
     let moved = false;
     for (const p of d.props) if (this.standCamera(p)) moved = true;
     // Another camera in the picture casts a shadow; this one moving changes none.
-    this.holdShadows(!moved && this.scene.isReady());
+    if (moved) this.staleShadows(true);
     this.expose(d);
     const own = JSON.stringify([d.camera, d.settings]);
-    if (own !== this.own || !moved) {
-      if (this.own && JSON.stringify(d.camera) !== this.stood) this.movedAt = performance.now();
+    if (own === this.own && !moved) {
+      // Nothing new to see.
+    } else if (own !== this.own) {
+      if (this.stood && JSON.stringify(d.camera) !== this.stood) this.movedAt = performance.now();
       this.stood = JSON.stringify(d.camera);
       this.own = own;
       this.placeCamera(d);
@@ -1321,15 +1337,14 @@ export class CameraViewer {
     return !!this.desc?.people.some((p) => this.lastLook.get(p.id)?.look.grain !== this.grain(p));
   }
 
-  /** While only the camera moves, the lights' shadow maps are kept instead of drawn every frame. */
-  private holdShadows(hold: boolean) {
+  /** All the lights' shadow maps have to be drawn again, or are up to date and kept as they are. */
+  private staleShadows(stale: boolean) {
     for (const e of this.lights.values()) {
       const map = e.shadow?.getShadowMap();
-      if (map) redraw(map, !hold);
+      if (map) redraw(map, stale);
     }
-    for (const b of this.beams) redraw(b.rtt, !hold);
+    for (const b of this.beams) redraw(b.rtt, stale);
   }
-
 
   /** The light the picture is exposed for and the light metered, lux, as they show right now. */
   private meter: { lux: number; key: number } | null = null;
@@ -1394,6 +1409,7 @@ export class CameraViewer {
     clearTimeout(this.later);
     this.later = undefined;
     this.desc = d;
+    this.own = '';
     this.expose(d);
     const scene = this.scene;
     this.pending = false;
@@ -1413,7 +1429,6 @@ export class CameraViewer {
       m.parent = this.piece!.root;
       m.receiveShadows = receive;
       m.isPickable = false;
-      m.alwaysSelectAsActiveMesh = true;
       if (solid) this.piece!.solids.push(m);
       return m;
     };
@@ -1439,16 +1454,17 @@ export class CameraViewer {
       keep(`rug ${r.id}`, (root) => this.rug(r, w, l, 1.2 + k * 0.4, root, loose));
     });
     for (const b of d.backdrops) keep(`backdrop ${b.id}`, (root) => this.backdrop(b, root, solid, loose));
-    let regrain = false;
+    // On the move, what would only look slightly different isn't made again: that follows at rest.
+    const moving = performance.now() - this.movedAt < 250;
+    let unfinished = false;
     for (const p of d.people) {
       const st = p.seated;
-      // On the move nobody is sculpted finer or coarser: that follows at rest.
       const name = `person ${p.id}`;
       const look = all3d.get(name)!.key;
       const had = this.pieces.get(name);
       const best = this.grain(p);
-      const grain = had?.key && had.look === look && had.grain && performance.now() - this.movedAt < 250 ? had.grain : best;
-      regrain ||= grain !== best;
+      const grain = had?.key && had.look === look && had.grain && moving ? had.grain : best;
+      unfinished ||= grain !== best;
       keep(name, (root) => this.person(p, add, root), `${look} ${grain}`).grain = grain;
       if (st?.own)
         keep(`seat ${p.id}`, (root) => {
@@ -1481,7 +1497,14 @@ export class CameraViewer {
       const e = this.lightFor(l, k < this.q.shadowLights);
       const c = new Color3(l.rgb[0] / 255, l.rgb[1] / 255, l.rgb[2] / 255);
       // The fixture itself, its face bright, but not so bright that a coloured light burns to white.
-      if (l.body) keep(`light ${l.id}`, (root) => this.fixture(l, l.body!, () => ({ c, k: (1.8 * this.meter!.key) / EXPOSURE_K }), root, loose));
+      if (l.body) {
+        const name = `light ${l.id}`;
+        const { key, tilt } = all3d.get(name)!;
+        const had = this.pieces.get(name);
+        const as = moving && had?.look === key && Math.abs(had.tilt! - tilt!) < 40 ? had.tilt! : tilt!;
+        unfinished ||= as !== tilt;
+        keep(name, (root) => this.fixture(l, l.body!, () => ({ c, k: (1.8 * this.meter!.key) / EXPOSURE_K }), root, loose), `${key} ${as}`).tilt = as;
+      }
       e.light.position = W(l.pos, l.heightCm);
       if (e.light instanceof SpotLight) e.light.direction = new Vector3(l.dir[0], l.dir[2], -l.dir[1]);
       e.light.diffuse = c;
@@ -1517,7 +1540,7 @@ export class CameraViewer {
       if (!map) continue;
       const now = `${casts}|${JSON.stringify([l.pos, l.heightCm, l.dir, l.coneDeg])}`;
       if (e.drawn !== now) map.renderList = [...solids];
-      redraw(map, e.drawn !== now || !this.ready);
+      if (e.drawn !== now || !this.ready) redraw(map, true);
       e.drawn = now;
     }
     // From the camera people have to be exactly as seen, or the haze would leave an outline.
@@ -1529,7 +1552,7 @@ export class CameraViewer {
     this.showMarks(true);
     this.placeCamera(d);
     this.dirty = true;
-    if (regrain)
+    if (unfinished)
       this.later = setTimeout(() => {
         this.later = undefined;
         if (this.desc) this.update(this.desc);
@@ -1654,7 +1677,7 @@ export class CameraViewer {
         b.rtt.renderList = [...solids];
         for (const m of solids) b.rtt.setMaterialForRendering(m, b.mat);
       }
-      redraw(b.rtt, b.drawn !== now || !this.ready);
+      if (b.drawn !== now || !this.ready) redraw(b.rtt, true);
       Object.assign(b, { vp, light: l, pos, dir, drawn: now });
     });
   }
@@ -1677,9 +1700,12 @@ export class CameraViewer {
     this.camDepthMat.setVector3('eye', pos);
     this.camDepthMat.setFloat('far', FAR);
     this.camVP = vp;
+    this.camSees = Frustum.GetPlanes(vp);
   }
 
   private camVP = Matrix.Identity();
+  /** The edges of what's in the picture. */
+  private camSees = Frustum.GetPlanes(Matrix.Identity());
 
   private applyHaze(e: Effect) {
     const d = this.desc;
@@ -1784,10 +1810,11 @@ export class CameraViewer {
   }
 }
 
-/** Draws a map anew with every picture, or keeps it (after once more: Babylon starts over when told). */
+const stale = new WeakMap<RenderTargetTexture, boolean>();
+/** Draws a map anew with every picture, or keeps it. (Babylon's own way to keep one draws it once more first.) */
 function redraw(map: RenderTargetTexture, again: boolean) {
-  const rate = again ? RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME : RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
-  if (map.refreshRate !== rate) map.refreshRate = rate;
+  if (!stale.has(map)) map._shouldRender = () => stale.get(map)!;
+  stale.set(map, again);
 }
 
 /** How soft a light is, 0 (a bare bulb, a fresnel) to 1 (a big softbox, a bounce off a 4×4). */
