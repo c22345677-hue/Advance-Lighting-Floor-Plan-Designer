@@ -3,6 +3,7 @@
 // a little stylised, as in an animated film: big clear eyes, clean shapes and plain colours, and
 // clothes that hang and fold. About 1.78 m tall, facing +z, feet on the floor at y = 0. All
 // measures here are centimetres; what comes out is metres.
+import { WHEEL } from '../../model/poses';
 import { ball, ell, limb, noise, rbox, relax, sculpt, smax, smin, type Bounds, type Geometry, type P3 } from './sculpt';
 import { combed, flowOf, KNOT, type HairStyle } from './hair';
 
@@ -22,6 +23,8 @@ export interface Look {
   seatCm?: number;
   /** Sitting up on a hard edge: thighs level, feet off the floor. */
   hang?: boolean;
+  /** Both hands on the steering wheel of a car. */
+  wheel?: boolean;
   /** Lying on their back, or on a side, propped on an elbow, facing right or left of their head. */
   lie?: 'back' | 'right' | 'left';
   /** How large the triangles are: 1 for a close-up, up to 3 for someone far off. */
@@ -387,8 +390,9 @@ function eyeball(tone: RGB, side: number): Geometry {
 // their left hand), the thumb on +z.
 
 /** `flat`: resting on something; `bent`: at an angle to the arm, so it ends at the wrist. */
-function handSdf(flat: boolean, bent = false) {
-  const curl = flat ? 0.12 : 0.42;
+function handSdf(flat: boolean, bent = false, grip = false) {
+  const curl = grip ? 1 : flat ? 0.12 : 0.42;
+  const thumb: [P3, P3] = grip ? [[-2.2, -7.8, 5.6], [-3, -9.6, 7.5]] : [[-1.5, -8.4, 4.7], [-1.9, -10.7, 4.8]];
   const fingers: [P3, P3, P3, P3, number][] = [];
   [
     [2.55, 7.6, 0.82],
@@ -396,7 +400,7 @@ function handSdf(flat: boolean, bent = false) {
     [-0.8, 7.8, 0.8],
     [-2.3, 6.1, 0.7],
   ].forEach(([z, len, r], k) => {
-    const c = curl * (1 + k * 0.12);
+    const c = curl * (grip ? 1 : 1 + k * 0.12);
     const base: P3 = [0, -8.9 + Math.abs(k - 1) * 0.35, z!];
     const fan = (1.2 - k) * 0.05;
     const next = (p: P3, l: number, a: number): P3 => [p[0] - Math.sin(a) * l, p[1] - Math.cos(a) * l, p[2] + fan * l];
@@ -411,8 +415,8 @@ function handSdf(flat: boolean, bent = false) {
     // Wrist and the heel of the thumb.
     let d = smin(palm, limb(x, y, z / 1.25, [0, bent ? 0 : 6, 0], [0, -1.5, 0], 2.35, 2.2), 2);
     d = smin(d, limb(x, y, z, [-0.3, -2.4, 2.1], [-1.1, -5.6, 3.9], 1.25, 1.05), 1.1);
-    d = smin(d, limb(x, y, z, [-1.1, -5.6, 3.9], [-1.5, -8.4, 4.7], 0.95, 0.88), 0.5);
-    d = smin(d, limb(x, y, z, [-1.5, -8.4, 4.7], [-1.9, -10.7, 4.8], 0.86, 0.66), 0.35);
+    d = smin(d, limb(x, y, z, [-1.1, -5.6, 3.9], thumb[0], 0.95, 0.88), 0.5);
+    d = smin(d, limb(x, y, z, thumb[0], thumb[1], 0.86, 0.66), 0.35);
     let fs = 99;
     for (const [a, b, c, e, r] of fingers) {
       if (Math.abs(z - a[2]) > 3) continue;
@@ -563,6 +567,22 @@ function sideArms(shoulder: P3): Arm[] {
   ].map((a) => ({ s: a.s, shoulder: flip(a.shoulder, a.s), elbow: flip(a.elbow, a.s), wrist: flip(a.wrist, a.s), fingers: flip(a.fingers, a.s), back: flip(a.back, a.s) }));
 }
 
+/** Arms of a driver: a hand either side of the wheel, a little above the middle, thumbs up along the rim. */
+function wheelArms(shoulder: P3): Arm[] {
+  const lean = (WHEEL.leanDeg * Math.PI) / 180;
+  const at = 0.2;
+  const out: P3 = [Math.cos(at), Math.sin(at) * Math.cos(lean), Math.sin(at) * Math.sin(lean)];
+  const rim = add([0, WHEEL.heightCm, WHEEL.ahead], out, WHEEL.r);
+  const fingers = norm([-0.35, -0.12, 0.93]);
+  const back = norm(add(out, fingers, -dot(out, fingers)));
+  // The rim lies across the palm, under the knuckles.
+  const wrist = add(add(rim, back, GRIP.deep), fingers, -GRIP.far);
+  const el = elbow(shoulder, wrist, 28.5, 26, [0.55, -1, 0]);
+  return [-1, 1].map((s) => ({ s, shoulder, elbow: el, wrist, fingers, back }));
+}
+/** Where a bar held in the hand runs: this far off the middle of the palm, and this far from the wrist, cm. */
+const GRIP = { deep: 2.9, far: 8.2 };
+
 function* uprightParts(o: Look): Generator<Part> {
   const F = o.female;
   const seated = o.seatCm !== undefined;
@@ -579,6 +599,8 @@ function* uprightParts(o: Look): Generator<Part> {
     flat ? [F ? 25 : 27.5, s > 0 ? 91 : 92.5, -7.6] : seated ? [F ? 11.5 : 12.5, hipY + 8.8, 27 + (s > 0 ? 2 : -1)] : [F ? 21 : 23.5, 88.5 + up, s > 0 ? 4 : 2.5];
   const arms: Arm[] = side
     ? sideArms(shoulder)
+    : o.wheel
+    ? wheelArms(shoulder)
     : [-1, 1].map((s) => {
         const w = wristAt(s);
         const e = elbow(shoulder, w, 28.5, 26, flat ? [1, 0, -0.35] : seated ? [0.75, 0, -0.6] : [0.35, 0, -1]);
@@ -748,7 +770,7 @@ function* uprightParts(o: Look): Generator<Part> {
   }
 
   // Hands, in line with the forearm (resting flat when they sit or lie).
-  const hand = sculpt(handSdf(seated || !!o.lie, side), [-6, -18.5, -5.2, 3.4, 4.5, 6.8], fine, F ? 0.0088 : 0.0098, (x, y, z, c) => {
+  const hand = sculpt(handSdf(seated || !!o.lie, side || o.wheel, o.wheel), [o.wheel ? -8.5 : -6, -18.5, -5.2, 3.4, 4.5, o.wheel ? 10.5 : 6.8], fine, F ? 0.0088 : 0.0098, (x, y, z, c) => {
     const knuckle = Math.exp(-(((y + 8.9) / 0.8) ** 2)) * step(0, 1, x);
     c[0] = o.skin[0] * (1 - knuckle * 0.06);
     c[1] = o.skin[1] * (1 - knuckle * 0.18);
@@ -854,7 +876,7 @@ export const onNeck = (g: Geometry, pose: Pick<Look, 'seatCm' | 'lie'>): Geometr
 };
 
 /** The pose, as a name for it. */
-export const poseKey = ({ seatCm, hang, lie }: Pick<Look, 'seatCm' | 'hang' | 'lie'>): string => `${seatCm ?? ''}${hang ? 'h' : ''}${lie ?? ''}`;
+export const poseKey = ({ seatCm, hang, wheel, lie }: Pick<Look, 'seatCm' | 'hang' | 'wheel' | 'lie'>): string => `${seatCm ?? ''}${hang ? 'h' : ''}${wheel ? 'w' : ''}${lie ?? ''}`;
 
 /** What each shape depends on, as a name for it. */
 export function shapeKeys(o: Look): [string, string] {
@@ -876,7 +898,7 @@ const HAIR = ['#1a1412', '#3a261a', '#5e3f28', '#8c6b45', '#241c19', '#6e3a22'].
 const IRIS = ['#4a2f1c', '#5a3d22', '#5f7d92', '#5e7050', '#3a2416'].map(lin);
 
 /** A lasting look for each person: the same id always gives the same face, hair and cut. */
-export function lookOf(id: string, female: boolean, pose: Pick<Look, 'seatCm' | 'hang' | 'lie'>, grain: number): Look {
+export function lookOf(id: string, female: boolean, pose: Pick<Look, 'seatCm' | 'hang' | 'wheel' | 'lie'>, grain: number): Look {
   const h = [...id].reduce((a, ch) => (Math.imul(a, 31) + ch.charCodeAt(0)) >>> 0, 7);
   const pick = <T>(list: readonly T[], shift: number): T => list[(Math.imul(h ^ (h >>> 15), 2654435761) >>> shift) % list.length]!;
   const skinAt = (Math.imul(h ^ (h >>> 15), 2654435761) >>> 3) % SKIN.length;

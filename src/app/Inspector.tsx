@@ -45,7 +45,7 @@ import { isGoalPost, offPole, poleCm, POLE_CM, POST_HEIGHT_CM, postHeightCm } fr
 import { BACKDROP_COLORS, BACKDROP_PATTERNS, backdropOf, backdropPicture, type BackdropPattern, BAR_HEIGHT_CM, CHROMA_BLUE, CHROMA_GREEN, isBackdrop, PAPER_CM, SWEEP_CM } from '../model/backdrops';
 import { isRug, RUG_COLORS, RUG_PATTERNS, rugOf, type RugPattern } from '../model/rugs';
 import { pictureCanvas, rugCanvas } from './RugShape';
-import { isLying, offProp, propUnder, takePose } from '../model/poses';
+import { atWheel, isLying, offProp, propUnder, takePose } from '../model/poses';
 import { gripStands, lightWeightKg, STAND_NAME, standKind } from '../model/stands';
 import { BlackPreview } from './BlackPreview';
 import { LightPreview } from './LightPreview';
@@ -166,6 +166,18 @@ export function Inspector(props: Props) {
                 {(['side-left', 'side-right'] as const).map((p) => (
                   <button key={p} id={`pose-${p}-way`} role="radio" aria-checked={pose === p} onClick={() => pose !== p && onUpdate(takePose(item, p, sceneItems))}>
                     {p === 'side-left' ? 'Left' : 'Right'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {atWheel(item, pose, sceneItems) && (
+            <div className="field">
+              <span className="field-label">Hands</span>
+              <div className="segmented" role="radiogroup" aria-label="Hands">
+                {([[undefined, 'Holding the wheel'], [true, 'In their lap']] as const).map(([off, name]) => (
+                  <button key={name} id={off ? 'hands-lap' : 'hands-wheel'} role="radio" aria-checked={!!item.handsOff === !!off} onClick={() => onUpdate({ handsOff: off })}>
+                    {name}
                   </button>
                 ))}
               </div>

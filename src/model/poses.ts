@@ -71,6 +71,28 @@ const holds = (prop: Item, pose: Pose): Holder | undefined => {
   return h.lie !== undefined && Math.max(w, d) >= LIE_CM ? h : undefined;
 };
 
+/** Front seats of a car, from its middle: how far to either side, and forward, for its size. */
+const carSeat = (w: number, d: number) => ({ x: w * 0.222, ahead: d * 0.045 });
+/** The steering wheel, in front of the left seat: how far ahead of who sits there, how high, how it leans, and the radius of its rim. */
+export const WHEEL = { ahead: 38, heightCm: 88, leanDeg: 24, r: 17.5 } as const;
+/** Where that is in a car of this size: right of its middle, and forward. */
+export const wheelAt = (w: number, d: number) => ({ x: -carSeat(w, d).x, ahead: carSeat(w, d).ahead + WHEEL.ahead });
+
+/** The driver's seat of the car `who` sits in, if they're in it and facing the wheel: where it is, which way it faces, how high. */
+export function atWheel(who: Item, pose: Pose, all: readonly Item[]): { pos: Vec2; rotationDeg: number; seatCm: number } | undefined {
+  if (who.kind !== 'person' || pose !== 'seated') return undefined;
+  for (const car of all) {
+    const h = car.hidden ? undefined : holderOf(car);
+    if (h?.seat !== 'car') continue;
+    const { w, d } = itemLook(car);
+    const { x, ahead } = carSeat(w, d);
+    const r = rotate({ x: -x, y: -ahead }, car.rotationDeg);
+    const pos = { x: car.pos.x + r.x, y: car.pos.y + r.y };
+    if (Math.hypot(who.pos.x - pos.x, who.pos.y - pos.y) < 12 && Math.abs(((who.rotationDeg - car.rotationDeg + 900) % 360) - 180) < 25) return { pos, rotationDeg: car.rotationDeg, seatCm: h.sit! };
+  }
+  return undefined;
+}
+
 type On = NonNullable<Item['onProp']>;
 
 const mid = (v: number, half: number) => Math.min(Math.max(half, 0), Math.max(-Math.max(half, 0), v));
@@ -90,7 +112,7 @@ function spot(prop: Item, pose: Pose, at: Vec2, side?: number): { at: Vec2; side
   if (pose === 'seated') {
     if (h.seat === 'chair') return { at: { x: 0, y: -5 } };
     // Front or back seat, on the left or the right.
-    if (h.seat === 'car') return { at: { x: (at.x < 0 ? -1 : 1) * w * 0.222, y: at.y < d * 0.06 ? -d * 0.045 : d * 0.16 } };
+    if (h.seat === 'car') return { at: { x: (at.x < 0 ? -1 : 1) * carSeat(w, d).x, y: at.y < d * 0.06 ? -carSeat(w, d).ahead : d * 0.16 } };
     if (h.seat === 'sofa') return { at: { x: mid(at.x, inner - 23), y: -2 } };
     if (h.seat === 'stool') return { at: { x: mid(at.x, w / 2 - 22), y: 0 } };
     // The nearest edge; the one they're on keeps them a little longer.

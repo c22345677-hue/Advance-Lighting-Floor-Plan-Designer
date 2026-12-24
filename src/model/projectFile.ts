@@ -68,6 +68,7 @@ function tidyItem(i: Item): Item | null {
   drop('sizeCm', isObject(it.sizeCm) && num(it.sizeCm.w) && num(it.sizeCm.d) && it.sizeCm.w > 0 && it.sizeCm.d > 0);
   drop('attachedTo', isObject(it.attachedTo) && isText(it.attachedTo.to) && isPoint(it.attachedTo.offset) && num(it.attachedTo.rotDeg));
   drop('pose', ['standing', 'seated', 'lying', 'side-left', 'side-right'].includes(it.pose as string));
+  drop('handsOff', it.handsOff === true);
   drop('onProp', isObject(it.onProp) && isText(it.onProp.to) && isPoint(it.onProp.at) && num(it.onProp.deg) && (it.onProp.side === undefined || [0, 1, 2, 3].includes(it.onProp.side)));
   drop('rug', isObject(it.rug));
   if (it.rug) it.rug = { pattern: RUG_PATTERNS.some(([p]) => p === it.rug!.pattern) ? it.rug.pattern : undefined, color: /^#[0-9a-f]{6}$/i.test(String(it.rug.color)) ? it.rug.color : undefined };

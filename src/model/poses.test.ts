@@ -57,6 +57,20 @@ describe('getting onto props', () => {
     const can = (['standing', 'seated', 'lying'] as const).filter((p) => put(p, { x: 0, y: 0 }, [prop('X', what)]).onProp);
     expect(can.join(' ')).toBe(poses);
   });
+  it('at the wheel of a car they hold it: in the driver’s seat only, facing forward, unless told not to', () => {
+    const car = prop('Car', 'car', 100, 50, 90);
+    const driver = put('seated', { x: 120, y: 10 }, [car]);
+    const wheel = (p: Item, all = [car]) => buildScene3D(cam, [cam, ...all, p], []).people[0]!.seated?.wheel ?? false;
+    expect(wheel(driver)).toBe(true);
+    expect(wheel({ ...driver, handsOff: true })).toBe(false);
+    expect(wheel({ ...driver, rotationDeg: driver.rotationDeg + 180 })).toBe(false);
+    expect(wheel({ ...driver, pose: 'standing' })).toBe(false);
+    expect(wheel(driver, [])).toBe(false);
+    // Beside the driver, and behind them.
+    expect(wheel(put('seated', { x: 120, y: 90 }, [car]))).toBe(false);
+    expect(wheel(put('seated', { x: 40, y: 10 }, [car]))).toBe(false);
+  });
+
   it('in a car they take the nearest of its four seats, facing forward', () => {
     const car = prop('Car', 'car', 0, 0, 90);
     expect(put('seated', { x: 30, y: -30 }, [car])).toMatchObject({ rotationDeg: 90, onProp: { to: 'Car', at: { x: -39.96 } } });

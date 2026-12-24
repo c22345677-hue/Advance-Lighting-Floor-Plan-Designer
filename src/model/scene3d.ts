@@ -25,7 +25,7 @@ import { lightSource, occluders, pointInPolygon } from './shadows';
 import { poseOf } from './project';
 import { type Backdrop, backdropOf, isBackdrop } from './backdrops';
 import { isRug, rugOf, type RugPattern } from './rugs';
-import { EYES_CM, facePos, holderOf, isLying, OWN_SEAT_CM, propUnder, restCm } from './poses';
+import { atWheel, EYES_CM, facePos, holderOf, isLying, OWN_SEAT_CM, propUnder, restCm } from './poses';
 import type { Actor, Item, Vec2 } from './types';
 import { DEFAULT_WALL_COLOR } from './walls';
 
@@ -91,7 +91,9 @@ export interface Person3D {
   /** Sitting: on the chair, sofa or stool from the plan they sit in, or on a chair of their own. */
   seated?: { seatCm: number; own: boolean; model: string;
     /** Up on a hard edge: the thighs stay level and the feet hang. */
-    hang?: boolean };
+    hang?: boolean;
+    /** Holding the steering wheel in front of them. */
+    wheel?: boolean };
   /** Lying on their back, or on a side with their face to the right or left of their head. */
   lying?: 'back' | 'right' | 'left';
   /** What they stand or lie on, cm off the floor. */
@@ -405,6 +407,12 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     if (pose !== 'seated') {
       const baseCm = restCm(i, pose, items) ?? 0;
       people.push({ ...who, ...(isLying(i) ? { lying: pose === 'lying' ? 'back' : pose === 'side-right' ? 'right' : 'left' } : {}), baseCm, face: facePos(i), eyesCm: baseCm + EYES_CM[pose] });
+      continue;
+    }
+    // At the wheel of a car, right where their hands reach it.
+    const drive = i.handsOff ? undefined : atWheel(i, pose, items);
+    if (drive) {
+      people.push({ ...who, pos: drive.pos, rotationDeg: drive.rotationDeg, seated: { seatCm: drive.seatCm, own: true, model: 'car-seat', wheel: true }, baseCm: 0, face: drive.pos, eyesCm: drive.seatCm + EYES_CM.seated });
       continue;
     }
     // On the prop that holds them, else on a seat that's right there (one each; a sofa takes more).

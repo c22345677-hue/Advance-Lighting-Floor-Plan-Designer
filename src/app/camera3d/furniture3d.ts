@@ -1,6 +1,7 @@
 // Models of the props in the library for the camera views, at the size they have on the plan.
 // Centimetres, the middle of the footprint on the floor at the origin, facing +z (up the plan
 // when not turned).
+import { WHEEL, wheelAt } from '../../model/poses';
 import { Kit, type Model, type Stuff } from './kit';
 import { limb, noise, rbox, sculpt, smax, smin, type P3 } from './sculpt';
 
@@ -414,7 +415,7 @@ function carModel(k: Kit, w: number, d: number, coarse: boolean): Model {
   const L = d / 2;
   const hw = w / 2;
   const wheels: P3[] = [[hw - 10, 33, L * 0.64], [hw - 10, 33, -L * 0.6]];
-  const tub = (x: number, y: number, z: number) => rbox(x, y - 82, z + L * 0.13, hw - 13, 58, L * 0.45, 9);
+  const tub = (x: number, y: number, z: number) => rbox(x, y - 82, z + L * 0.11, hw - 13, 58, L * 0.47, 9);
   const cabin = (x: number, y: number, z: number) => {
     const front = z + L * 0.13;
     const up = y - 88;
@@ -466,12 +467,19 @@ function carModel(k: Kit, w: number, d: number, coarse: boolean): Model {
   k.box('black', [0, 44, L - 1.4], [w * 0.48, 15, 4], 2);
   k.box('white', [0, 34, L + 0.8], [50, 10, 0.6], 0.2);
   k.box('white', [0, 56, -L - 0.4], [50, 10, 0.8], 0.2);
-  // Steering wheel and dashboard.
-  k.box('black', [0, 84, L * 0.27], [w - 34, 13, 24], 5);
-  k.group([-hw * 0.42, 92, L * 0.27 - 22], [-24, 0, 0], () => {
-    const ring = Array.from({ length: 11 }, (_, i) => [17.5 + Math.cos((i / 10) * Math.PI * 2) * 1.5, Math.sin((i / 10) * Math.PI * 2) * 1.5] as const).reverse();
-    k.turned('black', [0, 0, 0], ring, 36);
-    k.box('black', [0, 0, 1], [33, 4, 1.6], 0.6);
+  // Dashboard, with the steering wheel on its column.
+  k.box('black', [0, 83, L * 0.36], [w - 34, 14, 24], 5);
+  const wheel = wheelAt(w, d);
+  k.box('black', [wheel.x, 90, L * 0.36 + 1], [38, 9, 20], 4);
+  k.group([wheel.x, WHEEL.heightCm, wheel.ahead], [WHEEL.leanDeg, 0, 0], () => {
+    const ring = Array.from({ length: 13 }, (_, i) => [WHEEL.r + Math.cos((i / 12) * Math.PI * 2) * 1.5, Math.sin((i / 12) * Math.PI * 2) * 1.5] as const).reverse();
+    k.turned('black', [0, 0, 0], ring, 48);
+    // Pad in the middle, spokes to either side and down, and the column into the dashboard.
+    k.box('black', [0, -0.5, 1.5], [13, 11, 4.5], 2);
+    for (const s of [-1, 1]) k.box('black', [s * 11.5, 0, 1.6], [12, 3.2, 1.8], 0.7);
+    k.box('black', [0, -11.5, 1.6], [4, 12, 1.8], 0.7);
+    k.box('silver', [0, -0.5, -0.9], [3.4, 2.4, 0.5], 0.2);
+    k.rod('black', [0, 0, 3], [0, 0, 32], 7);
   });
   return k.done();
 }

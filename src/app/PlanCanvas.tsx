@@ -31,7 +31,7 @@ import { dragToPole } from '../model/goalPost';
 import { backdropOf, BAR_PAST_CM, barStands, isBackdrop } from '../model/backdrops';
 import { isRug, rugOf } from '../model/rugs';
 import { RugShape } from './RugShape';
-import { dragToProp, facePos, isLying } from '../model/poses';
+import { dragToProp, facePos, isLying, WHEEL, wheelAt } from '../model/poses';
 import { gripStands } from '../model/stands';
 import { ARM_BESIDE_CM, ARM_OUT_CM, flagCloth, flagName, flagPin, FLOPPY_LEAN_DEG } from '../model/blacks';
 import { armTo, rigOf, standPos, swingStand } from '../model/rig';
@@ -2693,6 +2693,7 @@ function PropShape({ style, w, d, c }: { style: string; w: number; d: number; c:
         <>
           <Rect x={-hw} y={-hd} width={w} height={d} cornerRadius={w * 0.22} {...base} />
           <Rect x={-hw + w * 0.12} y={-hd + d * 0.22} width={w * 0.76} height={d * 0.14} cornerRadius={8} fill={c.grip} opacity={0.6} />
+          <Circle x={wheelAt(w, d).x} y={-wheelAt(w, d).ahead} radius={WHEEL.r} scaleY={0.55} stroke={c.grip} strokeWidth={3} opacity={0.8} />
           <Rect x={-hw + w * 0.14} y={hd - d * 0.24} width={w * 0.72} height={d * 0.1} cornerRadius={8} fill={c.grip} opacity={0.6} />
           <Rect x={-hw - 8} y={-hd + d * 0.3} width={10} height={14} cornerRadius={3} {...base} />
           <Rect x={hw - 2} y={-hd + d * 0.3} width={10} height={14} cornerRadius={3} {...base} />

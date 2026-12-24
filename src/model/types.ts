@@ -103,6 +103,8 @@ export interface Item {
   actorId?: string;
   /** People: how they stand, sit or lie (unset: interviewees sit, everyone else stands). */
   pose?: Pose;
+  /** People at the wheel of a car: hands in their lap instead of on the wheel. */
+  handsOff?: boolean;
   /** Rugs: their pattern and main colour (see rugs.ts). */
   rug?: { pattern?: import('./rugs').RugPattern; color?: string };
   /** Backdrops (see backdrops.ts): pattern and colour, how far the paper runs out over the floor, or no paper at all. */
