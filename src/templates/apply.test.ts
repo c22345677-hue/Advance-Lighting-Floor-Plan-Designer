@@ -103,6 +103,7 @@ describe('template library', () => {
     const items = applyTemplate(getTemplate('car-interior')!, {}, { origin: { x: 0, y: 0 } }).shots[0]!.items;
     const people = items.filter((i) => i.kind === 'person');
     const panels = items.filter((i) => i.catalogId === 'generic.light.led-panel');
+    expect(items.filter((i) => i.kind === 'light')).toEqual(panels);
     expect(panels.map((l) => l.light!.aimActorId).sort()).toEqual(['@0', '@1']);
     for (const l of panels) {
       const who = people[Number(l.light!.aimActorId!.slice(1))]!;
@@ -111,6 +112,10 @@ describe('template library', () => {
       expect(l.pos.y).toBeLessThan(-225);
       expect(Math.abs(l.pos.x)).toBeLessThan(90);
     }
+    // The singles mirror each other.
+    const [b, c] = ['Cam B', 'Cam C'].map((n) => items.find((i) => i.label === n)!);
+    expect(c!.pos).toEqual({ x: -b!.pos.x, y: b!.pos.y });
+    expect(c!.camera!.focalMm).toBe(b!.camera!.focalMm);
   });
 
   it.each([60, 150, 400])('dialogue hangs its back light from a menace arm, the stand out of frame (%s cm apart)', (gap) => {
