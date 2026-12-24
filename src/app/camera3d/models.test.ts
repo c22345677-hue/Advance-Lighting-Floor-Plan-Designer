@@ -3,7 +3,7 @@ import { DOLLY_DECK_CM, HEAD_CM, HEAD_PROMPTER_CM, type DollyMount } from '../..
 import { STAND_SPECS, type StandKind } from '../../model/stands';
 import { describe, expect, it } from 'vitest';
 import { cameraModel } from './cameraGear';
-import { fixtureModel, dollyModel, flagStand, standModel, type FixtureSpec } from './gear3d';
+import { boomEnd, fixtureModel, dollyModel, flagStand, standModel, type FixtureSpec } from './gear3d';
 import { propModel } from './furniture3d';
 import { openingModel } from './openings3d';
 import { openingOf } from '../../model/openings';
@@ -114,6 +114,18 @@ describe('flags', () => {
     // The stand is off to the side only with its arm out.
     const x = span(parts.filter((p) => p.stuff === 'red').map((p) => p.geometry), 0);
     expect((x[0]! + x[1]!) / 2 - flagPin(c).x / 100 > 0.5).toBe(!!c.out);
+  });
+});
+
+describe('boom arms', () => {
+  it.each([0, 14])('the weight hangs under the pole, just in from its end (%s° down)', (fall) => {
+    const parts = boomEnd(fall);
+    for (const p of parts) check(p.geometry);
+    const orange = parts.filter((p) => p.stuff === 'orange').map((p) => p.geometry);
+    expect(span(orange, 1)[1]).toBeLessThan(0.08);
+    expect(span(orange, 1)[0]).toBeLessThan(-0.05);
+    // The pole goes on past it.
+    expect(span(orange, 2)[1]).toBeLessThan(-0.08);
   });
 });
 

@@ -11,7 +11,7 @@ import { Arc, Circle, Ellipse, Group, Line, Rect } from 'react-konva';
 import { lightColor } from '../model/color';
 import { doorsOf, isUprightTube, lightStyle, isDome, modSize, modifierFront, modifierReach, skirtDown } from '../model/emitter';
 import { itemLook, itemModifiers } from '../model/gear';
-import { rigOf } from '../model/rig';
+import { BOOM_WEIGHT_IN_CM, rigOf } from '../model/rig';
 
 export { lightStyle, modifierFront, modifierReach };
 import type { Item } from '../model/types';
@@ -452,7 +452,13 @@ export function RigShape({ item, c, muted = false }: { item: Item; c: CanvasColo
       })}
       <Line points={arm} stroke={L.metalLo} strokeWidth={long ? 6 : 4} lineCap="round" />
       <Line points={arm} stroke={L.metalHi} strokeWidth={long ? 2.4 : 1.5} lineCap="round" />
-      {long && <Rect x={end.x - 9} y={end.y - 9} width={18} height={18} cornerRadius={4} fill={L.shell} stroke={L.metalHi} strokeWidth={1} />}
+      {/* The counterweight is clamped under the pole, just in from its end. */}
+      {long && (
+        <Group x={end.x - u.x * BOOM_WEIGHT_IN_CM} y={end.y - u.y * BOOM_WEIGHT_IN_CM} rotation={rig.angleDeg}>
+          <Rect x={-7} y={-9.5} width={14} height={19} cornerRadius={3} fill={muted ? L.shell : '#f56a24'} stroke={L.metalLo} strokeWidth={1} />
+          <Line points={[0, -9.5, 0, 9.5]} stroke={L.metalLo} strokeWidth={4} />
+        </Group>
+      )}
       <Circle x={s.x} y={s.y} radius={6} fill={L.shell} stroke={L.metalHi} strokeWidth={1.5} />
     </>
   );

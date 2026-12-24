@@ -3,7 +3,7 @@
 // from us (+z) before we look at it from the side; metres, y up, left-handed like the models.
 import { clothHeights, clothSpan, type FlagCloth } from '../model/blacks';
 import { WALL_HEIGHT_CM, type Light3D } from '../model/scene3d';
-import { doorCorners, fixtureModel, flagStand, gripHead, pipeClamp, sandbag, standModel, type Doors } from './camera3d/gear3d';
+import { boomEnd, doorCorners, fixtureModel, flagStand, gripHead, pipeClamp, standModel, type Doors } from './camera3d/gear3d';
 import { Kit, type Model, type Stuff } from './camera3d/kit';
 import type { P3 } from './camera3d/sculpt';
 
@@ -77,9 +77,9 @@ interface Piece {
 }
 
 /** A stretch of pipe, metres. */
-const pipe = (a: P3, b: P3, thick: number): Model => {
+const pipe = (a: P3, b: P3, thick: number, stuff: Stuff = 'silver'): Model => {
   const k = new Kit();
-  k.rod('silver', a.map((v) => v * 100) as unknown as P3, b.map((v) => v * 100) as unknown as P3, thick);
+  k.rod(stuff, a.map((v) => v * 100) as unknown as P3, b.map((v) => v * 100) as unknown as P3, thick);
   return k.done();
 };
 
@@ -386,11 +386,12 @@ export class LightPreviewGl {
         // As in the camera view: the stand never gets shorter than a metre.
         const fall = -Math.max(0, Math.min(reach * rig.slope, up + top[1] - 1));
         const post = Math.round((up + top[1] + fall) * 100 - 4);
-        this.draw(this.model(`arm ${reach} ${fall} ${rig.tailCm}`, () => pipe([0, 0, 0], [0, fall * (1 + rig.tailCm / 100 / reach), reach + rig.tailCm / 100], rig.weight ? 4.2 : 1.8)), arm, look);
+        this.draw(this.model(`arm ${reach} ${fall} ${rig.tailCm}`, () => pipe([0, 0, 0], [0, fall * (1 + rig.tailCm / 100 / reach), reach + rig.tailCm / 100], rig.weight ? 4.2 : 1.8, rig.weight ? 'black' : 'silver')), arm, look);
         this.draw(this.model('grip', gripHead), mul(arm, spin(90)), look);
         this.draw(this.model('grip', gripHead), mul(mul(arm, move(0, fall, reach)), spin(90)), look);
         this.draw(this.model(`stand ${body.stand} ${post}`, () => standModel(post, body.stand ?? 'combo')), mul(arm, move(0, fall - 0.04 - post / 100, reach)), look);
-        if (rig.weight) this.draw(this.model('bag', sandbag), mul(arm, move(0, fall * (1 + rig.tailCm / 100 / reach), reach + rig.tailCm / 100)), look);
+        const low = Math.round((Math.atan2(-fall, reach) * 180) / Math.PI);
+        if (rig.weight) this.draw(this.model(`boom end ${low}`, () => boomEnd(low)), mul(arm, move(0, fall * (1 + rig.tailCm / 100 / reach), reach + rig.tailCm / 100)), look);
       }
     } else {
       if (f.hung) {

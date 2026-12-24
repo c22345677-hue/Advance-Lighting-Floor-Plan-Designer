@@ -6,6 +6,9 @@ import type { Item, Vec2 } from './types';
 export type RigType = 'c-arm' | 'boom' | 'menace';
 export type RigSide = 'left' | 'right' | 'behind';
 
+/** The middle of a long arm's counterweight, in from the end of its pole. */
+export const BOOM_WEIGHT_IN_CM = 22;
+
 export const RIGS: Record<RigType, { name: string; min: number; max: number; default: number; slope: number; tailCm: number }> = {
   // `slope`: how much the arm climbs to the light per cm of reach; `tailCm`: how far it sticks
   // out past the stand (the counterweight's end) at most.

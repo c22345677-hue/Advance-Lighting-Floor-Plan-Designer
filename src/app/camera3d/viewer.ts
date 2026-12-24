@@ -64,7 +64,7 @@ import type { Geometry } from './sculpt';
 import type { Model, Stuff } from './kit';
 import { Frustum } from '@babylonjs/core/Maths/math.frustum';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
-import { backdropFrame, boardStand, cStand, fixtureModel, dollyModel, flagStand, frameModel, goalPost, gripHead, lightMeter, pipeClamp, sandbag, standModel } from './gear3d';
+import { backdropFrame, boardStand, boomEnd, cStand, fixtureModel, dollyModel, flagStand, frameModel, goalPost, gripHead, lightMeter, pipeClamp, standModel } from './gear3d';
 import { cameraModel } from './cameraGear';
 import { CARD_TAIL, drawMeterCard, METER_CARD } from '../meterCard';
 import { propModel } from './furniture3d';
@@ -170,7 +170,7 @@ const STUFF: Record<Stuff, [string, number, number?]> = {
   bindGreen: ['#1f9a3e', 0.8],
   bindRed: ['#c8241f', 0.8],
   bindYellow: ['#eda816', 0.8],
-  orange: ['#e2551c', 0.4],
+  orange: ['#f56a24', 0.4],
 };
 
 /** Props whose real height isn't the height they block light to. */
@@ -1142,8 +1142,8 @@ export class CameraViewer {
     this.place(l.id, `stand ${kind} ${top}`, this.model(`stand ${kind} ${top}`, () => standModel(top, kind)), stand, add);
   }
 
-  /** An arm over a light: the stand off to one side, the grip head, the arm (with a sandbag on
-   *  the far end of long ones) and the short drop the light hangs from. `at`: the top of the
+  /** An arm over a light: the stand off to one side, the grip head, the arm (with a counterweight
+   *  near the far end of long ones) and the short drop the light hangs from. `at`: the top of the
    *  fixture's mount; `up`: how far above it the arm's end is, metres. */
   private arm(id: string, rig: NonNullable<NonNullable<Light3D['body']>['rig']>, kind: StandKind, at: Vector3, up: number, root: TransformNode, add: (m: Mesh) => void) {
     const tip = at.add(new Vector3(0, up, 0));
@@ -1157,7 +1157,7 @@ export class CameraViewer {
     // To the nearest 10 cm, so dragging the stand doesn't make a new one for every step.
     const pivot = new Vector3(foot.x, Math.max(1, Math.round((tip.y - drop) * 10) / 10), foot.z);
     const tail = pivot.add(out.scale(rig.tailCm / 100)).add(new Vector3(0, ((pivot.y - tip.y) / reach) * (rig.tailCm / 100), 0));
-    this.rod(`${id}-arm`, tail, tip, rig.weight ? 0.042 : 0.018, 'silver', add);
+    this.rod(`${id}-arm`, tail, tip, rig.weight ? 0.042 : 0.018, rig.weight ? 'black' : 'silver', add);
     this.rod(`${id}-drop`, at, tip.add(new Vector3(0, 0.03, 0)), 0.024, 'silver', add);
     const top = Math.round(pivot.y * 100 - 4);
     this.place(id, `stand ${kind} ${top}`, this.model(`stand ${kind} ${top}`, () => standModel(top, kind)), this.nodeAt(`${id}-stand`, foot, yaw, root), add);
@@ -1165,7 +1165,10 @@ export class CameraViewer {
     // The discs face sideways, the arm runs through between them.
     this.place(id, 'grip head', grip, this.nodeAt(`${id}-grip`, pivot, yaw + Math.PI / 2, root), add);
     this.place(id, 'grip head', grip, this.nodeAt(`${id}-knuckle`, tip, yaw + Math.PI / 2, root), add);
-    if (rig.weight) this.place(id, 'sandbag', this.model('sandbag', sandbag), this.nodeAt(`${id}-weight`, tail, yaw + Math.PI / 2, root), add);
+    if (rig.weight) {
+      const fall = Math.round((Math.atan2(tip.y - pivot.y, reach) * 180) / Math.PI);
+      this.place(id, `boom end ${fall}`, this.model(`boom end ${fall}`, () => boomEnd(fall)), this.nodeAt(`${id}-weight`, tail, yaw, root), add);
+    }
   }
 
   /** A prop from the library as a model; false when it has none. */

@@ -6,6 +6,7 @@ import type { StandKind } from '../../model/stands';
 import { ARM_BESIDE_CM, ARM_OUT_CM, FLOPPY_LEAN_DEG, flagPin, type FlagCloth } from '../../model/blacks';
 import { DOLLY_DECK_CM, type DollyMount } from '../../model/dolly';
 import type { LightStyle } from '../../model/emitter';
+import { BOOM_WEIGHT_IN_CM } from '../../model/rig';
 import type { ModifierType } from '../../catalog/schema';
 import { Kit, type Model, type Stuff } from './kit';
 import type { P3 } from './sculpt';
@@ -956,11 +957,63 @@ export function lightMeter(): Model {
   return k.done();
 }
 
-/** A sandbag or shot bag draped over its strap. */
-export function sandbag(): Model {
+/**
+ * The far end of a boom arm, the pole's end at the origin and out along +z, `fallDeg` below level:
+ * a cap on the pole and, just in from it, the counterweight: a small orange casting under the pole,
+ * which lies in a groove along its top, held by a plate over the pole and a lever.
+ */
+export function boomEnd(fallDeg: number): Model {
   const k = new Kit();
-  for (const s of [-1, 1]) k.ball('blue', [s * 7.5, -9, 0], [6.5, 10, 5], 16);
-  k.box('black', [0, 1, 0], [9, 0.8, 4], 0.3);
+  k.group([0, 0, 0], [fallDeg, 0, 0], () => {
+    k.rod('black', [0, 0, -2.2], [0, 0, 0.5], 4.7, 4.7, 28);
+    for (const r of [1.9, 1.2, 0.5]) k.rod('black', [0, 0, 0.5], [0, 0, 0.5 + (2.4 - r) * 0.12], r * 2, r * 2 - 0.3, 24);
+    k.group([0, 0, -BOOM_WEIGHT_IN_CM], [0, 0, 0], () => {
+      const p: number[] = [];
+      const n: number[] = [];
+      const idx: number[] = [];
+      // Flat faces, each given round its first corner, facing away from the middle of the block.
+      const face = (...q: P3[]) => {
+        const [o, a, b] = q as [P3, P3, P3];
+        const u = [a[0] - o[0], a[1] - o[1], a[2] - o[2]] as const;
+        const v = [b[0] - o[0], b[1] - o[1], b[2] - o[2]] as const;
+        const m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] as const;
+        const l = Math.hypot(...m);
+        const out = m[0] * o[0] + m[1] * (o[1] + 6.5) + m[2] * o[2] > 0 ? 1 : -1;
+        const base = p.length / 3;
+        for (const c of q) {
+          p.push(...c);
+          n.push((m[0] / l) * out, (m[1] / l) * out, (m[2] / l) * out);
+        }
+        for (let i = 1; i < q.length - 1; i++) idx.push(base, ...(out < 0 ? [base + i, base + i + 1] : [base + i + 1, base + i]));
+      };
+      // Half as wide and as long: at the belt round its middle, along the top, at the bottom.
+      const [bx, bz, y1, y0] = [7, 9.5, -5.9, -7.1];
+      const [tx, tz, ty] = [4.8, 6, 1];
+      const [fx, fz, fy] = [4.2, 5.6, -11.4];
+      const [gx, gy] = [3.2, -3.2];
+      const gz = tz + ((bz - tz) * (ty - gy)) / (ty - y1);
+      for (const s of [-1, 1]) {
+        face([s * bx, y1, -bz], [s * bx, y1, bz], [s * tx, ty, tz], [s * tx, ty, -tz]);
+        face([s * tx, ty, -tz], [s * tx, ty, tz], [s * gx, ty, tz], [s * gx, ty, -tz]);
+        face([s * gx, ty, -tz], [s * gx, ty, tz], [0, gy, gz], [0, gy, -gz]);
+        face([s * bx, y0, -bz], [s * bx, y0, bz], [s * bx, y1, bz], [s * bx, y1, -bz]);
+        face([s * bx, y0, -bz], [s * bx, y0, bz], [s * fx, fy, fz], [s * fx, fy, -fz]);
+        face([0, gy, s * gz], [-gx, ty, s * tz], [-tx, ty, s * tz], [-bx, y1, s * bz], [bx, y1, s * bz], [tx, ty, s * tz], [gx, ty, s * tz]);
+        face([-bx, y0, s * bz], [bx, y0, s * bz], [bx, y1, s * bz], [-bx, y1, s * bz]);
+        face([-bx, y0, s * bz], [bx, y0, s * bz], [fx, fy, s * fz], [-fx, fy, s * fz]);
+      }
+      face([-fx, fy, -fz], [fx, fy, -fz], [fx, fy, fz], [-fx, fy, fz]);
+      k.raw('orange', p, n, idx);
+      // The plate over the pole, bent down on both sides, and the lever that pulls it tight.
+      k.box('black', [0.4, 2.5, 0], [5.6, 0.7, 7.4], 0.2);
+      k.group([-3, 1.9, 0], [0, 0, 32], () => k.box('black', [0, 0, 0], [2.2, 0.6, 7.4], 0.2));
+      k.box('black', [4, 2.1, 0], [2.6, 0.7, 5], 0.2);
+      k.rod('steel', [3.9, 0.6, 0], [3.9, 3.2, 0], 1.3, 1.3, 16);
+      k.rod('black', [3.9, 2.7, 0], [3.9, 4, 0], 2.4, 2.4, 20);
+      k.rod('black', [3.9, 4, 0], [3.9, 7.4, 0], 2.4, 2.8, 20);
+      k.rod('black', [3.9, 5.8, -0.6], [3.2, 9, -9], 2, 1.4, 14);
+    });
+  });
   return k.done();
 }
 
