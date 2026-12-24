@@ -90,6 +90,7 @@ const GROUPS: { title: string; rows: [ReactNode, string][] }[] = [
       ['Gauge button (bottom right)', 'Light meter: T-stop, lux and key:fill under each person'],
       ['Layers button (bottom right)', 'Show, hide or lock each category; beams on or off'],
       ['Power total (bottom bar)', 'Circuits, breaker load and auto-assign'],
+      ['Camera views on a phone', 'Small pictures in the corner: tap one for the big view, its exposure and manual control; the arrow folds them away'],
       ['Manual control (camera live view)', 'W A S D to move, Q / E down and up, mouse or a finger to pan and tilt; Esc stops'],
       ['Looks button (bottom right)', 'Keep how the lights are set as a look (day, night, a cue) and switch between them'],
       ['Camera button with a + (camera live view)', 'Keep the set-up as a shot: Reports → Shot list, printable as a storyboard'],

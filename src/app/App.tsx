@@ -1,3 +1,4 @@
+import { usePhone } from './phone';
 import { adoptImages, imageIds, imagesOf, putImage, sweepImages, toJpeg } from './images';
 import { download } from './download';
 import { askToKeep, backupDue, backupLabel, backupOf, forgetBackup, noteChange, noteSaved, putOff, type Backup } from './backup';
@@ -163,7 +164,7 @@ function freeArea(width: number, height: number): { x: number; y: number; w: num
   const bottom = b.y + b.h;
   // Phones: the window spans the top.
   if (b.w > width * 0.6) return b.y < height * 0.2 && bottom < height * 0.7 ? { x: 0, y: bottom, w: width, h: height - bottom } : all;
-  if (b.h <= height * 0.25) return all;
+  if (b.h <= height * 0.32) return all;
   if (b.x < width - right && right < width * 0.55) return { x: right, y: 0, w: width - right, h: height };
   if (b.x > width * 0.45) return { x: 0, y: 0, w: b.x, h: height };
   return all;
@@ -1204,7 +1205,7 @@ export function App() {
   // Camera views: every camera in the scene has its live view open, unless it was closed (kept
   // with the device's settings, so closed ones stay closed after a reload). Each live view is its
   // own 3D engine, so only the first few show (fewer on phones).
-  const dockMax = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 520px)').matches ? 2 : 4;
+  const dockMax = usePhone() ? 2 : 4;
   const closedViews = prefs.closedViews ?? [];
   const sceneCams = items.filter((i) => i.kind === 'camera' && !i.hidden).map((i) => i.id);
   /** The cameras of a scene whose live views are open. */

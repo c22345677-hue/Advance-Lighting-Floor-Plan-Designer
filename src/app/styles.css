@@ -2820,21 +2820,6 @@ kbd {
     column-gap: 4px;
     padding: 6px 8px;
   }
-  .brand-mark,
-  #open-help,
-  #reset-scene,
-  #theme-toggle,
-  .menu-wrap:has(#open-file-menu),
-  .menu-wrap:has(#open-reports) {
-    display: none;
-  }
-  .menu-wrap:has(#phone-more) {
-    display: block;
-  }
-  #phone-more .menu-caret,
-  #phone-more .lbl {
-    display: none;
-  }
   .topbar-left {
     order: 1;
     flex: 1 1 0;
@@ -2887,6 +2872,88 @@ kbd {
   }
   .modes button {
     min-height: 36px;
+  }
+}
+
+@media (max-width: 520px), (max-height: 520px) and (orientation: landscape) {
+  .brand-mark,
+  #open-help,
+  #reset-scene,
+  #theme-toggle,
+  .menu-wrap:has(#open-file-menu),
+  .menu-wrap:has(#open-reports) {
+    display: none;
+  }
+  .menu-wrap:has(#phone-more) {
+    display: block;
+  }
+  #phone-more .menu-caret,
+  #phone-more .lbl {
+    display: none;
+  }
+}
+/* On its side: one row, so the plan keeps what little height there is. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .topbar {
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 4px 8px;
+  }
+  .topbar::before {
+    display: none;
+  }
+  .topbar-left {
+    order: 1;
+    flex: 0 1 130px;
+    min-width: 84px;
+  }
+  .topbar .project-btn {
+    max-width: 100%;
+    font-size: 15px;
+  }
+  .project-btn .project-name,
+  .project-btn .crumb-sep {
+    display: none;
+  }
+  .modes {
+    order: 2;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .topbar .modes button {
+    flex: 1;
+    min-width: 0;
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .tool-group {
+    order: 3;
+    flex: none;
+  }
+  .btn-pair {
+    order: 4;
+    flex: none;
+  }
+  .topbar-right {
+    order: 5;
+    flex: none;
+    margin-left: 0;
+    gap: 0;
+  }
+  /* (In the More menu too.) */
+  #walk-set {
+    display: none;
+  }
+  .panel {
+    width: clamp(230px, 34vw, 290px);
+  }
+  .statusbar {
+    padding-top: 2px;
+    padding-bottom: calc(2px + env(safe-area-inset-bottom, 0px));
+  }
+  .popover {
+    max-height: calc(100dvh - 60px);
+    overflow-y: auto;
   }
 }
 
@@ -3118,52 +3185,224 @@ kbd {
   margin-left: auto;
   margin-right: auto;
 }
-/* Phones: the dock is a strip across the top of the plan; swipe sideways between views. */
-@media (max-width: 520px) {
+/* Phones (upright or on their side): small pictures in the plan's corner; tap one to open it. */
+@media (max-width: 520px), (max-height: 520px) and (orientation: landscape) {
   .camera-dock {
     top: 8px;
-    left: 8px !important;
-    right: 8px;
+    left: 8px;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 4px;
     width: auto;
+    max-height: none;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+    pointer-events: none;
   }
-  .camera-dock-head {
-    padding: 4px 8px;
+  .camera-dock > * {
+    pointer-events: auto;
+  }
+  .camera-dock-head,
+  .camera-dock.folded .camera-dock-head {
+    order: 2;
+    gap: 2px;
+    padding: 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    cursor: default;
+    touch-action: auto;
+  }
+  .camera-dock-head .icon-btn {
+    width: 34px;
+    min-width: 34px;
+    padding: 0;
+  }
+  .camera-dock-title {
+    display: none;
+  }
+  .camera-dock.folded .camera-dock-title {
+    display: block;
+    padding-left: 12px;
+  }
+  /* It opens and closes sideways. */
+  .fold-caret {
+    transform: rotate(90deg);
+  }
+  .fold-caret.down {
+    transform: rotate(-90deg);
   }
   .camera-dock-list {
     flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scroll-snap-type: x mandatory;
-    padding: 6px 8px 8px;
-  }
-  .camera-dock-list .camera-window:not(.full) {
-    flex: 0 0 calc(100vw - 48px);
-    scroll-snap-align: center;
-  }
-  .camera-dock-list .camera-window:only-child:not(.full) {
-    flex-basis: 100%;
-  }
-  .camera-window-head {
-    gap: 2px;
-  }
-  .camera-window-head .icon-btn {
-    min-width: 34px;
-    width: 34px;
+    gap: 6px;
     padding: 0;
+    overflow: visible;
   }
-  /* Flying one: the picture and how to steer take all the room. */
-  .camera-dock:has(.fly-on) {
-    z-index: 20;
-    max-height: calc(100% - 16px);
+  .camera-window:not(.full) {
+    width: clamp(112px, 32vw, 136px);
+    border-radius: 8px;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
   }
-  .camera-dock:has(.fly-on) .camera-dock-head,
-  .camera-window.fly-on:not(.full) .exposure {
+  .camera-window:not(.full) .camera-window-head {
     display: none;
   }
+  .camera-tile {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-start;
+    padding: 4px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: #f2efe9;
+  }
+  .camera-tile span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 6px;
+    border-radius: 5px;
+    background: rgb(0 0 0 / 0.6);
+    font-family: var(--font-label);
+    font-weight: 600;
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .camera-window.full {
+    justify-content: flex-start;
+    padding: 8px 12px;
+    overflow-y: auto;
+  }
+  .camera-window.full .camera-window-head {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+  .camera-window.full .exposure-picks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .camera-window.full .fly-row {
+    box-sizing: border-box;
+  }
+  .pick-toggle kbd {
+    display: none;
+  }
+  /* One row: Move and Rotate are in the top bar already, and what's selected is lit on the plan. */
+  .selection-bar .bar-grip,
+  .selection-bar #bar-move,
+  .selection-bar #bar-rotate,
+  .selection-bar .selection-count {
+    display: none;
+  }
+  .selection-bar .bar-tools:not(:has(#bar-scale)) {
+    display: none;
+  }
+  .menu-pop {
+    box-sizing: border-box;
+    max-height: calc(100dvh - 64px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .camera-hide {
+    align-self: center;
+    margin-top: 12px;
+  }
+  /* The top bar already shows which tool is on; Select sits under the pictures. */
+  .canvas-topleft {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+  }
+  .canvas-topleft .tool-badge:not(.walls) {
+    display: none;
+  }
+  .cam-window-open .canvas-topleft {
+    top: calc(clamp(112px, 32vw, 136px) * 9 / 16 + 16px);
+  }
+  .cam-window-open:has(.camera-dock.folded) .canvas-topleft {
+    top: 62px;
+  }
+  .cam-window-open .stage > .tool-badge {
+    top: calc(clamp(112px, 32vw, 136px) * 9 / 16 + 16px);
+    left: 8px;
+  }
+}
+@media (max-width: 520px) {
   /* With camera views open at the top, the selection bar goes down by the zoom controls. */
   .cam-window-open .selection-bar {
     top: auto !important;
     bottom: 132px;
+  }
+  .view-controls .icon-btn {
+    width: 40px;
+  }
+}
+/* On its side: the big picture on the left, everything for it on the right. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .camera-dock .camera-window.full {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 220px;
+    grid-template-rows: auto;
+    grid-auto-rows: min-content;
+    column-gap: 12px;
+    align-content: start;
+  }
+  .camera-dock .camera-window.full .camera-window-head {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin-bottom: 4px;
+  }
+  .camera-dock .camera-window.full .camera-window-picture {
+    grid-column: 1;
+    grid-row: 2 / span 8;
+  }
+  .camera-dock .camera-window.full > :not(.camera-window-head, .camera-window-picture) {
+    grid-column: 2;
+  }
+  .camera-dock .camera-window.full .view3d,
+  .camera-dock .camera-window.full.fly-on .view3d {
+    width: min(100%, calc((100dvh - 70px) * 16 / 9));
+  }
+  .camera-dock .camera-window.full :is(.exposure, .fly-row),
+  .camera-dock .camera-window.full.fly-on :is(.exposure, .fly-row) {
+    width: 100%;
+    margin-top: 0;
+  }
+  .camera-dock .camera-window.full.fly-on .camera-window-head {
+    width: 100%;
+  }
+  .camera-dock .camera-window.full.fly-on .exposure,
+  .camera-dock .fly-row .hint-text {
+    display: none;
+  }
+  .camera-dock .camera-window:not(.full) {
+    width: 112px;
+  }
+  /* Beside the pictures, not under them: there's little height. */
+  .canvas-topleft,
+  .cam-window-open .canvas-topleft,
+  .cam-window-open:has(.camera-dock.folded) .canvas-topleft {
+    top: 8px;
+    left: auto;
+    right: 8px;
+    justify-content: flex-end;
+  }
+  .cam-window-open .canvas-topleft {
+    max-width: calc(100% - 290px);
+  }
+  .zoom-btn,
+  .zoom-btn + .vsep {
+    display: none;
+  }
+  .view-controls {
+    right: 8px;
+    bottom: 8px;
+    padding: 2px;
   }
 }
 

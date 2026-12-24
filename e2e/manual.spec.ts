@@ -5,6 +5,7 @@ test('manual control starts from the top row and shows how to steer until it end
   await page.goto('./');
   const view = page.locator('.camera-window').first();
   const button = view.locator('.camera-window-head').getByRole('button', { name: 'Manual control' });
+  if (info.project.name === 'phone') await view.getByRole('button', { name: /^Open .* view$/ }).click();
   await expect(view.locator('.fly-row')).toHaveCount(0);
   await button.click();
   await expect(button).toHaveAttribute('aria-pressed', 'true');
@@ -70,7 +71,7 @@ test('a flight lands on the plan, and undo takes it back in the picture too', as
 });
 
 test('full screen starts manual control, Esc hands the mouse back, and leaving ends it', async ({ page }, info) => {
-  test.skip(!['desktop', 'phone'].includes(info.project.name), 'checked on desktop and phone');
+  test.skip(info.project.name !== 'desktop', 'checked on desktop (a phone has its own big view)');
   await page.goto('./');
   const view = page.locator('.camera-window').first();
   const button = view.getByRole('button', { name: 'Manual control', exact: true });
@@ -88,4 +89,26 @@ test('full screen starts manual control, Esc hands the mouse back, and leaving e
   await view.getByRole('button', { name: 'Smaller' }).dispatchEvent('click');
   await expect(view).not.toHaveClass(/full/);
   await expect(button).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('on a phone the camera views leave the plan free, upright and on its side, and open with a tap', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'phones only');
+  for (const size of [{ width: 360, height: 640 }, { width: 740, height: 360 }]) {
+    await page.setViewportSize(size);
+    await page.goto('./');
+    const view = page.locator('.camera-window').first();
+    const open = view.getByRole('button', { name: /^Open .* view$/ });
+    await expect(open).toBeVisible();
+    const [dock, stage, bar] = await Promise.all(['.camera-dock', '.stage', '.topbar'].map(async (s) => (await page.locator(s).boundingBox())!));
+    expect((dock!.width * dock!.height) / (stage!.width * stage!.height)).toBeLessThan(0.25);
+    expect(bar!.height).toBeLessThan(size.height * 0.2);
+    await open.click();
+    const picture = view.locator('.view3d');
+    await expect(picture).toBeInViewport({ ratio: 1 });
+    expect((await picture.boundingBox())!.width).toBeGreaterThan(size.width * 0.6);
+    // It keeps following its actor until manual control is asked for.
+    await expect(view.getByRole('button', { name: 'Manual control', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await view.getByRole('button', { name: 'Back to the plan' }).click();
+    await expect(open).toBeVisible();
+  }
 });

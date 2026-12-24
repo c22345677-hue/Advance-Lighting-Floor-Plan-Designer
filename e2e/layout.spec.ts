@@ -70,6 +70,8 @@ test('touch screens get a selection bar', async ({ page }, info) => {
   await page.locator('.tile', { hasText: 'Sofa' }).click();
   const bar = page.locator('.selection-bar');
   await expect(bar).toBeVisible();
+  // A phone has room for one row.
+  if (vp.width <= PHONE_MAX) expect((await bar.boundingBox())!.height).toBeLessThan(70);
   await bar.getByLabel('Duplicate').click();
   await bar.getByLabel('Delete').click();
   await expect(bar).toBeHidden();

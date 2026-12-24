@@ -1,6 +1,7 @@
 // What a camera sees: a real 3D view with its lights, shadows and haze (camera3d/), or, with
 // 3D turned off or not available, a flat sketch (see model/cameraView.ts) with gear in shot
 // outlined in red. Either way, gear that's in shot is listed.
+import { usePhone } from './phone';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { blobOf, download } from './download';
 import { IRIS, ISO, luxOf, ND, nearest, settingsFor, settingsLabel, SHUTTER, STOPS_MAX, STOPS_MIN, stopsOf, type Settings } from '../model/cameraExposure';
@@ -207,6 +208,8 @@ export function saveView(v: CameraViewer | null, name: string) {
  * The camera views window: floating over the plan, the views of the cameras kept open, every one
  * live (they follow each change as it happens). Drag it by its header; fold it down to just the
  * header. Each view can go full screen or close; each has its own exposure.
+ * On phones it's a row of small pictures in the plan's corner; tapping one opens it over the plan
+ * with its buttons and exposure.
  */
 export function CameraDock({ items, actors }: { items: Item[]; actors: Actor[] }) {
   const { on, docked } = useCamera3D();
@@ -223,6 +226,7 @@ export function CameraDock({ items, actors }: { items: Item[]; actors: Actor[] }
       remember({ at, folded: next });
       return next;
     });
+  const phone = usePhone();
   const box = useRef<HTMLElement>(null);
   const cams = docked.map((id) => items.find((i) => i.id === id && i.kind === 'camera')).filter((c): c is Item => !!c);
   if (!on || !cams.length) return null;
@@ -230,13 +234,13 @@ export function CameraDock({ items, actors }: { items: Item[]; actors: Actor[] }
   const keepInside = () => {
     const el = box.current;
     const area = el?.parentElement?.getBoundingClientRect();
-    if (!el || !area || !at) return;
+    if (!el || !area || !at || phone) return;
     const over = el.getBoundingClientRect().bottom - area.bottom;
     if (over > 0) setAt({ x: at.x, y: Math.max(0, el.offsetTop - over - 8) });
   };
   /** Dragging the header moves the window (kept inside the work area). */
   const drag = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button, input')) return;
+    if (phone || (e.target as HTMLElement).closest('button, input')) return;
     const el = box.current;
     const area = el?.parentElement?.getBoundingClientRect();
     if (!el || !area) return;
@@ -256,7 +260,7 @@ export function CameraDock({ items, actors }: { items: Item[]; actors: Actor[] }
     window.addEventListener('pointerup', up);
   };
   return (
-    <aside ref={box} className={`camera-dock ${folded ? 'folded' : ''}`} aria-label="Camera views" style={at ? { left: `max(0px, min(${at.x}px, calc(100% - 260px)))`, top: `max(0px, min(${at.y}px, calc(100% - 60px)))` } : undefined}>
+    <aside ref={box} className={`camera-dock ${folded ? 'folded' : ''}`} aria-label="Camera views" style={at && !phone ? { left: `max(0px, min(${at.x}px, calc(100% - 260px)))`, top: `max(0px, min(${at.y}px, calc(100% - 60px)))` } : undefined}>
       <div className="camera-dock-head" onPointerDown={drag}>
         <span className="camera-dock-title">Cameras</span>
         <button className="icon-btn" onClick={() => setFolded((f) => !f)} aria-label={folded ? 'Show the camera views' : 'Fold the camera views'} aria-expanded={!folded} title={folded ? 'Show' : 'Fold'}>
@@ -267,7 +271,7 @@ export function CameraDock({ items, actors }: { items: Item[]; actors: Actor[] }
       </div>
       <div className="camera-dock-list">
         {cams.map((cam) => (
-          <DockedView key={cam.id} cam={cam} items={items} actors={actors} folded={folded} onGrow={keepInside} />
+          <DockedView key={cam.id} cam={cam} items={items} actors={actors} folded={folded} phone={phone} onGrow={keepInside} />
         ))}
       </div>
     </aside>
@@ -371,7 +375,7 @@ export function FlyPad({ hold, lower, higher, crouch }: { hold: (k: FlyKey, down
   );
 }
 
-function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: Item[]; actors: Actor[]; folded: boolean; onGrow: () => void }) {
+function DockedView({ cam, items, actors, folded, phone, onGrow }: { cam: Item; items: Item[]; actors: Actor[]; folded: boolean; phone: boolean; onGrow: () => void }) {
   const { undock, fly, slideEnd, keepShot } = useCamera3D();
   const [falseColor, setFalseColor] = useState(false);
   const [keeping, setKeeping] = useState(false);
@@ -420,6 +424,12 @@ function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manual.on, folded, cam.locked]);
   const name = displayLabel(cam, actors) || itemName(cam);
+  // On a phone the big view is for looking and exposure too: it only flies when asked to.
+  const small = phone && !full;
+  const back = () => {
+    setFull(false);
+    manual.setOn(false);
+  };
   return (
     <div className={`camera-window ${full ? 'full' : ''} ${manual.on ? 'fly-on' : ''}`} role="group" aria-label={`${name}: camera view`}>
       <div className="camera-window-head">
@@ -454,7 +464,7 @@ function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: 
         <button className="icon-btn" onClick={() => saveView(shown.current, name)} aria-label="Save this view as an image" title="Save view">
           <IconExport />
         </button>
-        <button
+        {!phone && <button
           className="icon-btn"
           onClick={(e) => {
             // Full screen is for flying: manual control comes with it, and goes with it.
@@ -465,12 +475,18 @@ function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: 
           aria-label={full ? 'Smaller' : 'Full screen'} title={full ? 'Smaller' : cam.locked ? 'Full screen' : 'Full screen, with manual control'}
         >
           <IconFit />
-        </button>
-        <button className="icon-btn" onClick={() => undock(cam.id)} aria-label={`Close ${name}'s view`} title="Close">
-          <IconClose />
-        </button>
+        </button>}
+        {phone ? (
+          <button className="icon-btn" onClick={back} aria-label="Back to the plan" title="Back to the plan">
+            <IconClose />
+          </button>
+        ) : (
+          <button className="icon-btn" onClick={() => undock(cam.id)} aria-label={`Close ${name}'s view`} title="Close">
+            <IconClose />
+          </button>
+        )}
       </div>
-      <div ref={picture}>
+      <div ref={picture} className="camera-window-picture">
       <View3D cam={cam} items={items} actors={actors} falseColor={falseColor} onFail={() => undock(cam.id)} viewerRef={(v) => {
           shown.current = v;
           if (v) openViews.set(cam.id, v);
@@ -479,12 +495,17 @@ function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: 
       />
       </div>
       {/* On the picture, like a viewfinder. */}
-      {!full && (
+      {small && (
+        <button className="camera-tile" onClick={() => setFull(true)} aria-label={`Open ${name}'s view`}>
+          <span>{name}</span>
+        </button>
+      )}
+      {!full && !phone && (
         <div className="exposure-now">
           <span>{settingsLabel(sceneFor(cam, items, actors).settings)}</span>
         </div>
       )}
-      {falseColor && <FalseColorKey cam={cam} items={items} actors={actors} />}
+      {falseColor && !small && <FalseColorKey cam={cam} items={items} actors={actors} />}
       {/* On screen for as long as the camera is flown. */}
       {manual.on && (
         <div className="fly-row" ref={help} role="group" aria-label="How to fly the camera">
@@ -514,7 +535,12 @@ function DockedView({ cam, items, actors, folded, onGrow }: { cam: Item; items: 
           <FlyPad hold={manual.hold} lower="Lower the camera" higher="Raise the camera" />
         </div>
       )}
-      <ExposureControls cam={cam} items={items} actors={actors} full={full} />
+      {!small && <ExposureControls cam={cam} items={items} actors={actors} full={full} />}
+      {phone && full && !manual.on && (
+        <button className="btn camera-hide" onClick={() => undock(cam.id)} title="Bring it back with Open live view in the camera's settings">
+          Take this view off the plan
+        </button>
+      )}
       {full && <p className="view3d-turn">Turn your phone sideways for a bigger view.</p>}
     </div>
   );
