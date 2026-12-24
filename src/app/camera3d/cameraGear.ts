@@ -130,7 +130,7 @@ function slab2(k: Kit, x: number, y: number, z: number) {
 }
 
 /** Fluid head and tripod under a plate whose underside is at `y`, `z` ahead; `bars` pan handles. */
-function tripod(k: Kit, y: number, z: number, bars: 1 | 2) {
+function tripod(k: Kit, y: number, z: number, bars: 1 | 2, legs = true) {
   k.group([0, y, z], [0, 0, 0], () => {
     k.box('black', [0, -1.6, 0], [8, 3.2, 14], 0.8);
     k.rod('black', [-6.6, -6.6, 0], [6.6, -6.6, 0], 9.4, 9.4, 28);
@@ -149,7 +149,7 @@ function tripod(k: Kit, y: number, z: number, bars: 1 | 2) {
   });
   const top = y - 15;
   // Down on the floor the legs are off: just the head.
-  if (top < 8) return;
+  if (!legs || top < 8) return;
   for (const a of [90, 210, 330]) {
     const x = Math.cos((a * Math.PI) / 180);
     const f = Math.sin((a * Math.PI) / 180);
@@ -291,15 +291,20 @@ function slabAt(k: Kit, x: number, zy: readonly (readonly [number, number])[]) {
   k.side('black', zy, 2.4, x);
 }
 
-/** A broadcast camera on its tripod, the lens at `h` cm; `prompt`: behind the glass of a teleprompter. */
-export function cameraModel(h: number, prompt = false): Model {
+/**
+ * A broadcast camera on its tripod, the lens at `h` cm; `prompt`: behind the glass of a teleprompter;
+ * `mounted`: only on its head, which stands in the middle (on a dolly's column, a crane's arm).
+ */
+export function cameraModel(h: number, prompt = false, mounted = false): Model {
   const k = new Kit();
+  const z = prompt ? 9 : -8;
+  k.group([0, 0, mounted ? -z : 0], [0, 0, 0], () => {
   k.group([0, h, 0], [0, 0, 0], () => {
     broadcastCamera(k);
     if (prompt) prompter(k);
     else k.box('metal', [0, -10.4, -9], [8, 2, 24], 0.5);
   });
-  if (prompt) tripod(k, h + RAILS - 1.6, 9, 2);
-  else tripod(k, h - 11.4, -8, 1);
+  tripod(k, prompt ? h + RAILS - 1.6 : h - 11.4, z, prompt ? 2 : 1, !mounted);
+  });
   return k.done();
 }

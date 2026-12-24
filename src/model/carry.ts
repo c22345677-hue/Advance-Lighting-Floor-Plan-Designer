@@ -1,10 +1,11 @@
 // Moving things about from inside a walk (see app/WalkView.tsx): what the thing you clicked is,
 // where it goes as you carry it, and what that makes of it. The same rules as dragging on the plan:
-// lights catch on poles, people on furniture, doors and windows slide along the walls, and
+// lights catch on poles, people on furniture, cameras on dollies, doors and windows slide along the walls, and
 // what hangs together moves together.
 import { assemblyOf, descendantsOf } from './attach';
 import { itemLook } from './gear';
 import { aimAt } from './geometry';
+import { dollyOf, dragToDolly } from './dolly';
 import { dragToPole } from './goalPost';
 import { dragToProp } from './poses';
 import { rigOf } from './rig';
@@ -70,10 +71,12 @@ export function carrier(item: Item, all: readonly Item[], pose: Pose): (pos: Vec
     const own = new Set(descendantsOf(item, all).map((i) => i.id));
     if (along.every((i) => own.has(i.id))) along = [];
   }
+  // A camera comes off its dolly by itself (what hangs on the camera follows it).
+  if (dollyOf(item, all)) along = [];
   let now = item;
   return (pos) => {
     if (!along.length) {
-      const on = item.kind === 'person' ? dragToProp(now, now === item ? pose : (now.pose ?? pose), pos, all) : item.kind === 'light' && !rigOf(item) ? dragToPole(now, pos, all) : null;
+      const on = item.kind === 'person' ? dragToProp(now, now === item ? pose : (now.pose ?? pose), pos, all) : item.kind === 'light' && !rigOf(item) ? dragToPole(now, pos, all) : dragToDolly(now, pos, all);
       if (on) {
         // (Off a car they sat down in: back on their feet.)
         const patch = { ...on, pos: on.pos ?? pos, ...(item.kind === 'person' && !(on as Partial<Item>).onProp ? { pose: item.pose } : {}) };
@@ -82,7 +85,7 @@ export function carrier(item: Item, all: readonly Item[], pose: Pose): (pos: Vec
       }
       if (now !== item) {
         // It was on something on the way: not any more.
-        const patch: Partial<Item> = item.kind === 'person' ? { pos, onProp: undefined, pose: item.pose, rotationDeg: now.rotationDeg } : { pos, light: { ...item.light, onPole: undefined } };
+        const patch: Partial<Item> = item.kind === 'person' ? { pos, onProp: undefined, pose: item.pose, rotationDeg: now.rotationDeg } : item.kind === 'camera' ? { pos, attachedTo: undefined } : { pos, light: { ...item.light, onPole: undefined } };
         now = { ...now, ...patch };
         return new Map([[item.id, patch]]);
       }

@@ -2,6 +2,7 @@
 // keeps its place and turn in the frame of the item it hangs on, so the whole group moves and
 // turns as one around the item at the top (the root). A light meter is the exception when it is
 // turned by itself: it orbits the item it hangs on, at the same distance.
+import { ARM_CM, ARM_REACH_CM, isCraneDolly } from './dolly';
 import { swingStand } from './rig';
 import { followsActorId, twoShotTargets } from './project';
 import { normDeg, rotate } from './geometry';
@@ -95,7 +96,11 @@ export function settleAttachments<T extends { setItems: Item[]; items: Item[] }>
         const parent = resolve(parentRaw, depth + 1);
         if (moved.has(i.id)) out = { ...i, attachedTo: attachmentFor(i, parent) };
         else {
-          const at = placeOn(parent, a);
+          // (A camera set in the middle of what is a crane dolly now: out on its arm.)
+          const inside = i.kind === 'camera' && isCraneDolly(parent) && Math.hypot(a.offset.x, a.offset.y) < ARM_REACH_CM[0];
+          const on = inside ? { ...a, offset: { x: 0, y: -ARM_CM } } : a;
+          if (inside) i = out = { ...i, attachedTo: on };
+          const at = placeOn(parent, on);
           const keepTurn = aimsItself(i, all);
           const same = Math.abs(at.pos.x - i.pos.x) < 1e-6 && Math.abs(at.pos.y - i.pos.y) < 1e-6 && (keepTurn || Math.abs(at.rotationDeg - i.rotationDeg) < 1e-6);
           if (!same) out = { ...(keepTurn ? i : swingStand(i, at.rotationDeg - i.rotationDeg)), pos: at.pos, rotationDeg: keepTurn ? i.rotationDeg : at.rotationDeg };

@@ -1236,12 +1236,11 @@ export class CameraViewer {
   /** Cameras, stands, frames. */
   private gear(p: Gear3D, root: TransformNode, solid: (m: Mesh) => void, loose: (m: Mesh) => void) {
     const [w, h0, h1] = [p.w, p.h0, p.h1].map(Math.round) as [number, number, number];
-    const key = `${p.model} ${w} ${h0} ${h1} ${p.fabric ?? ''}${p.double ? 2 : ''} ${p.stands ?? ''}${p.armOut ? 'out' : ''}${p.prompter ? 'prompter' : ''} ${p.cloth ? JSON.stringify(p.cloth) : ''} ${p.opening ? JSON.stringify(p.opening) : ''}`;
+    const key = `${p.model} ${w} ${h0} ${h1} ${p.fabric ?? ''}${p.double ? 2 : ''} ${p.stands ?? ''}${p.armOut ? 'out' : ''}${p.prompter ? 'prompter' : ''}${p.mounted ? 'mounted' : ''} ${p.mount ? JSON.stringify(p.mount) : ''} ${p.cloth ? JSON.stringify(p.cloth) : ''} ${p.opening ? JSON.stringify(p.opening) : ''}`;
     const fabric: Stuff | null = p.fabric === 'diffusion' ? 'diffusion' : p.fabric === 'black' ? 'fabric' : p.fabric === 'bounce' ? 'white' : p.fabric === 'green' ? 'green' : p.fabric === 'blue' ? 'chroma' : p.fabric === 'net' ? (p.double ? 'net2' : 'net') : p.fabric === 'cookie' ? 'paleWood' : null;
     const make = {
-      camera: () => cameraModel(h1 - h0, p.prompter),
-      dolly: () => dollyModel(false),
-      'dolly-western': () => dollyModel(true),
+      camera: () => cameraModel(h1 - h0, p.prompter, p.mounted),
+      dolly: () => dollyModel(p.mount),
       'c-stand': () => cStand(h1, p.armOut),
       'combo-stand': () => standModel(h1, 'combo'),
       frame: () => frameModel(w, h1 - h0, h0, fabric, p.stands),

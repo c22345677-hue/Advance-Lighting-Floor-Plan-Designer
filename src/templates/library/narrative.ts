@@ -1,5 +1,6 @@
 // Narrative layouts: dialogue, dinner table, car interior, walk-and-talk.
-import { aimAt, arc } from '../../model/geometry';
+import { COLUMN_AHEAD_CM, DOLLY_ID } from '../../model/dolly';
+import { aimAt, arc, rotate } from '../../model/geometry';
 import type { Vec2 } from '../../model/types';
 import type { DraftItem, TemplateDefinition } from '../types';
 import { armLight, camera, countOption, light, lightsOption, person, prop } from './shared';
@@ -126,12 +127,14 @@ export const carInterior: TemplateDefinition = {
   },
 };
 
-/** A camera on a dolly (attached to it from the start), the dolly underneath facing the same way; or side by side with another dolly, linked to it, so they move as one. */
+/** A camera riding a dolly from the start, on its column, the dolly facing the same way; or side by side with another dolly, linked to it, so they move as one. */
 function dollyCam(pos: Vec2, target: Vec2, name: string, cam: NonNullable<DraftItem['camera']>, beside?: { dolly: string; pos: Vec2 }): DraftItem[] {
   const rotationDeg = aimAt(beside?.pos ?? pos, target);
+  const back = rotate({ x: 0, y: COLUMN_AHEAD_CM }, rotationDeg);
+  const under = { x: pos.x + back.x, y: pos.y + back.y };
   return [
-    { kind: 'set', catalogId: 'generic.camera.dolly', pos, rotationDeg, label: `Dolly ${name}`, ...(beside ? { attachedTo: { to: `#Dolly ${beside.dolly}`, offset: { x: pos.x - beside.pos.x, y: pos.y - beside.pos.y }, rotDeg: 0 } } : {}) },
-    { ...camera(pos, target, `Cam ${name}`), camera: cam, attachedTo: { to: `#Dolly ${name}`, offset: { x: 0, y: 0 }, rotDeg: 0 } },
+    { kind: 'set', catalogId: DOLLY_ID, pos: under, rotationDeg, label: `Dolly ${name}`, ...(beside ? { attachedTo: { to: `#Dolly ${beside.dolly}`, offset: { x: pos.x - beside.pos.x, y: pos.y - beside.pos.y }, rotDeg: 0 } } : {}) },
+    { ...camera(pos, target, `Cam ${name}`), camera: cam, attachedTo: { to: `#Dolly ${name}`, offset: { x: 0, y: -COLUMN_AHEAD_CM }, rotDeg: 0 } },
   ];
 }
 

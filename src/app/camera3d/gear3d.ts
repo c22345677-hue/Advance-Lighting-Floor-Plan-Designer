@@ -4,6 +4,7 @@
 import { barStands } from '../../model/backdrops';
 import type { StandKind } from '../../model/stands';
 import { ARM_BESIDE_CM, ARM_OUT_CM, FLOPPY_LEAN_DEG, flagPin, type FlagCloth } from '../../model/blacks';
+import { DOLLY_DECK_CM, type DollyMount } from '../../model/dolly';
 import type { LightStyle } from '../../model/emitter';
 import type { ModifierType } from '../../catalog/schema';
 import { Kit, type Model, type Stuff } from './kit';
@@ -1089,22 +1090,122 @@ export function flagStand(cloth: FlagCloth, y0: number, y1: number): Model {
   return k.done();
 }
 
+/** The black column in the middle of a dolly's deck or at its front, up to `top`; what's over 75 cm comes out of it. */
+function column(k: Kit, x: number, z: number, top: number) {
+  const deck = DOLLY_DECK_CM;
+  const low = Math.min(top, deck + 75);
+  k.rod('black', [x, deck, z], [x, deck + 1.4, z], 17, 17, 32);
+  for (let n = 0; n < 6; n++) k.rod('steel', [x + Math.cos(n * 1.047) * 7, deck + 1.4, z + Math.sin(n * 1.047) * 7], [x + Math.cos(n * 1.047) * 7, deck + 2.1, z + Math.sin(n * 1.047) * 7], 1.3, 1.3, 10);
+  k.rod('shell', [x, deck + 1, z], [x, low, z], 11, 11, 32);
+  if (top > low) {
+    k.rod('black', [x, low - 5, z], [x, low, z], 12.6, 12.6, 32);
+    k.rod('steel', [x + 6, low - 2.5, z], [x + 9, low - 2.5, z], 1.4);
+    k.rod('shell', [x, low, z], [x, top, z], 8.6, 8.6, 28);
+  }
+}
+
+/** The bowl a camera's head sits in, its foot at `y`: an open yoke with the tie-down between its arms, on a clamp ring. 18 cm tall. */
+function bowl(k: Kit, x: number, y: number, z: number) {
+  k.rod('silver', [x, y - 20, z], [x, y - 16, z], 13, 13, 32);
+  k.rod('steel', [x + 6, y - 18, z], [x + 11, y - 18, z], 1.4);
+  k.rod('black', [x, y - 16, z], [x, y - 13, z], 10, 7.5, 28);
+  for (const a of [45, 135, 225, 315]) {
+    const [c, s] = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
+    k.path('black', [[x + c * 3.4, y - 13.6, z + s * 3.4], [x + c * 6, y - 10, z + s * 6], [x + c * 6.2, y - 3, z + s * 6.2]], 2);
+  }
+  k.rod('black', [x, y - 13, z], [x, y - 1, z], 2);
+  k.rod('black', [x, y - 9, z], [x, y - 7, z], 6, 6, 18);
+  k.rod('black', [x, y - 3.4, z], [x, y + 0.2, z], 14.4, 14.4, 32);
+}
+
+/** The operator's seat: a round red cushion on a pole at the back of the deck. */
+function dollySeat(k: Kit, z: number) {
+  const top = 76;
+  k.rod('steel', [0, DOLLY_DECK_CM, z], [0, DOLLY_DECK_CM + 1.2, z], 9, 9, 24);
+  k.rod('steel', [0, DOLLY_DECK_CM, z], [0, 52, z], 4, 4, 20);
+  k.rod('metal', [0, 50, z], [0, top - 8, z], 3, 3, 18);
+  k.rod('steel', [0, 47.5, z], [0, 51.5, z], 5.4, 5.4, 20);
+  for (const y of [49.5, 62]) k.rod('steel', [0, y, z], [6.4, y + 1.4, z], 1.3);
+  k.rod('steel', [0, 60.4, z], [0, 63.6, z], 4.6, 4.6, 18);
+  // Its arm, set back a little, and the cushion.
+  k.box('black', [0, top - 8, z - 3], [4, 2.4, 12], 0.5);
+  k.rod('black', [0, top - 8, z - 6], [0, top - 3, z - 6], 3.6);
+  k.group([0, top, z - 6], [-90, 0, 0], () => k.turned('red', [0, 0, 0], [[0, -3.4], [12.6, -3.4], [14.4, -2.4], [15, 0], [14.2, 2.4], [12, 3.4], [0, 3.8]], 40));
+}
+
+/** The jib on the crane dolly's column: its arm out to the camera's head, foot at `m.footCm`, the weights at the other end. */
+function crane(k: Kit, m: DollyMount) {
+  const reach = Math.hypot(m.x, m.z);
+  // The end of the arm carries the bowl, so it hangs under the camera's head.
+  const end = m.footCm - 23;
+  const pivot = Math.min(168, Math.max(108, end - 16));
+  column(k, 0, 0, pivot - 14);
+  k.group([0, 0, 0], [0, (Math.atan2(m.x, m.z) * 180) / Math.PI, 0], () => {
+    // The head on the column: a block that turns, two cheeks the arm swings between.
+    k.box('black', [0, pivot - 15, 0], [15, 8, 13], 0.8);
+    for (const s of [-1, 1]) {
+      k.side('black', [[-5, pivot - 12], [5, pivot - 12], [4.4, pivot + 16], [1.6, pivot + 19], [-1.6, pivot + 19], [-4.4, pivot + 16]], 1.4, s * 6);
+      k.rod('steel', [s * 6.6, pivot, 0], [s * 8.4, pivot, 0], 4.6, 4.2, 20);
+      k.rod('steel', [s * 6.6, pivot + 15, 0], [s * 7.8, pivot + 15, 0], 2.6, 2.4, 16);
+      for (let n = 0; n < 4; n++) k.rod('steel', [s * 6.6, pivot - 10 + n * 2.4, 2.6], [s * 6.9, pivot - 10 + n * 2.4, 2.6], 1, 1, 10);
+    }
+    k.rod('black', [8.4, pivot, 0], [12, pivot - 3, 3], 1.6);
+    // The arm reaches to just short of the head; a plate there stays level.
+    const tip = reach - 15;
+    const slope = Math.atan2(end - pivot, tip);
+    const long = Math.hypot(tip, end - pivot);
+    const tail = 52;
+    k.group([0, pivot, 0], [(-slope * 180) / Math.PI, 0, 0], () => {
+      k.box('shell', [0, 0, long * 0.36], [8.4, 11, long * 0.72 + 12], 0.7);
+      k.box('black', [0, 0, long * 0.72 + 4], [9.2, 11.8, 3], 0.5);
+      k.box('shell', [0, 0, long * 0.82], [6.6, 8.6, long * 0.36], 0.6);
+      k.box('white', [4.26, 0.4, long * 0.34], [0.1, 2, Math.min(30, long * 0.3)], 0);
+      k.box('white', [-4.26, 0.4, long * 0.34], [0.1, 2, Math.min(30, long * 0.3)], 0);
+      k.box('shell', [0, 0, -tail * 0.42], [6.6, 8.6, tail * 0.7], 0.6);
+      k.rod('steel', [0, 5, -tail * 0.5], [0, 8, -tail * 0.5], 1.4);
+      k.rod('black', [0, 7.6, -tail * 0.5], [0, 9, -tail * 0.5], 3.6, 3.6, 14);
+      // The weights on their bar.
+      k.rod('silver', [0, 0, -tail * 0.7], [0, 0, -tail - 14], 2.6, 2.6, 18);
+      for (const z of [-tail + 6, -tail - 1]) {
+        k.box('alu', [0, -1, z], [9, 25, 5.4], 0.6);
+        k.path('alu', [[-3, 11, z], [-3, 14.6, z], [3, 14.6, z], [3, 11, z]], 1);
+      }
+      k.rod('steel', [0, 0, -tail - 12.6], [0, 0, -tail - 14.4], 4.6, 4.6, 18);
+      k.rod('black', [-4.4, -5, long * 0.6], [-9, -7, long * 0.6], 1.4);
+    });
+    // The levelling rod over the arm, from the top of the cheeks to the top of the end plate.
+    k.rod('steel', [0, pivot + 15, 0], [0, end + 15, tip], 2, 2, 16);
+    const at = (t: number): P3 => [0, pivot + 15 + (end - pivot) * t, tip * t];
+    k.rod('black', at(0.8), at(0.93), 3.4, 3.4, 16);
+    k.rod('steel', [-6, pivot + 15, 0], [6, pivot + 15, 0], 1.8);
+    for (const s of [-1, 1]) {
+      k.box('black', [s * 5.4, end + 5, tip], [1.4, 27, 9], 0.5);
+      k.rod('steel', [s * 6, end, tip], [s * 7.4, end, tip], 3.4, 3.2, 18);
+    }
+    k.rod('steel', [-6, end + 15, tip], [6, end + 15, tip], 1.8);
+    // Out to the bowl.
+    k.box('black', [0, end - 5, reach - 7], [12.2, 3, 16], 0.6);
+    k.rod('black', [0, end - 6.6, reach], [0, end + 3.4, reach], 14, 14, 28);
+    k.rod('black', [6, end - 1, reach], [12, end - 4, reach + 1], 1.5);
+  });
+  bowl(k, m.x, m.footCm, m.z);
+}
+
 /**
- * A dolly to push the camera on, facing +z, as in the Matthews catalogue: orange tube frame, a
- * low deck on fat tyres, the push bar at the back and the pull bar that steers it. The doorway
- * dolly's deck is carpeted, with a board on each side; the Western is bigger, on wide tyres.
+ * A doorway dolly to push the camera on, facing +z, as in the Matthews catalogue: orange tube frame,
+ * a low carpeted deck with a board on each side, fat tyres, the push bar at the back and in the
+ * middle before it the T that steers. `mount`: with a camera, the column it's on and the operator's
+ * seat; or a crane on top.
  */
-export function dollyModel(western: boolean): Model {
+export function dollyModel(mount?: DollyMount): Model {
   const k = new Kit();
-  const [w, l] = western ? [132, 193] : [72, 130];
-  const [tyre, tread] = western ? [44, 21] : [27, 9];
-  const deck: Stuff = western ? 'darkWood' : 'fabric';
+  const [w, l] = [72, 130];
+  const [tyre, tread] = [27, 9];
   const top = 27.4;
   const thick = 4.4;
   const z = l / 2 - tyre / 2;
-  const rail = western ? 30 : 14;
   for (const s of [-1, 1]) {
-    k.box('orange', [s * rail, 20.5, 0], [4, 4.5, l - 12], 0.8);
+    k.box('orange', [s * 14, 20.5, 0], [4, 4.5, l - 12], 0.8);
     const axle = tyre / 2;
     // Where the wheels hang on the frame.
     k.box('orange', [0, Math.max(axle, 18), s * z], [w - tread * 2 - 8, 4.5, 5], 0.8);
@@ -1116,8 +1217,7 @@ export function dollyModel(western: boolean): Model {
         k.turned('rubber', [0, 0, 0], [[r * 0.56, -f * 0.86], [r * 0.84, -f], [r * 0.95, -f * 0.8], [r, -f * 0.4], [r, f * 0.4], [r * 0.95, f * 0.8], [r * 0.84, f], [r * 0.56, f * 0.86]], 36);
         // Grooves round the tread.
         for (const q of [-0.42, 0, 0.42]) k.turned('black', [0, 0, 0], [[r + 0.12, f * q - 0.35], [r + 0.12, f * q + 0.35]], 36);
-        const rim: Stuff = western ? 'white' : 'silver';
-        k.turned(rim, [0, 0, 0], [[0, -f * 0.5], [r * 0.36, -f * 0.5], [r * 0.46, -f * 0.84], [r * 0.6, -f * 0.9], [r * 0.6, f * 0.9], [r * 0.46, f * 0.84], [r * 0.36, f * 0.5], [0, f * 0.5]], 28);
+        k.turned('silver', [0, 0, 0], [[0, -f * 0.5], [r * 0.36, -f * 0.5], [r * 0.46, -f * 0.84], [r * 0.6, -f * 0.9], [r * 0.6, f * 0.9], [r * 0.46, f * 0.84], [r * 0.36, f * 0.5], [0, f * 0.5]], 28);
         k.turned('steel', [0, 0, 0], [[0, -f * 0.9], [r * 0.14, -f * 0.9], [r * 0.14, f * 0.9], [0, f * 0.9]], 14);
         for (let n = 0; n < 5; n++) for (const q of [-1, 1]) k.ball('steel', [Math.cos((n * 2 * Math.PI) / 5) * r * 0.27, Math.sin((n * 2 * Math.PI) / 5) * r * 0.27, q * f * 0.54], [0.8, 0.8, 0.6], 8);
       });
@@ -1126,39 +1226,46 @@ export function dollyModel(western: boolean): Model {
   }
   // The deck: narrow between the wheels, wide in the middle.
   const y = top - thick / 2;
-  const between = w - tread * 2 - (western ? 12 : 8);
-  const middle = l - tyre * 2 - (western ? 6 : 10);
-  k.box(deck, [0, y, 0], [between, thick, l - 10], 0.7);
+  const between = w - tread * 2 - 8;
+  const middle = l - tyre * 2 - 10;
+  k.box('fabric', [0, y, 0], [between, thick, l - 10], 0.7);
   for (const s of [-1, 1]) {
-    const side = (w - between) / 2 + (western ? 0 : 4);
-    k.box(deck, [s * (between / 2 + side / 2 + 0.25), western ? y : y - 0.4, 0], [side, thick, middle], 0.7);
-    k.box('orange', [s * (between / 2 + side * 0.4), top - thick - 1.6, 0], [side * 0.8, 3, western ? middle * 0.86 : 5], 0.6);
+    const side = (w - between) / 2 + 4;
+    k.box('fabric', [s * (between / 2 + side / 2 + 0.25), y - 0.4, 0], [side, thick, middle], 0.7);
+    k.box('orange', [s * (between / 2 + side * 0.4), top - thick - 1.6, 0], [side * 0.8, 3, 5], 0.6);
     for (const v of [-1, 1]) for (const q of [-1, 1]) k.rod('steel', [s * between * 0.36, top - 0.1, (v * l) / 4 + q * 8], [s * between * 0.36, top + 0.25, (v * l) / 4 + q * 8], 1.6, 1.6, 12);
   }
   // The camera tie-down let into the middle.
-  k.rod('steel', [0, top - 0.2, 0], [0, top + 0.3, 0], 9, 9, 28);
+  k.rod('steel', [0, top - 0.2, 0], [0, top + 0.1, 0], 9, 9, 28);
   k.rod('black', [0, top, 0], [0, top + 0.45, 0], 3, 3, 16);
   // The push bar, leaning back a little.
-  const wide = western ? 36 : 13;
-  const bar = western ? 100 : 102;
+  const wide = 13;
+  const bar = 102;
   k.group([0, 20, -l / 2 + 5], [-6, 0, 0], () => {
     for (const s of [-1, 1]) {
       k.rod('orange', [s * wide, 0, 0], [s * wide, bar - 20, 0], 3, 3, 14);
       k.box('steel', [s * wide, 2, 0], [5, 7, 5], 0.8);
     }
     k.rod('orange', [-wide, bar - 40, 0], [wide, bar - 40, 0], 2.6, 2.6, 14);
-    const out = western ? wide + 14 : 30;
+    const out = 30;
     k.rod('orange', [-out + 8, bar - 20, 0], [out - 8, bar - 20, 0], 3, 3, 14);
     for (const s of [-1, 1]) k.rod('rubber', [s * (out - 12), bar - 20, 0], [s * out, bar - 20, 0], 4, 4, 16);
   });
-  // The pull bar steers the wheels: a T, folded back by the push bar, or out in front on the Western.
-  const t0: P3 = western ? [0, 20, l / 2 - 14] : [wide + 6, 20, -l / 2 + 8];
-  const t1: P3 = western ? [0, 74, l / 2 + 20] : [wide + 13, 84, -l / 2 - 14];
+  // The pull bar steers the wheels: a T in the middle, folded up before the push bar.
+  const t0: P3 = [0, 20, -l / 2 + 13];
+  const t1: P3 = [0, 91, -l / 2 + 7];
   k.rod('orange', t0, t1, 2.8, 2.8, 14);
   k.box('steel', t0, [6, 5, 6], 0.8);
   k.rod('rubber', [t1[0] - 12, t1[1], t1[2]], [t1[0] - 3, t1[1], t1[2]], 3.8, 3.8, 16);
   k.rod('rubber', [t1[0] + 3, t1[1], t1[2]], [t1[0] + 12, t1[1], t1[2]], 3.8, 3.8, 16);
   k.rod('orange', [t1[0] - 4, t1[1], t1[2]], [t1[0] + 4, t1[1], t1[2]], 2.8, 2.8, 14);
+  if (mount?.kind === 'crane') crane(k, mount);
+  else if (mount) {
+    column(k, mount.x, mount.z, mount.footCm - 20);
+    bowl(k, mount.x, mount.footCm, mount.z);
+    // (No room for it with the camera further back.)
+    if (mount.z > 15) dollySeat(k, Math.max(-28, mount.z - 62));
+  }
   return k.done();
 }
 

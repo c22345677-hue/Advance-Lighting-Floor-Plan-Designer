@@ -57,6 +57,7 @@ import { extendWall, insertWallCorner, nearestWall, seatOpening, wallFromChain, 
 import { HelpPanel } from './HelpPanel';
 import { isOpening, libraryItem } from '../library/items';
 import { fixtureById } from '../model/gear';
+import { dragToDolly, isDolly, mountOn } from '../model/dolly';
 import { dragToPole, isGoalPost } from '../model/goalPost';
 import { dragToProp } from '../model/poses';
 import { applyTemplate, getTemplate, type TemplateDefinition, type TemplateValues } from '../templates';
@@ -550,13 +551,15 @@ export function App() {
   };
   /** Link the selection to `parentId`: one item as before; a group hangs each of its items that
    * doesn't already hang on another of them, so the whole group follows as one. */
+  /** A camera linked to a dolly goes where cameras go on it (if there isn't one yet). */
+  const rides = (c: Item, on: Item) => c.kind === 'camera' && isDolly(on) && !items.some((i) => i.id !== c.id && i.kind === 'camera' && i.attachedTo?.to === on.id);
   const linkSelection = (parentId: string) => {
     if (linkable.length === 1) return attach(linkable[0]!.id, parentId);
     const parent = items.find((i) => i.id === parentId);
     if (!parent) return;
     const patches = linkable
       .filter((c) => !(c.attachedTo && selection.includes(c.attachedTo.to)) && canAttach(c, parent, items))
-      .map((c) => ({ id: c.id, patch: { attachedTo: attachmentFor(c, parent) } }));
+      .map((c) => ({ id: c.id, patch: rides(c, parent) ? mountOn(c, parent) : { attachedTo: attachmentFor(c, parent) } }));
     if (patches.length) sd({ type: 'updateMany', patches });
   };
   const canLink = linkable.length > 0;
@@ -810,8 +813,8 @@ export function App() {
                 }
               : {}),
           };
-    // Dropped on a goal post, a light goes straight onto its pole; a person onto the prop there.
-    addItem({ ...added, ...(at && (dragToPole(added, pos, items) ?? dragToProp(added, 'standing', pos, items))) });
+    // Dropped on a goal post, a light goes straight onto its pole; a person onto the prop there, a camera onto a dolly.
+    addItem({ ...added, ...(at && (dragToPole(added, pos, items) ?? dragToDolly(added, pos, items) ?? dragToProp(added, 'standing', pos, items))) });
   };
 
   const placeActor = (actorId: string) =>
@@ -930,6 +933,7 @@ export function App() {
     const child = items.find((i) => i.id === childId);
     const parent = items.find((i) => i.id === parentId);
     if (!child || !parent || !canAttach(child, parent, items)) return;
+    if (rides(child, parent)) return void sd({ type: 'update', id: childId, patch: mountOn(child, parent) });
     const far = Math.hypot(child.pos.x - parent.pos.x, child.pos.y - parent.pos.y) > 150;
     const attachedTo = isMeter(child) && parent.kind === 'person' && far ? { to: parent.id, offset: { x: 0, y: -35 }, rotDeg: 0 } : attachmentFor(child, parent);
     sd({ type: 'update', id: childId, patch: { attachedTo } });

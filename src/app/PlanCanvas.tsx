@@ -28,6 +28,7 @@ import { FABRIC_FILL, fabricById } from '../library/fabrics';
 import { isOpening, libraryItem } from '../library/items';
 import { itemFixture, itemLook, standById } from '../model/gear';
 import { frameAimDeg } from '../model/framing';
+import { ARM_CM, armOf, dollyOf, dragToDolly, isCraneDolly } from '../model/dolly';
 import { dragToPole } from '../model/goalPost';
 import { backdropOf, BAR_PAST_CM, barStands, isBackdrop } from '../model/backdrops';
 import { isRug, rugOf } from '../model/rugs';
@@ -579,6 +580,9 @@ export function PlanCanvas(p: Props) {
   /** The light being dragged is held by its arm: its stand comes along. */
   const rigWhole = useRef(false);
   /** The pole the light being dragged hangs on now, and whether it touched one in this drag. */
+  /** The dolly a dragged camera is on right now, and whether one had anything to do with it. */
+  const dollyNow = useRef<Item['attachedTo']>(undefined);
+  const dollySeen = useRef(false);
   const poleNow = useRef<NonNullable<Item['light']>['onPole']>(undefined);
   const poleSeen = useRef(false);
   /** The same for someone being dragged, and the prop they're on (with how they're turned on it). */
@@ -944,7 +948,7 @@ export function PlanCanvas(p: Props) {
       if (rigWhole.current || altCopy.current || groupDrag.current.length || !rigOf(from)) return null;
       return { light: { ...from.light, rig: armTo(from, standPos(from), pos) } };
     };
-    /** A light dragged by itself snaps onto a goal post's pole nearby, slides along it, or comes off it; a person does the same on furniture. */
+    /** A light dragged by itself snaps onto a goal post's pole nearby, slides along it, or comes off it; a person does the same on furniture, a camera on a dolly. */
     const magnet = (pos: Vec2): Partial<Item> | null => {
       if (item.kind === 'person') {
         if (altCopy.current || groupDrag.current.length) return null;
@@ -966,6 +970,24 @@ export function PlanCanvas(p: Props) {
         }
         return { rotationDeg: onNow.current.rotationDeg, onProp: undefined, ...patch };
       }
+      if (item.kind === 'camera') {
+        if (altCopy.current || groupDrag.current.length) return null;
+        const patch = dragToDolly({ ...saved(item), attachedTo: dollyNow.current }, pos, all.map(saved));
+        if (!patch && !dollySeen.current) return null;
+        const was = dollyNow.current?.to;
+        dollySeen.current = true;
+        dollyNow.current = patch?.attachedTo;
+        // The crane's arm swings along with it.
+        for (const id of new Set([was, patch?.attachedTo?.to])) {
+          const arm = id && node(`${id}-arm`);
+          if (!arm) continue;
+          const to = patch?.attachedTo?.to === id ? patch.attachedTo.offset : { x: 0, y: -ARM_CM };
+          arm.rotation((Math.atan2(to.x, -to.y) * 180) / Math.PI);
+          arm.scaleY(Math.hypot(to.x, to.y) / ARM_CM);
+          arm.getLayer()?.batchDraw();
+        }
+        return patch ?? { attachedTo: undefined };
+      }
       if (item.kind !== 'light' || rigWhole.current || altCopy.current || groupDrag.current.length) return null;
       const from = saved(item);
       const patch = dragToPole({ ...from, light: { ...from.light, onPole: poleNow.current } }, pos, all);
@@ -980,6 +1002,8 @@ export function PlanCanvas(p: Props) {
       onNow.current = was.onProp ? { onProp: was.onProp, pose: was.pose, rotationDeg: was.rotationDeg } : null;
       onSeen.current = !!was.onProp;
       overNow.current.clear();
+      dollyNow.current = was.attachedTo;
+      dollySeen.current = false;
       rigWhole.current = whole;
       gestureOn.current = true;
       pickRemove.current = null;
@@ -990,6 +1014,8 @@ export function PlanCanvas(p: Props) {
         const theirs = new Set(descendantsOf(item, all).map((o) => o.id));
         if (groupDrag.current.every((g) => theirs.has(g.id))) groupDrag.current = [];
       }
+      // A camera comes off its dolly by itself (the dolly carries the camera along, not the other way round).
+      if (!multi && altCopy.current !== item.id && dollyOf(was, all)) groupDrag.current = [];
       if (altCopy.current === item.id) {
         // Alt + drag: the originals stay drawn where they were while the copy is dragged away.
         const moving = [item, ...groupDrag.current.map((g) => g.item)];
@@ -1265,6 +1291,7 @@ export function PlanCanvas(p: Props) {
         ) : (
           <ItemShape item={item} actors={actors} colors={colors} muted={!active} tone={stackTone.get(item.id)} />
         )}
+        {isCraneDolly(item) && <CraneArm id={`${item.id}-arm`} arm={armOf(item, all)} c={active ? colors : mutedColors(colors)} />}
       </Group>
       </Fragment>
     );
@@ -2965,6 +2992,18 @@ function PlanStand({ x, y, r, color, arm }: { x: number; y: number; r: number; c
 /** Kept: a new list on every render would have the outline's pixels read and coloured again each time. */
 const TINT = [Konva.Filters.RGBA];
 
+/** The crane dolly's arm from above: out to the camera's head, the weights behind. `arm`: as seen from the dolly. */
+function CraneArm({ id, arm, c }: { id?: string; arm: { deg: number; cm: number }; c: CanvasColors }) {
+  return (
+    <Group id={id} rotation={arm.deg} scaleY={arm.cm / ARM_CM} listening={false}>
+      <Rect x={-5} y={-ARM_CM} width={10} height={ARM_CM + 40} cornerRadius={2} fill={c.camera} stroke={c.canvas} strokeWidth={1.5} />
+      <Rect x={-11} y={34} width={22} height={16} cornerRadius={2} fill={c.camera} stroke={c.canvas} strokeWidth={1.5} />
+      <Circle radius={10} fill={c.camera} stroke={c.canvas} strokeWidth={2} />
+      <Circle y={-ARM_CM} radius={9} fill={c.canvas} stroke={c.camera} strokeWidth={3} />
+    </Group>
+  );
+}
+
 export function ItemShape({
   item,
   actors,
@@ -3211,11 +3250,10 @@ export function ItemShape({
       );
     case 'dolly': {
       // From above: four tyres, the deck between them with its side boards, the push bar at the back.
-      const west = item.catalogId === 'generic.camera.dolly-western';
-      const [tw, td] = west ? [21, 44] : [9, 27];
+      const [tw, td] = [9, 27];
       const orange = muted ? c.camera : '#e8622a';
       const ends = w - tw * 2 - 10;
-      const mid = d - td * 2 - (west ? 0 : 6);
+      const mid = d - td * 2 - 6;
       return (
         <>
           <Rect x={-ends / 2} y={-hd + 5} width={ends} height={d - 10} cornerRadius={4} fill={c.camera} opacity={0.35} stroke={c.camera} strokeWidth={2} />
@@ -3229,6 +3267,8 @@ export function ItemShape({
           ))}
           <Line points={[-w * 0.36, hd - 2, w * 0.36, hd - 2]} stroke={orange} strokeWidth={5} lineCap="round" />
           <Line points={[-11, -hd + 26, 0, -hd + 14, 11, -hd + 26]} stroke={c.camera} strokeWidth={3} />
+          {/* In lists and outlines: a short arm says it's the one with the crane. */}
+          {bodyOnly && isCraneDolly(item) && <CraneArm arm={{ deg: 0, cm: hd - 8 }} c={c} />}
         </>
       );
     }

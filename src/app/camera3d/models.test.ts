@@ -1,7 +1,8 @@
 import { clothHeights, flagPin, type FlagCloth } from '../../model/blacks';
-import { DOLLY_DECK_CM } from '../../model/scene3d';
+import { DOLLY_DECK_CM, HEAD_CM, HEAD_PROMPTER_CM, type DollyMount } from '../../model/dolly';
 import { STAND_SPECS, type StandKind } from '../../model/stands';
 import { describe, expect, it } from 'vitest';
+import { cameraModel } from './cameraGear';
 import { fixtureModel, dollyModel, flagStand, standModel, type FixtureSpec } from './gear3d';
 import { propModel } from './furniture3d';
 import { openingModel } from './openings3d';
@@ -117,13 +118,38 @@ describe('flags', () => {
 });
 
 describe('dollies', () => {
-  it.each([false, true])('western: %s, stands on the floor with its deck where the camera stands', (western) => {
-    const parts = dollyModel(western);
+  const crane = (x: number, z: number, footCm: number): DollyMount => ({ kind: 'crane', x, z, footCm, camera: true });
+  const cases: [string, DollyMount | undefined][] = [
+    ['empty', undefined],
+    ['with a camera', { kind: 'column', x: 0, z: 34, footCm: 95, camera: true }],
+    ['with a camera up high', { kind: 'column', x: 0, z: 34, footCm: 190, camera: true }],
+    ['with a crane', crane(0, 135, 150)],
+    ['with a crane, boomed down and swung out', crane(135, 0, 34)],
+    ['with a crane, boomed up', crane(0, -200, 330)],
+  ];
+  it.each(cases)('%s stands on the floor, its deck where it should be', (_, mount) => {
+    const parts = dollyModel(mount);
     for (const p of parts) check(p.geometry);
     const all = parts.map((p) => p.geometry);
     expect(span(all, 1)[0]).toBeCloseTo(0, 2);
-    const deck = span(parts.filter((p) => p.stuff === (western ? 'darkWood' : 'fabric')).map((p) => p.geometry), 1);
+    const deck = span(parts.filter((p) => p.stuff === 'fabric').map((p) => p.geometry), 1);
     expect(deck[1] * 100).toBeCloseTo(DOLLY_DECK_CM, 0);
+    // The bowl is right under the camera's head: something black ends at that height, there.
+    if (!mount) return;
+    const near = parts.filter((p) => p.stuff === 'black').some(({ geometry: g }) => {
+      for (let k = 0; k < g.positions.length; k += 3)
+        if (Math.abs(g.positions[k + 1]! * 100 - mount.footCm) < 0.5 && Math.hypot(g.positions[k]! * 100 - mount.x, g.positions[k + 2]! * 100 - mount.z) < 9) return true;
+      return false;
+    });
+    expect(near).toBe(true);
+  });
+  it('a mounted camera is only its head, over the middle', () => {
+    const [free, on] = [cameraModel(120), cameraModel(120, false, true)].map((m) => m.map((p) => p.geometry));
+    expect(span(free!, 1)[0] * 100).toBeLessThan(3);
+    // (The pan handle hangs a little lower than the head.)
+    expect(span(on!, 1)[0] * 100).toBeGreaterThan(120 - HEAD_CM - 8);
+    expect(span(on!, 1)[0] * 100).toBeLessThan(120 - HEAD_CM + 1);
+    expect(span(cameraModel(120, true, true).map((p) => p.geometry), 1)[0] * 100).toBeLessThan(120 - HEAD_PROMPTER_CM + 1);
   });
 });
 

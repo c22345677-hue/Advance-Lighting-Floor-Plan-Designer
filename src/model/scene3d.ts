@@ -17,6 +17,7 @@ import { fabricOf, type FabricKind } from '../library/fabrics';
 import { flagCloth, clothHeights, type FlagCloth } from './blacks';
 import type { ModifierType } from '../catalog/schema';
 import { luxFrom, withBounces } from './exposure';
+import { type DollyMount, HEAD_CM, HEAD_PROMPTER_CM, isDolly, mountOf } from './dolly';
 import { openingOf, type Opening } from './openings';
 import { itemLook, itemModifiers } from './gear';
 import { DEFAULT_LENS_MM, horizontalFovDeg } from './lens';
@@ -54,7 +55,10 @@ export interface Solid {
 /** Gear that isn't a light: cameras, stands, frames with their fabric, what holds flags up. */
 export interface Gear3D {
   id: string;
-  model: 'camera' | 'c-stand' | 'combo-stand' | 'frame' | 'flag-stand' | 'board-stand' | 'goal-post' | 'backdrop' | 'opening' | 'dolly' | 'dolly-western';
+  model: 'camera' | 'c-stand' | 'combo-stand' | 'frame' | 'flag-stand' | 'board-stand' | 'goal-post' | 'backdrop' | 'opening' | 'dolly';
+  /** On a dolly: its camera, without legs, and the dolly's column or crane under it. */
+  mounted?: boolean;
+  mount?: DollyMount;
   pos: Vec2;
   rotationDeg: number;
   w: number;
@@ -77,9 +81,6 @@ export interface Gear3D {
   color?: string;
 }
 
-const isDolly = (i: Item) => libraryItem(i.catalogId)?.shape === 'dolly';
-/** The top of a dolly's deck: 23 cm clear of the floor and 4.4 cm thick. */
-export const DOLLY_DECK_CM = 27.5;
 
 export interface Person3D {
   id: string;
@@ -570,16 +571,20 @@ export function buildScene3D(cam: Item, sceneItems: readonly Item[], actors: rea
     });
   }
 
+  /** How high a camera's head stands, and what it's on when it rides a dolly. */
+  const headOf = (i: Item) => (hasPrompter(i) ? HEAD_PROMPTER_CM : HEAD_CM);
+  const lensOf = (i: Item) => Math.round((i.camera?.heightCm ?? EYE_HEIGHT_CM) / 5) * 5;
+  const mountFor = (dolly: Item | undefined, i: Item | undefined) => (dolly && isDolly(dolly) ? mountOf(dolly, i, i ? lensOf(i) - headOf(i) : 0) : undefined);
   for (const i of items) {
     if (i.id === cam.id) continue;
     const look = itemLook(i);
     const at = { id: i.id, pos: i.pos, rotationDeg: i.rotationDeg, w: look.w };
     if (i.kind === 'camera') {
-      // On a dolly its tripod stands on the deck.
-      const under = items.find((o) => o.id === i.attachedTo?.to);
-      const h1 = Math.round((i.camera?.heightCm ?? EYE_HEIGHT_CM) / 5) * 5;
-      props.push({ ...at, model: 'camera', h0: under && isDolly(under) ? Math.min(DOLLY_DECK_CM, Math.max(0, h1 - (hasPrompter(i) ? 65 : 45))) : 0, h1, ...(hasPrompter(i) ? { prompter: true } : {}) });
-    } else if (isDolly(i)) props.push({ ...at, model: i.catalogId!.endsWith('western') ? 'dolly-western' : 'dolly', h0: 0, h1: 100 });
+      // On a dolly only its head is its own: that stands on the dolly's column or arm.
+      const mount = mountFor(items.find((o) => o.id === i.attachedTo?.to), i);
+      const h1 = mount?.camera ? mount.footCm + headOf(i) : lensOf(i);
+      props.push({ ...at, model: 'camera', h0: 0, h1, ...(hasPrompter(i) ? { prompter: true } : {}), ...(mount?.camera ? { mounted: true } : {}) });
+    } else if (isDolly(i)) props.push({ ...at, model: 'dolly', h0: 0, h1: 100, mount: mountFor(i, items.find((c) => c.kind === 'camera' && c.attachedTo?.to === i.id)) });
     else if (i.kind !== 'grip') continue;
     else if (flagCloth(i)) {
       const cloth = flagCloth(i)!;

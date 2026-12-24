@@ -75,6 +75,7 @@ const GROUPS: { title: string; rows: [ReactNode, string][] }[] = [
     rows: [
       ['Drag a person onto furniture', 'They stand, sit or lie on it, in the pose they are in, if it can hold them that way, and stay on it until pulled well away'],
       ['Drag a light to a goal post', 'It snaps onto the pole and slides along it; pull it well away and it gets its own stand back'],
+      ['Drag a camera onto a dolly', 'It mounts on the doorway dolly’s column or the crane dolly’s arm and rides along; drag it around the crane to swing the arm, or well away to take it off'],
       ['Middle mouse drag', 'Pan'],
       [<>{k('Space')} + drag</>, 'Pan'],
       ['Mouse wheel', 'Zoom'],

@@ -151,7 +151,7 @@ export const LIBRARY: LibraryItem[] = [
   I('camera', 'camera', 'camera.teleprompter', 'Teleprompter', 'camera', 46, 120),
   // Both to the Matthews catalogue's sizes, over the wheels.
   I('camera', 'set', 'camera.dolly', 'Doorway dolly', 'dolly', 72, 130),
-  I('camera', 'set', 'camera.dolly-western', 'Western dolly', 'dolly', 132, 193),
+  I('camera', 'set', 'camera.dolly-western', 'Crane dolly', 'dolly', 72, 130),
   // Jib / crane: base and arm (the arm reaches forward, where the camera hangs).
   I('camera', 'set', 'camera.crane', 'Crane', 'crane', 90, 360),
   // A monitor on a stand with someone in front of it.
