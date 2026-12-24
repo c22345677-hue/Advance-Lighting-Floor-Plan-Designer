@@ -151,7 +151,7 @@ function castTemplateItems(
     taken.add(actor.id);
     return { ...rest, actorId: actor.id };
   });
-  // Templates point cameras and looks at their people as "@0", "@1"… (in the order they're listed).
+  // Templates point cameras, lights and looks at their people as "@0", "@1"… (in the order they're listed).
   const cast = out.filter((i) => i.kind === 'person').map((i) => i.actorId!);
   const who = (ref?: string) => (ref?.startsWith('@') ? cast[Number(ref.slice(1))] : ref);
   const linked = out.map((item) => {
@@ -163,6 +163,7 @@ function castTemplateItems(
     if (camRef) i = { ...i, camera: { ...i.camera, focusItemId: [...setItems, ...out].find((x) => x.label === camRef)?.id } };
     const aimRef = i.light?.aimItemId?.startsWith('#') ? i.light.aimItemId.slice(1) : undefined;
     if (aimRef) i = { ...i, light: { ...i.light, aimItemId: [...setItems, ...out].find((x) => x.label === aimRef)?.id } };
+    if (i.light?.aimActorId) i = { ...i, light: { ...i.light, aimActorId: who(i.light.aimActorId) } };
     const look = who(i.lookAtActorId);
     const cam = i.camera && { ...i.camera, focusActorId: who(i.camera.focusActorId), twoShot: i.camera.twoShot && (i.camera.twoShot.map(who) as [string, string]) };
     return { ...i, ...(look !== i.lookAtActorId ? { lookAtActorId: look } : {}), ...(cam ? { camera: cam } : {}) };

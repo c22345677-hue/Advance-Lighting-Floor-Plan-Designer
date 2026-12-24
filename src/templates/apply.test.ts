@@ -99,6 +99,20 @@ describe('template library', () => {
     },
   );
 
+  it('lights the car from in front of it, each panel following the person on the other side', () => {
+    const items = applyTemplate(getTemplate('car-interior')!, {}, { origin: { x: 0, y: 0 } }).shots[0]!.items;
+    const people = items.filter((i) => i.kind === 'person');
+    const panels = items.filter((i) => i.catalogId === 'generic.light.led-panel');
+    expect(panels.map((l) => l.light!.aimActorId).sort()).toEqual(['@0', '@1']);
+    for (const l of panels) {
+      const who = people[Number(l.light!.aimActorId!.slice(1))]!;
+      expect(l.pos.x * who.pos.x).toBeLessThan(0);
+      // Past the bonnet, within the width of the car.
+      expect(l.pos.y).toBeLessThan(-225);
+      expect(Math.abs(l.pos.x)).toBeLessThan(90);
+    }
+  });
+
   it.each([60, 150, 400])('dialogue hangs its back light from a menace arm, the stand out of frame (%s cm apart)', (gap) => {
     const items = applyTemplate(getTemplate('dialogue')!, { gap }, { origin: { x: 0, y: 0 } }).shots[0]!.items;
     const back = items.find((i) => i.light?.rig)!;

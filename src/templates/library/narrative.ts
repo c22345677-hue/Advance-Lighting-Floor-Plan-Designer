@@ -112,13 +112,14 @@ export const carInterior: TemplateDefinition = {
       // sits in the way ("@0" driver, "@1" passenger).
       { ...camera({ x: 0, y: -260 }, { x: 0, y: -20 }, 'Cam A'), camera: { focalMm: 24, twoShot: ['@0', '@1'] } },
       { ...camera({ x: -150, y: -210 }, passenger, 'Cam B'), camera: { focalMm: 50, focusActorId: '@1' } },
-      { ...camera({ x: 150, y: -210 }, driver, 'Cam C'), camera: { focalMm: 50, focusActorId: '@0' } },
+      { ...camera({ x: 125, y: -175 }, driver, 'Cam C'), camera: { focalMm: 85, focusActorId: '@0' } },
     ];
     if (o.boolean('lights'))
       items.push(
         light('generic.light.tube', { x: 0, y: -110 }, { x: 0, y: 0 }, { heightCm: 95, lying: true }), // low across the dash, under the faces
-        light('generic.light.led-panel', { x: -230, y: -120 }, driver, { heightCm: 150 }),
-        light('generic.light.led-panel', { x: 230, y: -120 }, passenger, { heightCm: 150 }),
+        // In front of the car, each on the far side of who it lights, and following them.
+        light('generic.light.led-panel', { x: 75, y: -310 }, driver, { heightCm: 165, aimActorId: '@0' }),
+        light('generic.light.led-panel', { x: -75, y: -310 }, passenger, { heightCm: 165, aimActorId: '@1' }),
       );
     void ahead;
     return { shots: [{ name: 'Car', items }] };
