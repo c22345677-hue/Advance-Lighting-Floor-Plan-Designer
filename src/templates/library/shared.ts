@@ -94,7 +94,8 @@ export function interviewLayout(interviewees: number, interviewers: number, came
     return add(from, { x: d.x * dist, y: d.y * dist });
   };
   const targets = interviewCameraTargets(ees.map((_, i) => `e${i}`), ers.map((_, i) => `r${i}`));
-  // One on one with a two shot: the singles sit a little closer to the eyeline, out of its frame.
+  // One on one with a two shot: the singles sit a little closer to the eyeline, tripods and all
+  // out of its frame.
   const pair = interviewees === 1 && interviewers === 1 && cameras >= 3;
   const cams = Array.from({ length: cameras }, (_, k) => {
     const t = targets[k];
@@ -103,7 +104,7 @@ export function interviewLayout(interviewees: number, interviewers: number, came
     if (typeof t === 'string') {
       // A single, from beside whoever they're talking to.
       aim = at[t]!;
-      pos = out(aim, t.startsWith('e') ? erMid : eeMid, pair ? 25 : 40, pair ? 300 : 250);
+      pos = out(aim, t.startsWith('e') ? erMid : eeMid, pair ? 25 : 40, pair ? 335 : 250);
     } else if (t) {
       const [a, b] = [at[t[0]]!, at[t[1]]!];
       aim = mean([a, b]);

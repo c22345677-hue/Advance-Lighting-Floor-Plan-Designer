@@ -736,19 +736,36 @@ function* uprightParts(o: Look): Generator<Part> {
         c[2] = o.skin[2];
       })),
     };
-    // The collar: two stiff leaves round the neck, open at the throat.
+    // The collar: up from the band, folded over, and out and down over the shirt; its two leaves
+    // part at the throat and spread to a point on either side of the chest.
     const leaf = (sx: number, y: number, z: number): number => {
       const x = Math.abs(sx);
       const ty = y - up;
       const r = Math.hypot(x, z + 2.4);
       const s = ty - 151.4 + (z + 2.4) * 0.34;
-      // Up from the band, folded over and down; it stops short of the chest, or it would cut into it.
-      const out = neckR + 1.15 + Math.max(0, 0.9 - s) * (0.45 + step(3, 8, z) * 0.35) + Math.max(0, x - 5) * 0.12;
-      let d = Math.max(Math.abs(r - out) - 0.45, s - 1.3);
-      d = smax(d, smax(-s - 2.5, z > 0 ? 0.5 + (1.3 - s) * 0.42 - x : -9, 0.8), 0.3);
+      // How far down the leaf from the fold: a narrow fall round the back, longer at the front,
+      // where it runs out over the collarbones.
+      const front = step(0, 6.5, z);
+      const fall = 1.3 - s + Math.max(0, r - neckR - 1.7) * 0.45 * front;
+      // The front edge runs down and outwards; the lower edge climbs away from the point they make.
+      const inner = 0.7 + Math.max(0, fall) * 0.62;
+      const length = 3.8 + (4.3 - Math.max(0, x - inner) * 0.75) * front;
+      const rough = Math.max(s - 1.3, fall - length);
+      if (rough > 2) return rough * 0.6;
+      // Round the back it slopes out from the neck; at the front it lies on the shirt, a little
+      // clear of it, its edge turned out.
+      const round = r - neckR - 1.15 - Math.max(0, 0.9 - s) * 0.5;
+      const lying = smin(torso(x, ty, z) - loose, r - neckR - 1.05, 1.6) - 0.1 - 0.65 * step(0.3, 2.6, fall) - 0.3 * step(length - 2, length, fall);
+      const off = round + (lying - round) * front;
+      // Filled in under the fold, down to the band inside; below that a leaf of cloth.
+      const under = Math.min(Math.max(neckR + 0.35 - r, -1.4 - s), -0.4 - off);
+      let d = smax(off - 0.4, under, 0.2);
+      d = smax(d, s - 1.3, 0.8);
+      d = smax(d, fall - length, 0.35);
+      if (z > 0) d = smax(d, (inner - x) * 0.85, 0.3);
       return d * 0.8;
     };
-    yield { kind: 'top', geometry: onTorso(sculpt(leaf, [-11, 140 + up, -13, 11, 158 + up, 10], Math.min(0.36, cell * 0.36), 0.01)) };
+    yield { kind: 'top', geometry: onTorso(sculpt(leaf, [-13, 138 + up, -14, 13, 158 + up, 15], Math.min(0.36, cell * 0.36), 0.01)) };
   }
 
   // Bare arms under short sleeves.

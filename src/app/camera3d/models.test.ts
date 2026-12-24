@@ -188,6 +188,22 @@ describe('doors and windows', () => {
   });
 });
 
+describe("a shirt's collar", () => {
+  it.each([false, true])('opens outwards: each leaf runs from the throat down and out to its point (woman: %s)', (female) => {
+    const tops = humanPartsNow({ ...lookOf('someone', female, {}, 1.25), top: 'shirt' as const }).body.filter((p) => p.kind === 'top');
+    const p = tops[1]!.geometry.positions;
+    // Its inner edge on their left, at a few heights at the front, cm.
+    const inner = (y: number) => {
+      let x = Infinity;
+      for (let i = 0; i < p.length; i += 3) if (p[i]! > 0 && p[i + 2]! > 0.03 && Math.abs(p[i + 1]! * 100 - y) < 0.4) x = Math.min(x, p[i]! * 100);
+      return x;
+    };
+    expect(inner(149)).toBeLessThan(2.2);
+    expect(inner(146)).toBeGreaterThan(inner(149) + 1);
+    expect(inner(144)).toBeGreaterThan(inner(146) + 0.5);
+  });
+});
+
 describe('a shirt from behind', () => {
   /** What someone behind them sees, looking level at (x, y), metres. */
   const seen = (parts: { kind: string; geometry: { positions: ArrayLike<number>; indices: ArrayLike<number> } }[], x: number, y: number): string => {

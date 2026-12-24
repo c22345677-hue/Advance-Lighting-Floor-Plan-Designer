@@ -175,6 +175,8 @@ describe('template library', () => {
       for (const l of lights) expect(outside(c, standPos(l)), `${c.label}: stand of ${l.catalogId}`).toBeGreaterThan(3);
       for (const o of cams) if (o !== c) expect(outside(c, o.pos), `${c.label} sees ${o.label}`).toBeGreaterThan(3);
     }
+    // Room for their tripods' feet beside the two shot.
+    for (const k of [0, 1]) expect(outside(cams[2]!, cams[k]!.pos)).toBeGreaterThan(14);
     for (const p of [ee, er]) expect(outside(cams[2]!, p.pos)).toBeLessThan(-5);
   });
 
