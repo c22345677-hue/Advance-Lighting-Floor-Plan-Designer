@@ -10,7 +10,8 @@ import { buildScene3D, type Meter3D } from '../model/scene3d';
 import type { Sun } from '../model/sun';
 import type { Actor, Item, Vec2 } from '../model/types';
 import { WALK_CROUCH_CM, WALK_EYES_CM, walkStart, WALK_LENS_MM } from '../model/walkStart';
-import { FlyPad, saveView } from './CameraView';
+import { saveView } from './CameraView';
+import { FlyStick } from './FlyStick';
 import { meterFace } from './meterCard';
 import { sceneFor, View3D } from './camera3d/View3D';
 import type { CameraViewer } from './camera3d/viewer';
@@ -292,9 +293,9 @@ export function WalkView({ camera, sun, items, actors, onClose, onFail, edit }: 
           )}
           <View3D cam={me} items={shown} meters={meters} actors={actors} onFail={onFail} viewerRef={(v) => (viewer.current = v)} />
         </div>
-        <p className="walk-help">
+        <p key={String(tool)} className="walk-help">
           {!mouse ? (
-            tool ? 'Tap anything for a light reading there. Tap the meter to put it away.' : edit ? 'Drag to look around. Tap a thing, then drag it to move it.' : 'Drag the picture to look around. Hold the buttons to walk.'
+            tool ? 'Tap anything for a light reading there. Tap the meter to put it away.' : edit ? 'Drag to look around. Tap a thing, then drag it to move it.' : 'Drag the picture to look around.'
           ) : on ? (
             <>
               <kbd>W A S D</kbd> walk · mouse to look · left-click for a light reading{edit && ' · right-click a thing to select it, hold and drag to move it'} · <kbd>C</kbd> crouch · <kbd>Shift</kbd> faster · <kbd>P</kbd> screenshot · <kbd>Esc</kbd> frees the mouse
@@ -305,7 +306,7 @@ export function WalkView({ camera, sun, items, actors, onClose, onFail, edit }: 
             </>
           )}
         </p>
-        <FlyPad hold={walk.hold} crouch="Crouch" />
+        <FlyStick hold={walk.hold} steer={walk.steer} walking />
       </div>
   );
 }

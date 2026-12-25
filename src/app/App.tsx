@@ -1,4 +1,4 @@
-import { isUpright, usePhone } from './phone';
+import { isPhone, isUpright, usePhone } from './phone';
 import { useBackCloses } from './backButton';
 import { SectionNav } from './SectionNav';
 import { adoptImages, imageIds, imagesOf, putImage, sweepImages, toJpeg } from './images';
@@ -337,7 +337,13 @@ export function App() {
   const setSelected = (id: string | null) => setSelection(id ? [id] : []);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [view, setView] = useState<View | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false); // phones: side panel as a bottom sheet
+  const [sheetOpen, setSheet] = useState(false); // phones: side panel as a bottom sheet
+  /** A phone on its side: the panel beside the plan is put away. */
+  const [asideOff, setAsideOff] = useState(false);
+  const setSheetOpen = (open: boolean) => {
+    setSheet(open);
+    if (open) setAsideOff(false);
+  };
   /** Pulled up over nearly the whole plan. */
   const [sheetTall, setSheetTall] = useState(false);
   useEffect(() => {
@@ -687,7 +693,11 @@ export function App() {
 
   /** On a phone held upright a category's tab opens its sheet, goes back to it from an item's settings, and closes it. */
   const tapMode = (m: EditMode) => {
-    if (!isUpright()) return switchMode(m);
+    if (!isUpright()) {
+      // On its side: the open category's tab puts the panel away, any tab brings it back.
+      setAsideOff(isPhone() && m === mode && !configuring && !asideOff);
+      return m === mode && isPhone() ? setConfiguring(false) : switchMode(m);
+    }
     if (m === mode && sheetOpen && !configuring) return setSheetOpen(false);
     if (m === mode) setConfiguring(false);
     else switchMode(m);
@@ -1436,6 +1446,13 @@ export function App() {
     animateView(at);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheetOpen]);
+  // On its side, the panel going away or coming back leaves what was in the middle there.
+  const wide = useRef(size);
+  useEffect(() => {
+    const was = wide.current;
+    wide.current = size;
+    if (isPhone() && !isUpright() && was.width && was.width !== size.width && was.height === size.height) setView((v) => v && { ...v, x: v.x + (size.width - was.width) / 2 });
+  }, [size]);
   const viewOf = (item: Item, area: { x: number; y: number; w: number; h: number }): View => {
     const fit = fitView([item], area.w, area.h);
     const at = { x: (area.w / 2 - fit.x) / fit.scale, y: (area.h / 2 - fit.y) / fit.scale };
@@ -2061,7 +2078,7 @@ export function App() {
           )}
         </div>
 
-        <aside className={`panel ${sheetOpen ? 'open' : ''} ${sheetTall ? 'tall' : ''}`} aria-label={`${MODE_LABEL[mode]} panel`}>
+        <aside className={`panel ${sheetOpen ? 'open' : ''} ${sheetTall ? 'tall' : ''} ${asideOff ? 'aside-off' : ''}`} aria-label={`${MODE_LABEL[mode]} panel`}>
           <div className="panel-head" onPointerDown={pullSheet}>
             {configuring && selection.length ? (
               <button id="panel-back" className="back-btn" onClick={() => setConfiguring(false)}>
@@ -2074,7 +2091,7 @@ export function App() {
             <button className={`stat-btn head-power ${powerWarn ? 'warn' : ''}`} onClick={() => setDialog('power')} title="Total light power in this scene. Tap for circuits and breakers.">
               {power.totalWatts} W · {power.totalAmps.toFixed(1)} A{powerWarn ? ' · over!' : ''}
             </button>
-            <button className="sheet-toggle" onClick={() => setSheetOpen(false)} aria-label="Close the panel" aria-expanded={sheetOpen}>
+            <button className="sheet-toggle" onClick={() => (isUpright() ? setSheetOpen(false) : setAsideOff(true))} aria-label="Close the panel" aria-expanded={isUpright() ? sheetOpen : !asideOff}>
               <IconChevron up={false} />
             </button>
           </div>

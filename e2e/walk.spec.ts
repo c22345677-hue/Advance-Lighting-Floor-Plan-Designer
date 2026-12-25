@@ -21,7 +21,7 @@ test('a walk around the set moves only what you pick up', async ({ page }, info)
   await expect(walk).toHaveClass(/fly-on/);
   await expect(walk.locator('.view3d-loading')).toHaveCount(0, { timeout: 30_000 });
   await expect(walk.getByRole('button', { name: 'Close the walk' })).toBeInViewport({ ratio: 1 });
-  if (info.project.name === 'phone') await expect(walk.getByRole('button', { name: 'Forward' })).toBeInViewport({ ratio: 1 });
+  if (info.project.name === 'phone') await expect(walk.locator('.fly-stick')).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('w');
   await page.waitForTimeout(800);
   // One key saves what's on screen, also mid-walk.

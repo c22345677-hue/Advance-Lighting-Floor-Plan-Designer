@@ -1,6 +1,7 @@
 // What a camera sees: a real 3D view with its lights, shadows and haze (camera3d/), or, with
 // 3D turned off or not available, a flat sketch (see model/cameraView.ts) with gear in shot
 // outlined in red. Either way, gear that's in shot is listed.
+import { FlyStick } from './FlyStick';
 import { usePhone } from './phone';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { blobOf, download } from './download';
@@ -9,7 +10,7 @@ import { cameraFrame, type FrameShape } from '../model/cameraView';
 import { lightColor, rgbCss } from '../model/color';
 import type { Actor, Item } from '../model/types';
 import { safeName } from './exportImage';
-import { flownCamera, useFly, type FlyKey } from './flyCamera';
+import { flownCamera, useFly } from './flyCamera';
 import { displayLabel, itemName } from './PlanCanvas';
 import { sceneFor, useCamera3D, View3D } from './camera3d/View3D';
 import type { CameraViewer } from './camera3d/viewer';
@@ -346,35 +347,6 @@ function FalseColorKey({ cam, items, actors }: { cam: Item; items: Item[]; actor
   );
 }
 
-/** The buttons that move a flown camera on touch screens. */
-export function FlyPad({ hold, lower, higher, crouch }: { hold: (k: FlyKey, down: boolean) => void; lower?: string; higher?: string; crouch?: string }) {
-  const key = (k: FlyKey, label: string, does: string) => (
-    <button
-      className="btn"
-      aria-label={does}
-      onPointerDown={(e) => {
-        hold(k, true);
-        e.currentTarget.setPointerCapture(e.pointerId);
-      }}
-      onPointerUp={() => hold(k, false)}
-      onPointerCancel={() => hold(k, false)}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {label}
-    </button>
-  );
-  return (
-    <div className="fly-pad">
-      {crouch ? key('c', 'Crouch', crouch) : key('q', 'Down', lower!)}
-      {key('w', '↑', 'Forward')}
-      {crouch ? <span /> : key('e', 'Up', higher!)}
-      {key('a', '←', 'Left')}
-      {key('s', '↓', 'Back')}
-      {key('d', '→', 'Right')}
-    </div>
-  );
-}
-
 function DockedView({ cam, items, actors, folded, phone, onGrow }: { cam: Item; items: Item[]; actors: Actor[]; folded: boolean; phone: boolean; onGrow: () => void }) {
   const { undock, fly, slideEnd, keepShot } = useCamera3D();
   const [falseColor, setFalseColor] = useState(false);
@@ -515,7 +487,7 @@ function DockedView({ cam, items, actors, folded, phone, onGrow }: { cam: Item; 
                 Press <kbd>Esc</kbd> to exit manual control
               </>
             ) : (
-              'Tap here or press Esc to exit manual control'
+              'Tap to exit manual control'
             )}
           </button>
           {mouse ? (
@@ -530,9 +502,9 @@ function DockedView({ cam, items, actors, folded, phone, onGrow }: { cam: Item; 
               <dd>Faster</dd>
             </dl>
           ) : (
-            <p className="hint-text">Drag the picture to pan and tilt. Hold the buttons to move.</p>
+            <p className="hint-text">Drag the picture to pan and tilt, the stick to move.</p>
           )}
-          <FlyPad hold={manual.hold} lower="Lower the camera" higher="Raise the camera" />
+          <FlyStick hold={manual.hold} steer={manual.steer} />
         </div>
       )}
       {!small && <ExposureControls cam={cam} items={items} actors={actors} full={full} />}

@@ -11,7 +11,7 @@ test('manual control starts from the top row and shows how to steer until it end
   await expect(button).toHaveAttribute('aria-pressed', 'true');
   const exit = view.getByRole('button', { name: /exit manual control/ });
   await expect(exit).toBeInViewport({ ratio: 1 });
-  await expect(exit).toContainText('Esc');
+  await expect(exit).toContainText(info.project.name === 'phone' ? 'Tap' : 'Esc');
   await page.keyboard.press('Escape');
   await expect(view.locator('.fly-row')).toHaveCount(0);
   await expect(button).toHaveAttribute('aria-pressed', 'false');

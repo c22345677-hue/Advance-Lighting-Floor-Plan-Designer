@@ -1,5 +1,5 @@
 import { getImage } from './images';
-import { usePhone } from './phone';
+import { isUpright, usePhone } from './phone';
 import { hasPrompter } from '../catalog/generic';
 import type { Trace } from '../model/trace';
 import { dist, roomSize, scaleLabel, scaleSteps, units, type Units } from './units';
@@ -883,7 +883,8 @@ export function PlanCanvas(p: Props) {
   };
 
   const grid = useMemo(() => gridLines(view, width, height, colors), [view, width, height, colors, p.units]);
-  const labelSize = Math.min(28, Math.max(9, 12 / view.scale));
+  // Names keep a size that can be read on a phone, however far out.
+  const labelSize = phone ? Math.max(9, 10.5 / view.scale) : Math.min(28, Math.max(9, 12 / view.scale));
 
   const renderItem = (item: Item) => {
     const active = inMode(item, mode) && !layer(item)?.locked;
@@ -2011,7 +2012,7 @@ export function PlanCanvas(p: Props) {
           </>
         )}
         {openingGuide && <OpeningDims {...openingGuide} scale={view.scale} colors={colors} />}
-        <PlanCorner raise={phone && p.selection.length > 0 ? 58 : 0} view={view} height={height} colors={colors} sun={scene.sun?.on ? scene.sun : undefined} />
+        <PlanCorner raise={phone && isUpright() && p.selection.length > 0 ? 58 : 0} view={view} height={height} colors={colors} sun={scene.sun?.on ? scene.sun : undefined} />
         {box && (
           <Rect
             name="ui-only"

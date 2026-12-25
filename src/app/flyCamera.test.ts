@@ -20,6 +20,12 @@ describe('manual camera control', () => {
     expect(Math.hypot(d.x, d.y)).toBeCloseTo(150);
     expect(go('ws').pos.y).toBeCloseTo(0);
   });
+  it('goes faster the further the stick is pushed', () => {
+    const push = (right: number, ahead: number, p = at) => flyStep(p, new Set(), 1, false, 0, 0, { right, ahead }).pos;
+    expect(push(0, 0.5).y).toBeCloseTo(-75);
+    expect(push(0, 1).y).toBeCloseTo(-300);
+    expect(push(1, 0, { ...at, rotationDeg: 90 }).y).toBeCloseTo(300);
+  });
   it('keeps height, tilt and turn within reason', () => {
     expect(go('e').heightCm).toBeGreaterThan(150);
     let p = at;

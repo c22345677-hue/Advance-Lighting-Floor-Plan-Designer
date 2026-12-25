@@ -18,18 +18,28 @@ export const MIN_CAMERA_CM = 10;
 export const MAX_CAMERA_CM = 800;
 const WALK = 150; // cm a second
 const RUN = 3;
+const STICK_RUN = 2;
+/** A thumb on the stick: how far right and ahead, each -1 to 1. */
+export interface Stick {
+  right: number;
+  ahead: number;
+}
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** The pose after `dt` seconds with these keys down and the view turned by (pan, tilt) degrees. */
-export function flyStep(p: Pose, keys: ReadonlySet<string>, dt: number, fast: boolean, pan: number, tilt: number): Pose {
+export function flyStep(p: Pose, keys: ReadonlySet<string>, dt: number, fast: boolean, pan: number, tilt: number, stick?: Stick): Pose {
   const rotationDeg = (((p.rotationDeg + pan) % 360) + 360) % 360;
   const on = (k: FlyKey) => (keys.has(k) ? 1 : 0);
   const ahead = on('w') - on('s');
   const side = on('d') - on('a');
   const far = (WALK * (fast ? RUN : 1) * dt) / Math.max(1, Math.hypot(ahead, side));
+  // A stick pushed halfway goes at half a walk, all the way at twice one.
+  const push = stick ? WALK * STICK_RUN * Math.hypot(stick.right, stick.ahead) * dt : 0;
+  const forth = ahead * far + (stick?.ahead ?? 0) * push;
+  const across = side * far + (stick?.right ?? 0) * push;
   const r = (rotationDeg * Math.PI) / 180;
   return {
-    pos: { x: p.pos.x + (Math.sin(r) * ahead + Math.cos(r) * side) * far, y: p.pos.y + (-Math.cos(r) * ahead + Math.sin(r) * side) * far },
+    pos: { x: p.pos.x + Math.sin(r) * forth + Math.cos(r) * across, y: p.pos.y - Math.cos(r) * forth + Math.sin(r) * across },
     rotationDeg,
     heightCm: clamp(p.heightCm + (on('e') - on('q')) * WALK * 0.6 * (fast ? RUN : 1) * dt, MIN_CAMERA_CM, MAX_CAMERA_CM),
     pitchDeg: clamp(p.pitchDeg + tilt, -85, 85),
@@ -97,6 +107,7 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
   opts.current = o;
   /** Keys held, from the keyboard or the buttons on touch screens. */
   const held = useRef(new Set<string>());
+  const stick = useRef<Stick | null>(null);
   /** Pressed since the last frame: counts even if already let go, as on a slow device. */
   const tapped = useRef(new Set<string>());
 
@@ -156,7 +167,7 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       const was = moving ?? (rest && now - rest.at < 400 ? rest.pose : opts.current.pose());
       const eyes = feet && crouchStep(was.heightCm, keys.has('c') || taps.has('c'), feet, dt);
       const still = eyes === undefined || (eyes === was.heightCm && ![...keys].some((k) => k !== 'c'));
-      if (still && (feet || !keys.size) && !taps.size && !pan && !tilt) {
+      if (still && !stick.current && (feet || !keys.size) && !taps.size && !pan && !tilt) {
         if (moving) {
           keep();
           rest = { pose: moving, at: now };
@@ -166,7 +177,7 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       }
       const turn = glide(pan, dt);
       const nod = glide(tilt, dt);
-      moving = flyStep(was, new Set([...keys, ...taps]), dt, fast, turn, nod);
+      moving = flyStep(was, new Set([...keys, ...taps]), dt, fast, turn, nod, stick.current ?? undefined);
       if (eyes !== undefined) moving.heightCm = eyes;
       taps.clear();
       pan -= turn;
@@ -203,7 +214,10 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       fast = e.shiftKey;
       keys.delete(e.key.toLowerCase());
     };
-    const letGo = () => keys.clear();
+    const letGo = () => {
+      keys.clear();
+      stick.current = null;
+    };
     const lockChange = () => {
       const now = document.pointerLockElement === el;
       // Esc lets go of the mouse, and of the camera.
@@ -306,7 +320,7 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       window.removeEventListener('pointercancel', release);
       if (document.pointerLockElement === el) document.exitPointerLock();
       if (stopOther === stop) stopOther = null;
-      keys.clear();
+      letGo();
       setCaughtMouse(false);
       drop();
       keep();
@@ -320,5 +334,8 @@ export function useFly(picture: RefObject<HTMLElement | null>, o: { pose: () => 
       tapped.current.add(k);
     } else held.current.delete(k);
   };
-  return { on, setOn, hold, caught: caughtMouse };
+  const steer = (right: number, ahead: number) => {
+    stick.current = right || ahead ? { right, ahead } : null;
+  };
+  return { on, setOn, hold, steer, caught: caughtMouse };
 }
