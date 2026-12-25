@@ -371,7 +371,7 @@ export function CategoryPanel(props: Props) {
                 ))}
               </div>
             </div>
-            <p className="hint-text">Draw with a pen or finger on a tablet or phone, or a mouse or drawing tablet on a computer. Each stroke is a figure of its own; one that crosses a drawing already there joins it. Press Finish drawing, then move them (W), turn them (R) or scale them like anything else. Two fingers still zoom and pan.</p>
+            <p className="hint-text">Draw with a pen or finger on a tablet or phone, or a mouse or drawing tablet on a computer. Each stroke is a figure of its own; one that crosses a drawing already there joins it. Press Finish drawing, then move them<span className="mouse-only"> (W)</span>, turn them<span className="mouse-only"> (R)</span> or scale them like anything else. Two fingers still zoom and pan.</p>
           </Section>
         </>
       );
@@ -423,7 +423,13 @@ export function CategoryPanel(props: Props) {
                 <button id="draw-walls" className="btn primary big" onClick={props.onWallFinish}>
                   Finish
                 </button>
-                <ul className="hint-list">
+                <ul className="hint-list touch-only">
+                  <li>Tap the plan to place corners. Tap the first corner to close the room.</li>
+                  <li>Tap the end of an open wall to continue it.</li>
+                  <li>Tap a wall to add a corner to it; tap that corner to start a new wall from there.</li>
+                  <li>New wall ends the one you're drawing so you can start another. Two fingers still zoom and pan.</li>
+                </ul>
+                <ul className="hint-list mouse-only">
                   <li>Click on the plan to place corners. Click the first corner to close the room.</li>
                   <li>Click the end of an open wall to continue it.</li>
                   <li>Click on a wall to add a corner to it; click that corner to start a new wall from there.</li>

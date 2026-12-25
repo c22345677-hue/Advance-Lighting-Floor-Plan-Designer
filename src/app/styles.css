@@ -4192,8 +4192,22 @@ kbd {
    Phones: as little as possible around the plan
    ========================================================================================= */
 .phone-only,
-.head-power {
+.head-power,
+.wall-bar,
+.section-nav {
   display: none;
+}
+@media (pointer: coarse) {
+  .wall-bar {
+    display: flex;
+  }
+  .tool-badge.walls {
+    white-space: pre;
+    gap: 0;
+  }
+  .hint-list.touch-only {
+    display: block;
+  }
 }
 @media (max-width: 520px), (max-height: 520px) and (orientation: landscape) {
   tr.phone-only {
@@ -4278,8 +4292,43 @@ kbd {
   }
   /* The view is right there over the plan. */
   .panel .view3d-away {
-    aspect-ratio: auto;
+    display: none;
+  }
+  /* Choosing what to attach to: only that (tap it again to stop). */
+  .selection-bar.linking > :not(.link-btn) {
+    display: none;
+  }
+  .selection-bar.linking > .link-btn {
+    background: var(--mode);
+    color: var(--mode-ink);
+    flex: 1;
+    justify-content: center;
+  }
+  /* A long panel's sections, one tap away. */
+  .section-nav:not([hidden]) {
+    display: flex;
+    flex: none;
+    position: relative;
+    overflow-x: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .section-nav button {
+    flex: none;
     height: 44px;
+    padding: 0 10px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--muted);
+    font: 600 13px var(--font-label);
+    white-space: nowrap;
+  }
+  .section-nav button.on {
+    color: var(--fg);
+    border-bottom-color: var(--accent);
   }
   .dialog-head {
     min-height: 52px;

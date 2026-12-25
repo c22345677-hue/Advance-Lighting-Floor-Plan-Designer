@@ -1,4 +1,6 @@
 import { isUpright, usePhone } from './phone';
+import { useBackCloses } from './backButton';
+import { SectionNav } from './SectionNav';
 import { adoptImages, imageIds, imagesOf, putImage, sweepImages, toJpeg } from './images';
 import { download } from './download';
 import { askToKeep, backupDue, backupLabel, backupOf, forgetBackup, noteChange, noteSaved, putOff, type Backup } from './backup';
@@ -718,6 +720,7 @@ export function App() {
   const setDrawing = (on: boolean) => {
     setDrawingState(on);
     if (on) {
+      if (isUpright()) setSheetOpen(false); // the plan is what's drawn on
       setWallToolState(false);
       setSelected(null);
       setPickMode(false);
@@ -755,6 +758,7 @@ export function App() {
     setWallToolState(on);
     setDraft([]);
     if (on) {
+      if (isUpright()) setSheetOpen(false);
       setMode('scene');
       setSelected(null);
       setTool('move');
@@ -780,6 +784,7 @@ export function App() {
     finishWalls(false);
     setWallTool(false);
   };
+  useBackCloses({ tool: () => (drawing ? setDrawing(false) : doneWalls()), sheet: () => setSheetOpen(false) });
   /** Any other action (selecting, adding, another tool, a dialog) ends wall drawing, keeping what was drawn. */
   const leaveWalls = () => wallTool && doneWalls();
   const chooseTool = (t: Tool) => {
@@ -1406,13 +1411,16 @@ export function App() {
     return top - area.y > 80 ? { ...area, h: top - area.y } : { x: 0, y: 0, w: size.width, h: top };
   };
   // Phones: the sheet opening doesn't hide the plan: that moves up above it, and back once it's closed.
-  const moved = useRef<{ from: View; to: View } | null>(null);
+  const moved = useRef<{ from: View; to: View; area: { h: number } } | null>(null);
   useEffect(() => {
     if (!isUpright() || !view || !items.length) return;
     if (!sheetOpen) {
       const m = moved.current;
       moved.current = null;
-      if (m && Math.abs(view.scale / m.to.scale - 1) < 0.01 && Math.hypot(view.x - m.to.x, view.y - m.to.y) < 4) animateView(m.from);
+      if (!m) return;
+      if (Math.abs(view.scale / m.to.scale - 1) < 0.01 && Math.hypot(view.x - m.to.x, view.y - m.to.y) < 4) animateView(m.from);
+      // Looked elsewhere meanwhile: what was in the middle above the sheet is in the middle again.
+      else animateView({ ...view, y: view.y + (freeArea(size.width, size.height).h - m.area.h) / 2 });
       return;
     }
     const area = aboveSheet();
@@ -1420,10 +1428,11 @@ export function App() {
       const [x, y] = [view.x + i.pos.x * view.scale, view.y + i.pos.y * view.scale];
       return x > area.x + 20 && x < area.x + area.w - 20 && y > area.y + 20 && y < area.y + area.h - 20;
     };
+    moved.current = { from: view, to: view, area };
     if (selectedItem ? seen(selectedItem) : items.every(seen)) return;
     const to = selectedItem ? viewOf(selectedItem, area) : fitView(items, area.w, area.h);
     const at = selectedItem ? to : { ...to, x: to.x + area.x, y: to.y + area.y };
-    moved.current = { from: view, to: at };
+    moved.current = { from: view, to: at, area };
     animateView(at);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheetOpen]);
@@ -1826,7 +1835,7 @@ export function App() {
           {viewOnly || (tracing && scene.trace) ? null : drawing ? (
             <div className="canvas-topleft">
               <div className="tool-badge walls" role="status" aria-live="polite">
-                Drawing · pen, finger or mouse
+                Drawing<span className="mouse-only"> · pen, finger or mouse</span>
               </div>
               <div className="pick-bar on" role="toolbar" aria-label="Drawing">
                 <button className="pick-btn done" onClick={() => setDrawing(false)}>
@@ -1835,8 +1844,33 @@ export function App() {
               </div>
             </div>
           ) : wallTool ? (
-            <div className="tool-badge walls" role="status" aria-live="polite">
-              Draw walls · {wallDraft.length ? `${wallDraft.length} corner${wallDraft.length > 1 ? 's' : ''}` : 'click to start'}
+            <div className="canvas-topleft">
+              <div className="tool-badge walls" role="status" aria-live="polite">
+                {wallDraft.length ? (
+                  `Draw walls · ${wallDraft.length} corner${wallDraft.length > 1 ? 's' : ''}`
+                ) : (
+                  <>
+                    Draw walls · <span className="mouse-only">click</span>
+                    <span className="touch-only">tap</span> to start
+                  </>
+                )}
+              </div>
+              {/* What the keyboard and right button do, for a finger. */}
+              <div className="pick-bar on wall-bar" role="toolbar" aria-label="Drawing walls">
+                {wallDraft.length > 0 && (
+                  <button className="pick-btn" onClick={() => setDraft(wallDraft.slice(0, -1))}>
+                    Undo corner
+                  </button>
+                )}
+                {wallDraft.length > 1 && (
+                  <button className="pick-btn" onClick={() => finishWalls(false)}>
+                    New wall
+                  </button>
+                )}
+                <button className="pick-btn done" onClick={doneWalls}>
+                  Done
+                </button>
+              </div>
             </div>
           ) : (
             <div className="canvas-topleft">
@@ -1876,7 +1910,7 @@ export function App() {
 
           {selection.length > 0 && !wallTool && !viewOnly && (
             // Touch screens: the keyboard and Alt/Shift shortcuts as buttons, for the selection.
-            <div ref={barRef} className={`selection-bar ${barDragging ? 'dragging' : ''} ${live ? 'faded' : ''}`} role="toolbar" aria-label="Selection" style={selectionBarAt ?? undefined}>
+            <div ref={barRef} className={`selection-bar ${linkArmed ? 'linking' : ''} ${barDragging ? 'dragging' : ''} ${live ? 'faded' : ''}`} role="toolbar" aria-label="Selection" style={selectionBarAt ?? undefined}>
               <span className="bar-grip" title="Drag to move this bar" aria-hidden="true" {...gripProps}>
                 <IconGrip />
               </span>
@@ -1926,6 +1960,7 @@ export function App() {
                   {...linkProps}
                 >
                   <IconLink /> {linkArmed ? 'Tap target…' : 'Link'}
+                  {linkArmed && <IconClose />}
                 </button>
               )}
               {selectedItems.some((i) => i.attachedTo) && (
@@ -2043,6 +2078,7 @@ export function App() {
               <IconChevron up={false} />
             </button>
           </div>
+          <SectionNav of={`${mode}-${configuring ? selection.join() : 'add'}`} />
           <div className="panel-body" key={`${mode}-${configuring ? 'settings' : 'add'}`}>
             {configuring && selectedItem ? (
               <Inspector

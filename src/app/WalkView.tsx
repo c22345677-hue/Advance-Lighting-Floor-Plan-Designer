@@ -273,7 +273,7 @@ export function WalkView({ camera, sun, items, actors, onClose, onFail, edit }: 
           <button className="btn" onClick={() => void shoot()} title="Save what you see as an image (P)">
             <IconExport /> Screenshot{mouse && <kbd>P</kbd>}
           </button>
-          <button className="icon-btn" onClick={onClose} aria-label="Close the walk" title="Close">
+          <button className="icon-btn walk-close" onClick={onClose} aria-label="Close the walk" title="Close">
             <IconClose />
           </button>
         </div>

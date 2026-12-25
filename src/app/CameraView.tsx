@@ -477,7 +477,7 @@ function DockedView({ cam, items, actors, folded, phone, onGrow }: { cam: Item; 
           <IconFit />
         </button>}
         {phone ? (
-          <button className="icon-btn" onClick={back} aria-label="Back to the plan" title="Back to the plan">
+          <button className="icon-btn camera-back" onClick={back} aria-label="Back to the plan" title="Back to the plan">
             <IconClose />
           </button>
         ) : (

@@ -1,4 +1,5 @@
 import { getImage } from './images';
+import { usePhone } from './phone';
 import { hasPrompter } from '../catalog/generic';
 import type { Trace } from '../model/trace';
 import { dist, roomSize, scaleLabel, scaleSteps, units, type Units } from './units';
@@ -295,6 +296,7 @@ export function PlanCanvas(p: Props) {
     if (now.length !== was.length || !now.every((i, k) => i === was[k] || (i.kind === 'light' && !!i.light?.rig && JSON.stringify(i, noRig) === JSON.stringify(was[k], noRig)))) litBefore.current = now;
     return litBefore.current;
   }, [lit]);
+  const phone = usePhone();
   const layer = (i: Item) => p.layers?.[modeOf(i)];
   /** What's drawn: hidden layers are left out. */
   const visible = lit.filter((i) => !layer(i)?.hidden);
@@ -423,7 +425,11 @@ export function PlanCanvas(p: Props) {
       tr?.nodes([]);
       const uiOnly = stage.find('.ui-only');
       uiOnly.forEach((n) => n.hide());
+      const corner = stage.findOne('.plan-corner');
+      const raised = corner?.offsetY() ?? 0;
+      corner?.offsetY(0);
       const out = withShapes(() => draw(stage));
+      corner?.offsetY(raised);
       uiOnly.forEach((n) => n.show());
       tr?.nodes(nodes);
       return out;
@@ -2005,7 +2011,7 @@ export function PlanCanvas(p: Props) {
           </>
         )}
         {openingGuide && <OpeningDims {...openingGuide} scale={view.scale} colors={colors} />}
-        <PlanCorner view={view} height={height} colors={colors} sun={scene.sun?.on ? scene.sun : undefined} />
+        <PlanCorner raise={phone && p.selection.length > 0 ? 58 : 0} view={view} height={height} colors={colors} sun={scene.sun?.on ? scene.sun : undefined} />
         {box && (
           <Rect
             name="ui-only"
@@ -2809,7 +2815,7 @@ function TracedPicture({ trace: t }: { trace: Trace }) {
 }
 
 /** Bottom-left of the plan (and of exports): a north arrow (with the sun when it's on) and a scale bar. */
-function PlanCorner({ view, height, colors: c, sun }: { view: View; height: number; colors: CanvasColors; sun?: { azimuthDeg: number } }) {
+function PlanCorner({ raise, view, height, colors: c, sun }: { /** Above the selection's buttons, px. */ raise: number; view: View; height: number; colors: CanvasColors; sun?: { azimuthDeg: number } }) {
   let cm = scaleSteps().at(-1)!;
   for (const v of scaleSteps()) {
     if (v * view.scale >= 60) {
@@ -2822,7 +2828,7 @@ function PlanCorner({ view, height, colors: c, sun }: { view: View; height: numb
   const r = 20;
   const sunAt = sun ? { x: Math.sin((sun.azimuthDeg * Math.PI) / 180) * r, y: -Math.cos((sun.azimuthDeg * Math.PI) / 180) * r } : null;
   return (
-    <Group name="plan-corner" x={(16 - view.x) / view.scale} y={(height - 16 - view.y) / view.scale} scaleX={1 / view.scale} scaleY={1 / view.scale} listening={false}>
+    <Group name="plan-corner" offsetY={raise} x={(16 - view.x) / view.scale} y={(height - 16 - view.y) / view.scale} scaleX={1 / view.scale} scaleY={1 / view.scale} listening={false}>
       {/* North: the top of the plan. */}
       <Group x={r + 2} y={-r - 40}>
         <Circle radius={r} fill={c.labelBg} stroke={c.label} strokeWidth={1} opacity={0.9} />
