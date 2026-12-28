@@ -34,5 +34,9 @@ export function takeTurn(who: object, build: () => void): void {
   ticking = true;
   requestAnimationFrame(tick);
 }
+/** The plan is being moved by finger: nothing in the scene changes, so the views wait and leave it the time. */
+let resting = false;
+export const restViews = (on: boolean): void => void (resting = on);
+export const viewsRest = (): boolean => resting;
 export const isWaiting = (who: object): boolean => waiting.has(who);
 export const leave = (who: object): void => void waiting.delete(who);

@@ -36,6 +36,21 @@ test('a shared link opens to look at only, and a copy can be made', async ({ pag
   await expect(theirs.locator('.shared-head')).toContainText('Night kitchen');
   await expect(theirs.locator('.shared-head')).toContainText('View only');
   await expect(theirs.locator('.panel')).toBeHidden();
+  if (phone) {
+    // The plan follows a finger here too, and is drawn there once it rests.
+    const cdp = await guest.newCDPSession(theirs);
+    const at = (touchPoints: { x: number; y: number }[], type: 'touchStart' | 'touchMove' | 'touchEnd') => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const moved = () => theirs.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.stage .konvajs-content canvas')!).transform).f);
+    await at([{ x: 60, y: 250 }], 'touchStart');
+    let most = 0;
+    for (let k = 1; k <= 8; k++) {
+      await at([{ x: 60, y: 250 + k * 20 }], 'touchMove');
+      most = Math.max(most, await moved());
+    }
+    expect(most).toBeGreaterThan(30);
+    await at([], 'touchEnd');
+    await expect.poll(moved).toBe(0);
+  }
   await theirs.keyboard.press('Control+a');
   await theirs.keyboard.press('Delete');
   expect(await theirs.evaluate(() => JSON.stringify(localStorage).includes('Night kitchen'))).toBe(false);

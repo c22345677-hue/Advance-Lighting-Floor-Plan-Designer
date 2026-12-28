@@ -57,7 +57,7 @@ import { headAt, lookOf, onNeck, partKey, poseKey, type Look, type Part } from '
 import { humanParts, sculptAhead, sculpted, whenSculpted } from './people';
 import type { HairStyle } from './hair';
 import { cutShine, lightSpread, SHADOW_FAR, SHADOW_NEAR, skipShadows, trueSoftShadows } from './softShadows';
-import { isWaiting, leave, takeTurn } from './pace';
+import { isWaiting, leave, takeTurn, viewsRest } from './pace';
 import { rigids, shift, type Stand } from './rigid';
 import { hairMaterial } from './hairMaterial';
 import type { Geometry } from './sculpt';
@@ -516,6 +516,7 @@ export class CameraViewer {
       this.dirty = true;
     });
     this.engine.runRenderLoop(() => {
+      if (viewsRest()) return;
       if (this.follow()) this.glided = true;
       this.pace();
       const since = performance.now() - this.drawn;

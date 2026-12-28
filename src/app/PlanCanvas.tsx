@@ -1,5 +1,6 @@
 import { getImage } from './images';
 import { isUpright, usePhone } from './phone';
+import { PlanSlide } from './planSlide';
 import { hasPrompter } from '../catalog/generic';
 import type { Trace } from '../model/trace';
 import { dist, roomSize, scaleLabel, scaleSteps, units, type Units } from './units';
@@ -23,8 +24,8 @@ import { arrowLabel, arrowPoints, NOTE_PAD_CM, noteColor } from '../model/notes'
 import { scaleItem } from '../model/scale';
 import { beamAlpha, beamDegOf } from './beams';
 import type { KonvaEventObject } from 'konva/lib/Node';
-import { Fragment, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { Arc, Arrow, Circle, Ellipse, Group, Image as Picture, Layer, Line, Rect, Stage, Text, Transformer, Wedge } from 'react-konva';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { Arc, Arrow, Circle, Ellipse, Group, Image as Picture, Layer, Line, Rect, Shape, Stage, Text, Transformer, Wedge } from 'react-konva';
 import { FABRIC_FILL, fabricById } from '../library/fabrics';
 import { isOpening, libraryItem } from '../library/items';
 import { itemFixture, itemLook, standById } from '../model/gear';
@@ -190,6 +191,8 @@ interface Props {
   mode: EditMode;
   tool: Tool;
   exportRef: MutableRefObject<ExportPng | null>;
+  /** Phones: moves the plan with a finger without drawing it each time. */
+  slideRef?: MutableRefObject<PlanSlide | null>;
   /** Draw walls tool: corners clicked so far, and callbacks to add a corner or finish. */
   wallTool: boolean;
   wallDraft: Vec2[];
@@ -241,6 +244,7 @@ export function PlanCanvas(p: Props) {
   const coarse = useMemo(coarsePointer, []);
   /** A press in select mode on an item already selected: a tap (no drag) takes it out. */
   const pickRemove = useRef<string | null>(null);
+  const phone = usePhone();
   const stageRef = useRef<Konva.Stage>(null);
   const trRef = useRef<Konva.Transformer>(null);
   const pinch = useRef<{ dist: number; center: Vec2 } | null>(null);
@@ -296,7 +300,6 @@ export function PlanCanvas(p: Props) {
     if (now.length !== was.length || !now.every((i, k) => i === was[k] || (i.kind === 'light' && !!i.light?.rig && JSON.stringify(i, noRig) === JSON.stringify(was[k], noRig)))) litBefore.current = now;
     return litBefore.current;
   }, [lit]);
-  const phone = usePhone();
   const layer = (i: Item) => p.layers?.[modeOf(i)];
   /** What's drawn: hidden layers are left out. */
   const visible = lit.filter((i) => !layer(i)?.hidden);
@@ -620,28 +623,127 @@ export function PlanCanvas(p: Props) {
   const fingerPan = useRef<{ x: number; y: number; view: View; on: boolean } | null>(null);
   /** The finger that was just down moved the plan: letting go isn't a tap. */
   const panned = useRef(false);
-  /** One of two fingers was lifted: the other carries on moving the plan. */
-  const panOn = useRef(false);
-  /** Moves the plan with the finger; false if this isn't such a drag. */
-  const panMove = (): boolean => {
-    const pt = stageRef.current?.getPointerPosition();
-    if (!pt) return false;
-    if (panOn.current) {
-      panOn.current = false;
-      fingerPan.current = { ...pt, view, on: true };
-    }
-    const from = fingerPan.current;
-    if (!from) return false;
-    if (!from.on) {
-      if (Math.hypot(pt.x - from.x, pt.y - from.y) < 6) return true;
-      from.on = panned.current = true;
-      setBox(null); // not a tap: what's selected stays
-    }
-    onView({ ...from.view, x: from.view.x + pt.x - from.x, y: from.view.y + pt.y - from.y });
-    return true;
-  };
   const boxRef = useRef(box);
   boxRef.current = box;
+  const slide = useRef<PlanSlide | null>(null);
+  const cornerTold = useRef<((v: View | null) => void) | null>(null);
+  const penOn = useRef(false);
+  // (Kept, so the light under them isn't drawn again for nothing.)
+  const canvasShape = useMemo(() => <Shape sceneFunc={(ctx) => ground(ctx, colors.canvas)} />, [colors]);
+  const grid = useMemo(() => <Shape sceneFunc={(ctx) => drawGrid(ctx, view.scale, colors)} />, [view.scale, colors, p.units]);
+  penOn.current = !!p.drawPen;
+  useLayoutEffect(() => slide.current?.given(view), [view]);
+  // Phones: fingers that move the plan are followed here, ahead of Konva (which would look up what
+  // is under them each time), and move the picture (see planSlide.ts).
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!phone || !stage) return;
+    const el = stage.container();
+    const s = new PlanSlide(
+      stage,
+      stage.getLayers().filter((l) => !l.hasName('stays')),
+      (v) => live.current.onView(v),
+      (v) => cornerTold.current?.(v),
+      () => Konva.isDragging() || !!rot.current,
+    );
+    slide.current = s;
+    if (p.slideRef) p.slideRef.current = s;
+    /** Caught while it was still moving: that finger picks nothing. */
+    let caught = false;
+    let two: { dist: number; center: Vec2 } | null = null;
+    const now = () => s.live ?? live.current.view;
+    const spot = (t: Touch): Vec2 => {
+      const r = el.getBoundingClientRect();
+      return { x: t.clientX - r.left, y: t.clientY - r.top };
+    };
+    const mine = (e: Event) => {
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+    };
+    const pressed = (e: PointerEvent) => {
+      // Drawing goes by where the plan is, so it's drawn there first.
+      // The same for a tap once it has come to rest.
+      if (e.pointerType === 'touch' && e.isPrimary && s.live && (penOn.current || !s.coasting)) s.settle();
+    };
+    const start = (e: TouchEvent) => {
+      s.touched = true;
+      if (e.touches.length !== 1) return;
+      caught = false;
+      if (!s.live || penOn.current) return;
+      caught = true;
+      s.hold();
+      fingerPan.current = { ...spot(e.touches[0]!), view: s.live, on: true };
+      mine(e);
+    };
+    const move = (e: TouchEvent) => {
+      if (rot.current || Konva.isDragging()) return;
+      const [t1, t2] = [e.touches[0], e.touches[1]];
+      if (t1 && t2) {
+        const [a, b] = [spot(t1), spot(t2)];
+        const next = { dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+        if (!two) {
+          fingerPan.current = null;
+          panned.current = true;
+          cancelLongPress();
+          setBox(null);
+          s.hold();
+        } else {
+          const z = zoomAt(now(), next.dist / two.dist, two.center);
+          s.to({ ...z, x: z.x + next.center.x - two.center.x, y: z.y + next.center.y - two.center.y }, e.timeStamp);
+        }
+        two = next;
+        return mine(e);
+      }
+      const from = fingerPan.current;
+      if (!from || !t1) return;
+      const at = spot(t1);
+      if (!from.on) {
+        if (Math.hypot(at.x - from.x, at.y - from.y) < 6) return;
+        // From here on (not from where it went down, or it would jump).
+        fingerPan.current = { ...at, view: now(), on: true };
+        panned.current = true;
+        setBox(null); // not a tap: what's selected stays
+        s.hold();
+      } else s.to({ ...from.view, x: from.view.x + at.x - from.x, y: from.view.y + at.y - from.y }, e.timeStamp);
+      mine(e);
+    };
+    const moved = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' && (two || fingerPan.current?.on)) e.stopPropagation();
+    };
+    const end = (e: TouchEvent) => {
+      if (caught) mine(e);
+      const left = e.touches[0];
+      s.touched = !!left;
+      if (two && left && e.touches.length === 1 && !penOn.current) {
+        // One of two fingers was lifted: the other carries on moving the plan.
+        s.hold();
+        fingerPan.current = { ...spot(left), view: now(), on: true };
+        two = null;
+      } else if (!left || two) {
+        if (two || fingerPan.current?.on) s.release(!two && e.type === 'touchend', e.timeStamp);
+        two = null;
+        fingerPan.current = null;
+      }
+    };
+    el.addEventListener('pointerdown', pressed, true);
+    el.addEventListener('pointermove', moved, true);
+    el.addEventListener('touchstart', start, { capture: true, passive: false });
+    el.addEventListener('touchmove', move, { capture: true, passive: false });
+    el.addEventListener('touchend', end, { capture: true, passive: false });
+    el.addEventListener('touchcancel', end, { capture: true, passive: false });
+    return () => {
+      el.removeEventListener('pointerdown', pressed, true);
+      el.removeEventListener('pointermove', moved, true);
+      el.removeEventListener('touchstart', start, true);
+      el.removeEventListener('touchmove', move, true);
+      el.removeEventListener('touchend', end, true);
+      el.removeEventListener('touchcancel', end, true);
+      s.destroy();
+      slide.current = null;
+      if (p.slideRef) p.slideRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phone]);
   const endBox = () => {
     const b = boxRef.current;
     if (!b) return;
@@ -906,7 +1008,6 @@ export function PlanCanvas(p: Props) {
     onView({ ...zoomed, x: zoomed.x + center.x - last.center.x, y: zoomed.y + center.y - last.center.y });
   };
 
-  const grid = useMemo(() => gridLines(view, width, height, colors), [view, width, height, colors, p.units]);
   // Names keep a size that can be read on a phone, however far out.
   const labelSize = phone ? Math.max(9, 10.5 / view.scale) : Math.min(28, Math.max(9, 12 / view.scale));
 
@@ -1718,11 +1819,7 @@ export function PlanCanvas(p: Props) {
       }}
       onTouchMove={(e) => {
         const b = boxRef.current;
-        if (e.evt.touches.length === 1 && !rot.current && panMove()) {
-          e.evt.preventDefault();
-          return;
-        }
-        fingerPan.current = null;
+        if (fingerPan.current) return; // (not far enough yet to move the plan)
         if (b && e.evt.touches.length === 1) {
           e.evt.preventDefault();
           const pt = stageRef.current?.getPointerPosition();
@@ -1732,9 +1829,7 @@ export function PlanCanvas(p: Props) {
         if (b) setBox(null); // a second finger: pinch or pan instead
         onTouchMove(e);
       }}
-      onTouchEnd={(e) => {
-        panOn.current = phone && !!pinch.current && e.evt.touches.length === 1;
-        fingerPan.current = null;
+      onTouchEnd={() => {
         pinch.current = null;
         endRotate();
         endBox();
@@ -1751,7 +1846,7 @@ export function PlanCanvas(p: Props) {
       onTouchStart={(e) => {
         // One finger on empty space: a tap picks what's close by, or clears. A drag moves the plan on
         // a phone, and boxes things in on a tablet or in Select mode.
-        panOn.current = panned.current = false;
+        panned.current = false;
         if (e.evt.touches.length !== 1) return;
         const pt = stageRef.current?.getPointerPosition();
         const empty = e.target === stageRef.current;
@@ -1761,13 +1856,7 @@ export function PlanCanvas(p: Props) {
       }}
     >
       <Layer listening={false}>
-        <Rect
-          x={-view.x / view.scale}
-          y={-view.y / view.scale}
-          width={width / view.scale}
-          height={height / view.scale}
-          fill={colors.canvas}
-        />
+        {canvasShape}
         {scene.trace && !scene.trace.hidden && <TracedPicture trace={scene.trace} />}
         {showGrid && grid}
         {windowLit.map((wl) => daylight(wl))}
@@ -2048,7 +2137,6 @@ export function PlanCanvas(p: Props) {
           </>
         )}
         {openingGuide && <OpeningDims {...openingGuide} scale={view.scale} colors={colors} />}
-        <PlanCorner raise={phone && isUpright() && p.selection.length > 0 ? 58 : 0} view={view} height={height} colors={colors} sun={scene.sun?.on ? scene.sun : undefined} />
         {box && (
           <Rect
             name="ui-only"
@@ -2073,6 +2161,10 @@ export function PlanCanvas(p: Props) {
           borderEnabled={false}
           padding={6}
         />
+      </Layer>
+      {/* Stays in its corner while the plan is moved. */}
+      <Layer name="stays" listening={false}>
+        <PlanCorner told={cornerTold} raise={phone && isUpright() && p.selection.length > 0 ? 58 : 0} view={view} height={height} colors={colors} sun={scene.sun?.on ? scene.sun : undefined} />
       </Layer>
     </Stage>
   );
@@ -2852,7 +2944,13 @@ function TracedPicture({ trace: t }: { trace: Trace }) {
 }
 
 /** Bottom-left of the plan (and of exports): a north arrow (with the sun when it's on) and a scale bar. */
-function PlanCorner({ raise, view, height, colors: c, sun }: { /** Above the selection's buttons, px. */ raise: number; view: View; height: number; colors: CanvasColors; sun?: { azimuthDeg: number } }) {
+function PlanCorner({ told, raise, view: drawnAt, height, colors: c, sun }: { told: MutableRefObject<((v: View | null) => void) | null>; /** Above the selection's buttons, px. */ raise: number; view: View; height: number; colors: CanvasColors; sun?: { azimuthDeg: number } }) {
+  // While the plan is moved by finger the stage stays as it was drawn, and only the scale goes along.
+  const [scale, setScale] = useState<number | null>(null);
+  useEffect(() => {
+    told.current = (v) => setScale(v && v.scale !== drawnAt.scale ? v.scale : null);
+  });
+  const view = { ...drawnAt, scale: scale ?? drawnAt.scale };
   let cm = scaleSteps().at(-1)!;
   for (const v of scaleSteps()) {
     if (v * view.scale >= 60) {
@@ -2865,7 +2963,7 @@ function PlanCorner({ raise, view, height, colors: c, sun }: { /** Above the sel
   const r = 20;
   const sunAt = sun ? { x: Math.sin((sun.azimuthDeg * Math.PI) / 180) * r, y: -Math.cos((sun.azimuthDeg * Math.PI) / 180) * r } : null;
   return (
-    <Group name="plan-corner" offsetY={raise} x={(16 - view.x) / view.scale} y={(height - 16 - view.y) / view.scale} scaleX={1 / view.scale} scaleY={1 / view.scale} listening={false}>
+    <Group name="plan-corner" offsetY={raise} x={(16 - drawnAt.x) / drawnAt.scale} y={(height - 16 - drawnAt.y) / drawnAt.scale} scaleX={1 / drawnAt.scale} scaleY={1 / drawnAt.scale} listening={false}>
       {/* North: the top of the plan. */}
       <Group x={r + 2} y={-r - 40}>
         <Circle radius={r} fill={c.labelBg} stroke={c.label} strokeWidth={1} opacity={0.9} />
@@ -2971,47 +3069,48 @@ function labelOffset(item: Item): number {
 }
 
 /** Grid lines for the visible area: 50 cm squares, stronger every 1 m and 5 m (or 1, 2 and 10 feet). */
-function gridLines(view: View, width: number, height: number, c: CanvasColors) {
-  const x0 = -view.x / view.scale;
-  const y0 = -view.y / view.scale;
-  const x1 = (width - view.x) / view.scale;
-  const y1 = (height - view.y) / view.scale;
+/** The part of the plan the canvas being drawn on shows (also for one that shows more than the screen). */
+function shownOn(ctx: Konva.Context) {
+  const n = ctx._context;
+  const back = n.getTransform().inverse();
+  const [a, b] = [back.transformPoint(new DOMPoint(0, 0)), back.transformPoint(new DOMPoint(n.canvas.width, n.canvas.height))];
+  return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+}
+function ground(ctx: Konva.Context, color: string) {
+  const { x0, y0, x1, y1 } = shownOn(ctx);
+  ctx.setAttr('fillStyle', color);
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+}
+function drawGrid(ctx: Konva.Context, scale: number, c: CanvasColors) {
+  const { x0, y0, x1, y1 } = shownOn(ctx);
   // Skip lines that would be closer than ~6px on screen.
   // Counted in squares, so the stronger lines fall right whatever a square is.
   const cell = gridCm();
   let step = 1;
-  while (step * cell * view.scale < 6) step *= step === 1 ? 2 : 5;
-  const lines = [];
-  const px = 1 / view.scale;
-  for (let n = Math.floor(x0 / cell / step) * step; n * cell <= x1; n += step) {
-    const x = n * cell;
-    const major = n % 10 === 0;
-    const meter = n % 2 === 0;
-    lines.push(
-      <Line
-        key={`x${x}`}
-        points={[x, y0, x, y1]}
-        stroke={x === 0 ? c.origin : major || meter ? c.gridMajor : c.gridMinor}
-        strokeWidth={(major ? 1.5 : 1) * px}
-        opacity={meter && !major && x !== 0 ? 0.6 : 1}
-      />,
-    );
-  }
-  for (let n = Math.floor(y0 / cell / step) * step; n * cell <= y1; n += step) {
-    const y = n * cell;
-    const major = n % 10 === 0;
-    const meter = n % 2 === 0;
-    lines.push(
-      <Line
-        key={`y${y}`}
-        points={[x0, y, x1, y]}
-        stroke={y === 0 ? c.origin : major || meter ? c.gridMajor : c.gridMinor}
-        strokeWidth={(major ? 1.5 : 1) * px}
-        opacity={meter && !major && y !== 0 ? 0.6 : 1}
-      />,
-    );
-  }
-  return lines;
+  while (step * cell * scale < 6) step *= step === 1 ? 2 : 5;
+  const n = ctx._context;
+  n.save();
+  const lines = (from: number, to: number, draw: (at: number) => void) => {
+    for (let k = Math.floor(from / cell / step) * step; k * cell <= to; k += step) {
+      const major = k % 10 === 0;
+      const meter = k % 2 === 0;
+      n.strokeStyle = k === 0 ? c.origin : meter ? c.gridMajor : c.gridMinor;
+      n.lineWidth = (major ? 1.5 : 1) / scale;
+      n.globalAlpha = meter && !major ? 0.6 : 1;
+      n.beginPath();
+      draw(k * cell);
+      n.stroke();
+    }
+  };
+  lines(x0, x1, (x) => {
+    n.moveTo(x, y0);
+    n.lineTo(x, y1);
+  });
+  lines(y0, y1, (y) => {
+    n.moveTo(x0, y);
+    n.lineTo(x1, y);
+  });
+  n.restore();
 }
 
 /** Stands on the plan: a grey that shows on light and dark. */

@@ -1,4 +1,5 @@
 import { isPhone, isUpright, usePhone } from './phone';
+import type { PlanSlide } from './planSlide';
 import { useBackCloses } from './backButton';
 import { SectionNav } from './SectionNav';
 import { adoptImages, imageIds, imagesOf, putImage, sweepImages, toJpeg } from './images';
@@ -389,6 +390,7 @@ export function App() {
   setUnits(prefs.units ?? 'metric');
   const [gearLists, setGearLists] = useState<GearList[]>(loadGearLists);
   const exportRef = useRef<ExportPng | null>(null);
+  const planSlide = useRef<PlanSlide | null>(null);
   const [planImage, setPlanImage] = useState<string | null>(null);
   const [setups, setSetups] = useState(loadSetups);
   useEffect(() => saveSetups(setups), [setups]);
@@ -1809,6 +1811,7 @@ export function App() {
               mode={mode}
               tool={tool}
               exportRef={exportRef}
+              slideRef={planSlide}
               wallTool={wallTool}
               wallDraft={wallDraft}
               onWallDraft={setDraft}
@@ -1832,7 +1835,7 @@ export function App() {
 
           {viewOnly && view && (
             <>
-              <GestureSheet label="Shared plan: drag to look around, tap anything to read how it's set" view={view} onView={setView} onTap={lookAt} cursor="grab" />
+              <GestureSheet label="Shared plan: drag to look around, tap anything to read how it's set" view={view} onView={setView} slide={planSlide} onTap={lookAt} cursor="grab" />
               {selectedItem && <SharedCard item={selectedItem} items={items} actors={project.actors} onClose={() => setSelected(null)} />}
             </>
           )}

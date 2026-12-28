@@ -1,13 +1,16 @@
 // A clear sheet over the plan that takes every finger and the mouse, for when the plan itself
 // shouldn't be touched: looking at a shared plan, or lining up the picture being traced. Two
 // fingers, the wheel and the middle button always pan and zoom; one finger does what `drag` says.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type MutableRefObject } from 'react';
+import type { PlanSlide } from './planSlide';
 import type { Vec2 } from '../model/types';
 import { zoomAt, type View } from './PlanCanvas';
 
 interface Props {
   view: View;
   onView: (v: View) => void;
+  /** Phones: moves the plan without drawing it each time (see planSlide.ts). */
+  slide?: MutableRefObject<PlanSlide | null>;
   /** One finger dragged: by how much on the plan, cm. Without it the plan pans. */
   drag?: (delta: Vec2) => void;
   dragEnd?: () => void;
@@ -17,16 +20,17 @@ interface Props {
   cursor?: string;
 }
 
-export function GestureSheet({ view, onView, drag, dragEnd, onTap, label, cursor }: Props) {
+export function GestureSheet({ view, onView, slide, drag, dragEnd, onTap, label, cursor }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const fingers = useRef(new Map<number, Vec2>());
   const from = useRef<{ at: Vec2; moved: boolean; pan: boolean } | null>(null);
   // Several moves can come before the next drawing: each goes on from the last one's view.
   const now = useRef(view);
-  now.current = view;
+  now.current = slide?.current?.live ?? view;
   const go = (v: View) => {
     now.current = v;
-    onView(v);
+    if (slide?.current && fingers.current.size) slide.current.to(v);
+    else onView(v);
   };
   const local = (e: { clientX: number; clientY: number }): Vec2 => {
     const r = el.current!.getBoundingClientRect();
@@ -47,6 +51,7 @@ export function GestureSheet({ view, onView, drag, dragEnd, onTap, label, cursor
     if (!fingers.current.delete(e.pointerId)) return;
     const f = from.current;
     if (fingers.current.size) return;
+    slide?.current?.release(!!f?.moved && e.type === 'pointerup');
     from.current = null;
     if (!f) return;
     if (f.moved) return void (!f.pan && dragEnd?.());
@@ -66,6 +71,10 @@ export function GestureSheet({ view, onView, drag, dragEnd, onTap, label, cursor
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         const at = local(e);
+        if (slide?.current?.live) {
+          slide.current.hold();
+          now.current = slide.current.live;
+        }
         fingers.current.set(e.pointerId, at);
         if (fingers.current.size === 1) from.current = { at, moved: false, pan: !drag || e.button === 1 };
         else if (from.current) {

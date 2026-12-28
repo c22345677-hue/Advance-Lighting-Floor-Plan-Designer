@@ -156,9 +156,46 @@ test('drawing walls: a drag moves the plan and places no corner', async ({ page 
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 60, y: 600 }] });
   for (let k = 1; k <= 6; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 60 + k * 20, y: 600 - k * 10 }] });
+  await page.waitForTimeout(100); // (let go while still, or it coasts on)
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.waitForTimeout(400);
   await expect(badge).toHaveText(/1 corner$/);
   await page.touchscreen.tap(300, 300);
   await expect(badge).toContainText('2 corners');
+});
+
+test('the plan follows a finger without being drawn each time, coasts on, and can be caught', async ({ page }) => {
+  await page.waitForTimeout(1500);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const moved = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.stage .konvajs-content canvas')!).transform).f);
+  const fling = async () => {
+    await touch('touchStart', [{ x: 60, y: 250 }]);
+    let most = 0;
+    for (let k = 1; k <= 8; k++) {
+      await touch('touchMove', [{ x: 60, y: 250 + k * 20 }]);
+      most = Math.max(most, await moved());
+    }
+    return most;
+  };
+  // (On a busy machine it may stand still long enough to be drawn midway.)
+  expect(await fling()).toBeGreaterThan(30);
+  await touch('touchEnd', []);
+  // A tap while it coasts stops it there, and picks nothing.
+  await touch('touchStart', [{ x: 200, y: 450 }]);
+  const caught = await moved();
+  await page.waitForTimeout(100);
+  expect(await moved()).toBeCloseTo(caught, 1);
+  await touch('touchEnd', []);
+  await expect(page.locator('.selection-count')).toHaveCount(0);
+  // At rest it's drawn where it is.
+  await expect.poll(moved).toBe(0);
+  // Two fingers: the picture grows with them, and is then drawn at that size.
+  const size = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.stage .konvajs-content canvas')!).transform).a);
+  await touch('touchStart', [{ x: 150, y: 400 }, { x: 250, y: 400 }]);
+  for (let k = 1; k <= 5; k++) await touch('touchMove', [{ x: 150 - k * 10, y: 400 }, { x: 250 + k * 10, y: 400 }]);
+  expect(await size()).toBeGreaterThan(1.5);
+  await touch('touchEnd', []);
+  await expect.poll(size).toBe(1);
+  await expect(page.locator('.selection-count')).toHaveCount(0);
 });
