@@ -616,6 +616,30 @@ export function PlanCanvas(p: Props) {
 
   // ---- Box select: drag on empty space (mouse) selects the active category's items ----
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number; add: boolean; touch?: boolean } | null>(null);
+  /** Phones: one finger on empty space moves the plan. Where it went down and the view then; `on` once it's more than a tap. */
+  const fingerPan = useRef<{ x: number; y: number; view: View; on: boolean } | null>(null);
+  /** The finger that was just down moved the plan: letting go isn't a tap. */
+  const panned = useRef(false);
+  /** One of two fingers was lifted: the other carries on moving the plan. */
+  const panOn = useRef(false);
+  /** Moves the plan with the finger; false if this isn't such a drag. */
+  const panMove = (): boolean => {
+    const pt = stageRef.current?.getPointerPosition();
+    if (!pt) return false;
+    if (panOn.current) {
+      panOn.current = false;
+      fingerPan.current = { ...pt, view, on: true };
+    }
+    const from = fingerPan.current;
+    if (!from) return false;
+    if (!from.on) {
+      if (Math.hypot(pt.x - from.x, pt.y - from.y) < 6) return true;
+      from.on = panned.current = true;
+      setBox(null); // not a tap: what's selected stays
+    }
+    onView({ ...from.view, x: from.view.x + pt.x - from.x, y: from.view.y + pt.y - from.y });
+    return true;
+  };
   const boxRef = useRef(box);
   boxRef.current = box;
   const endBox = () => {
@@ -1694,6 +1718,11 @@ export function PlanCanvas(p: Props) {
       }}
       onTouchMove={(e) => {
         const b = boxRef.current;
+        if (e.evt.touches.length === 1 && !rot.current && panMove()) {
+          e.evt.preventDefault();
+          return;
+        }
+        fingerPan.current = null;
         if (b && e.evt.touches.length === 1) {
           e.evt.preventDefault();
           const pt = stageRef.current?.getPointerPosition();
@@ -1703,7 +1732,9 @@ export function PlanCanvas(p: Props) {
         if (b) setBox(null); // a second finger: pinch or pan instead
         onTouchMove(e);
       }}
-      onTouchEnd={() => {
+      onTouchEnd={(e) => {
+        panOn.current = phone && !!pinch.current && e.evt.touches.length === 1;
+        fingerPan.current = null;
         pinch.current = null;
         endRotate();
         endBox();
@@ -1718,10 +1749,15 @@ export function PlanCanvas(p: Props) {
         if (pt) setBox({ x0: pt.x, y0: pt.y, x1: pt.x, y1: pt.y, add: e.evt.shiftKey || !!p.pickMode });
       }}
       onTouchStart={(e) => {
-        // One finger on empty space: drag a box to select (a tap picks what's close by, or clears).
-        if (e.target !== stageRef.current || e.evt.touches.length !== 1) return;
-        const pt = stageRef.current.getPointerPosition();
-        if (pt) setBox({ x0: pt.x, y0: pt.y, x1: pt.x, y1: pt.y, add: !!p.pickMode, touch: true });
+        // One finger on empty space: a tap picks what's close by, or clears. A drag moves the plan on
+        // a phone, and boxes things in on a tablet or in Select mode.
+        panOn.current = panned.current = false;
+        if (e.evt.touches.length !== 1) return;
+        const pt = stageRef.current?.getPointerPosition();
+        const empty = e.target === stageRef.current;
+        // (What can't be picked in this category is as good as empty.)
+        if (pt && phone && !p.pickMode && !p.drawPen) fingerPan.current = { ...pt, view, on: false };
+        if (pt && empty) setBox({ x0: pt.x, y0: pt.y, x1: pt.x, y1: pt.y, add: !!p.pickMode, touch: true });
       }}
     >
       <Layer listening={false}>
@@ -1985,7 +2021,7 @@ export function PlanCanvas(p: Props) {
               height={height / view.scale}
               fill="rgba(0,0,0,0)"
               onMouseDown={wallClick}
-              onTap={wallClick}
+              onTap={(e: KonvaEventObject<MouseEvent | TouchEvent>) => !panned.current && wallClick(e)}
               onMouseMove={(e) => {
                 const ptr = worldPointer();
                 const act = ptr ? wallAction(ptr, e.evt) : null;

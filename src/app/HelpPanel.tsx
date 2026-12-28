@@ -113,6 +113,7 @@ const GROUPS: { title: string; rows: [ReactNode, string][] }[] = [
       ['Tap', 'Select an item of the current category'],
       ['Drag a selected item', 'Move the whole selection (or turn it, with the Rotate tool on)'],
       ['Hold a finger on an item', 'Add it to the selection, or take it out'],
+      ['Drag on empty space', 'Phone: move the plan (in Select mode, box-select). Tablet: box-select'],
       ['Two fingers', 'Pan and zoom'],
       ['Bar over the plan', 'Configure, duplicate, link, delete or deselect the selection'],
       ['Categories along the bottom (phone)', 'Open what is in the scene and what you can add; tap again to close. Pull the sheet up by its header for more of it, or down to close it'],

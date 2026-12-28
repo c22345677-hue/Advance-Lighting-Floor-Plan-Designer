@@ -110,3 +110,55 @@ test('on its side, the open category’s tab puts the panel away and brings it b
   await page.getByRole('button', { name: 'Close the panel' }).click();
   await expect(panel).toBeHidden();
 });
+
+test('one finger on empty space moves the plan; in Select mode it boxes things in', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: string, ...touchPoints: { x: number; y: number }[]) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: touchPoints.map((p, id) => ({ ...p, id })) });
+  const drag = async (x: number, y: number, dx: number, dy: number) => {
+    await touch('touchStart', { x, y });
+    for (let k = 1; k <= 6; k++) await touch('touchMove', { x: x + (dx * k) / 6, y: y + (dy * k) / 6 });
+    await page.waitForTimeout(100);
+    await touch('touchEnd');
+    await page.waitForTimeout(200);
+  };
+  const name = page.locator('.selection-count');
+  // Whatever is in the middle of the plan.
+  const x = 200;
+  let y = 380;
+  for (; y < 560 && !(await name.count()); y += 12) {
+    await page.touchscreen.tap(x, y);
+    await page.waitForTimeout(400);
+  }
+  y -= 12;
+  const picked = (await name.textContent())!;
+  // Moved from an empty corner: what's selected stays selected.
+  await drag(60, 240, 90, 150);
+  await expect(name).toHaveText(picked);
+  await page.getByRole('button', { name: 'Deselect' }).click();
+  await page.touchscreen.tap(x, y);
+  await expect(name).toHaveCount(0);
+  // The same thing is now that much further along.
+  await page.touchscreen.tap(x + 90, y + 150);
+  await expect(name).toHaveText(picked);
+  await page.getByRole('button', { name: 'Deselect' }).click();
+  await drag(200, 700, -90, -150);
+  await page.locator('#pick-toggle').click();
+  await drag(20, 250, 360, 420);
+  await expect(name).toContainText('selected');
+});
+
+test('drawing walls: a drag moves the plan and places no corner', async ({ page }) => {
+  await page.locator('#mode-scene').click();
+  await page.locator('#draw-walls').click();
+  const badge = page.locator('.tool-badge.walls');
+  await page.touchscreen.tap(100, 300);
+  await expect(badge).toContainText('1 corner');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 60, y: 600 }] });
+  for (let k = 1; k <= 6; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 60 + k * 20, y: 600 - k * 10 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(400);
+  await expect(badge).toHaveText(/1 corner$/);
+  await page.touchscreen.tap(300, 300);
+  await expect(badge).toContainText('2 corners');
+});
